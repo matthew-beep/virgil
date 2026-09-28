@@ -1,0 +1,154 @@
+"""The only module that talks to llama-server.
+
+llama-server speaks the OpenAI chat-completions API, so this uses the `openai`
+SDK pointed at LLM_URL/v1 — swapping the serving backend later is a config
+change, not a code change. Everything llama-server-specific (reasoning_content,
+the `timings` block, /props, chat_template_kwargs) is translated here into our
+own events, so nothing downstream needs to know the wire format.
+"""
+
+import time
+from collections.abc import AsyncIterator
+from functools import lru_cache
+
+import httpx
+from openai import AsyncOpenAI
+
+from app.config import get_settings
+from app.events import DoneEvent, Event, thinking_event, token_event
+
+
+def _base_url() -> str:
+    return get_settings().llm_url.rstrip("/")
+
+
+def _auth_headers() -> dict[str, str]:
+    key = get_settings().llm_api_key
+    return {"Authorization": f"Bearer {key}"} if key else {}
+
+
+@lru_cache
+def get_client() -> AsyncOpenAI:
+    """One shared client (and connection pool) for the whole process."""
+    settings = get_settings()
+    return AsyncOpenAI(
+        base_url=f"{_base_url()}/v1",
+        # The SDK refuses an empty key; llama-server ignores it unless --api-key is set.
+        api_key=settings.llm_api_key or "unused",
+        # Fail fast if central is unreachable, but allow long gaps between chunks —
+        # a thinking-mode reply can take a while and a cold long prompt takes seconds
+        # to process before the first chunk arrives.
+        timeout=httpx.Timeout(connect=5.0, read=300.0, write=30.0, pool=5.0),
+        # No silent retries: a retried stream would just look like a long stall.
+        max_retries=0,
+    )
+
+
+async def stream_chat(messages: list[dict], think: bool) -> AsyncIterator[Event]:
+    """Stream one chat completion as our events.
+
+    Yields `thinking` / `token` events as chunks arrive, then one `done` event.
+    Errors are raised as `openai` exceptions — the caller decides how to report them.
+    """
+    start = time.perf_counter()
+    ttft_ms: int | None = None
+    finish_reason: str | None = None
+    timings: dict | None = None
+
+    stream = await get_client().chat.completions.create(
+        # llama-server serves whichever model it loaded and ignores this name, but
+        # the SDK requires the field.
+        model="default",
+        messages=messages,
+        stream=True,
+        # Qwen's thinking switch, applied per request through the chat template.
+        # This is the "one model, two modes" toggle from the design doc.
+        extra_body={"chat_template_kwargs": {"enable_thinking": think}},
+    )
+
+    # `async with` closes the HTTP stream on exit — including when the client
+    # disconnects mid-reply and FastAPI cancels this generator, which lets
+    # llama-server notice and stop generating instead of finishing to nobody.
+    async with stream:
+        async for chunk in stream:
+            if chunk.choices:
+                choice = chunk.choices[0]
+                delta = choice.delta
+                # llama-server (--reasoning-format auto) puts thinking in a
+                # non-standard field; the SDK keeps unknown fields as attributes.
+                reasoning = getattr(delta, "reasoning_content", None)
+
+                if (reasoning or delta.content) and ttft_ms is None:
+                    ttft_ms = _ms_since(start)
+                if reasoning:
+                    yield thinking_event(reasoning)
+                if delta.content:
+                    yield token_event(delta.content)
+                if choice.finish_reason:
+                    finish_reason = choice.finish_reason
+
+            # llama-server attaches a `timings` block to the final chunk.
+            chunk_timings = getattr(chunk, "timings", None)
+            if chunk_timings:
+                timings = chunk_timings
+
+    yield _done_event(start, ttft_ms, finish_reason, timings, await get_context_size())
+
+
+def _done_event(
+    start: float,
+    ttft_ms: int | None,
+    finish_reason: str | None,
+    timings: dict | None,
+    ctx_max: int | None,
+) -> DoneEvent:
+    event: DoneEvent = {"type": "done", "total_ms": _ms_since(start)}
+    if finish_reason:
+        event["finish_reason"] = finish_reason
+    if ttft_ms is not None:
+        event["ttft_ms"] = ttft_ms
+    if ctx_max:
+        event["ctx_max"] = ctx_max
+    if timings:
+        # prompt_n only counts tokens processed this request; cache_n is the part
+        # of the prompt reused from the previous request. Together with the reply
+        # they're everything currently occupying the context window.
+        event["ctx_used"] = (
+            timings.get("cache_n", 0) + timings.get("prompt_n", 0) + timings.get("predicted_n", 0)
+        )
+        event["prompt_tokens"] = timings.get("prompt_n", 0)
+        event["prompt_per_sec"] = round(timings.get("prompt_per_second", 0.0), 1)
+        event["gen_tokens"] = timings.get("predicted_n", 0)
+        event["gen_per_sec"] = round(timings.get("predicted_per_second", 0.0), 1)
+    return event
+
+
+async def get_context_size() -> int | None:
+    """The server's context window (-c), from llama-server's /props.
+
+    Fetched per request rather than cached: it's a few ms over the tailnet, and it
+    stays correct when llama-server is restarted with a different -c during tuning.
+    Returns None if unavailable — the stats are nice-to-have, never a failure.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as http:
+            resp = await http.get(f"{_base_url()}/props", headers=_auth_headers())
+            resp.raise_for_status()
+            return resp.json()["default_generation_settings"]["n_ctx"]
+    except (httpx.HTTPError, KeyError, ValueError):
+        return None
+
+
+async def check_health() -> str:
+    """'ok' if llama-server answers /health, otherwise a short reason."""
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as http:
+            resp = await http.get(f"{_base_url()}/health", headers=_auth_headers())
+    except httpx.HTTPError as exc:
+        return f"unreachable: {type(exc).__name__}"
+    # llama-server returns 503 while the model is still loading.
+    return "ok" if resp.status_code == 200 else f"HTTP {resp.status_code}"
+
+
+def _ms_since(start: float) -> int:
+    return int((time.perf_counter() - start) * 1000)
