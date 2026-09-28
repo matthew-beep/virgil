@@ -1,0 +1,184 @@
+:root {
+  --bg: #fafaf9;
+  --fg: #1c1917;
+  --muted: #78716c;
+  --border: #e7e5e4;
+  --user-bg: #1c1917;
+  --user-fg: #fafaf9;
+  --surface: #ffffff;
+  --code-bg: #f5f5f4;
+  --error: #b91c1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c0a09;
+    --fg: #e7e5e4;
+    --muted: #a8a29e;
+    --border: #292524;
+    --user-bg: #e7e5e4;
+    --user-fg: #0c0a09;
+    --surface: #1c1917;
+    --code-bg: #292524;
+    --error: #f87171;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+.messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.empty {
+  margin: auto;
+  color: var(--muted);
+}
+
+.user {
+  align-self: flex-end;
+  max-width: 80%;
+  background: var(--user-bg);
+  color: var(--user-fg);
+  padding: 8px 14px;
+  border-radius: 16px;
+  white-space: pre-wrap;
+}
+
+.assistant {
+  align-self: stretch;
+}
+
+.thinking {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin-bottom: 8px;
+}
+
+.thinking summary {
+  cursor: pointer;
+}
+
+.thinking div {
+  white-space: pre-wrap;
+  border-left: 2px solid var(--border);
+  padding-left: 10px;
+  margin-top: 6px;
+}
+
+.stats {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+
+.error {
+  color: var(--error);
+}
+
+.md p {
+  margin: 0 0 0.75em;
+}
+
+.md p:last-child {
+  margin-bottom: 0;
+}
+
+.md pre {
+  background: var(--code-bg);
+  padding: 10px 12px;
+  border-radius: 8px;
+  overflow-x: auto;
+}
+
+.md code {
+  font-family: ui-monospace, "Cascadia Code", Menlo, monospace;
+  font-size: 0.9em;
+}
+
+.md :not(pre) > code {
+  background: var(--code-bg);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.md table {
+  border-collapse: collapse;
+}
+
+.md th,
+.md td {
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+}
+
+form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 0 20px;
+  border-top: 1px solid var(--border);
+}
+
+form input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+}
+
+form label {
+  color: var(--muted);
+  font-size: 0.85rem;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  white-space: nowrap;
+}
+
+form button {
+  padding: 10px 16px;
+  border: none;
+  border-radius: 10px;
+  background: var(--user-bg);
+  color: var(--user-fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+form button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

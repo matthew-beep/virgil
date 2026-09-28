@@ -25,7 +25,7 @@ None of the "Decisions to Lock First" block this phase — they only matter for 
   - `embed` — embedding model, `--embedding -ngl 0` (CPU-only, off the VRAM budget)
 - [ ] Verify UFW isn't blocking the new ports on `tailscale0` specifically — don't assume it's covered by the existing Immich/Seafile rules
 - [ ] Verify reachability from dev machines before writing app code: `psql`, Qdrant health endpoint, `/health` + `/v1/models` on both llama-server instances, all over Tailscale
-- [ ] Model benchmark before Phase 1 (checklist in the architecture doc's Model & Hardware Plan): tune `--n-cpu-moe` against Jellyfin headroom, Q8\_K\_XL vs. Q4\_K\_M, prompt-processing speed, and **thinking mode + JSON-schema output in the same call** — Phase 4 depends on that last one
+- [ ] Model benchmark before Phase 1 (checklist in the architecture doc's Model & Hardware Plan; procedure and results log in [llama-server Tuning Tests](llama-server%20Tuning%20Tests.md)): tune `--n-cpu-moe` against Jellyfin headroom, Q8\_K\_XL vs. Q4\_K\_M, prompt-processing speed, and **thinking mode + JSON-schema output in the same call** — Phase 4 depends on that last one
 
 **Code runs on dev machines, not the server:**
 
