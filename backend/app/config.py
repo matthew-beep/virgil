@@ -27,6 +27,13 @@ class Settings(BaseSettings):
     # Sent as a Bearer token. llama-server ignores it until it's started with --api-key.
     llm_api_key: str = ""
 
+    # postgresql://user:password@host:5432/virgil
+    database_url: str
+    # Qdrant base URL (e.g. http://100.91.166.111:6333) and the key set on central
+    # via QDRANT__SERVICE__API_KEY.
+    qdrant_url: str
+    qdrant_api_key: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:
