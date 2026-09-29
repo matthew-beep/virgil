@@ -57,6 +57,27 @@ Checklist for getting a new dev machine (or the other one) running against centr
    npm run dev
    ```
 
+## Running day to day
+
+Two terminals, both from the repo root. Start the backend first — the frontend's health indicator shows it as down until it's up.
+
+**Backend** (http://localhost:8000, check `/health`):
+```
+cd backend
+source .venv/bin/activate          # Windows: .venv\Scripts\Activate.ps1
+fastapi dev app/main.py
+```
+Windows, if PowerShell blocks `Activate.ps1` with an execution-policy error: either run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or skip activating and run `.venv\Scripts\fastapi.exe dev app/main.py`.
+
+**Frontend** (http://localhost:3000):
+```
+cd frontend
+npm run dev
+```
+
+- Both reload on save; Ctrl+C stops them.
+- The backend reads the repo-root `.env.local`; the frontend reads `frontend/.env.local` (only `NEXT_PUBLIC_*` values, baked in at startup — restart `npm run dev` after changing it). Every frontend value has a matching default in code, so that file only matters if you're pointing somewhere non-default.
+
 ## Switching between machines
 
 State is server-side, so there's no database to sync — only uncommitted code. Commit and push (a `wip` branch is fine) before switching, then `git pull` on the other machine. If `requirements.txt` or `package.json` changed, re-run `pip install -r requirements.txt` / `npm install`.
