@@ -1,0 +1,119 @@
+# Dev Machine Setup
+
+Sep 28, 2026 · @Matthew Herradura
+
+Checklist for getting a new dev machine (or the other one) running against central, plus where the secrets live and how to rotate them. All state lives on central; a dev machine only needs the code, the secrets, and Tailscale.
+
+## Where secrets live
+
+| Secret | Source of truth | Also in |
+|---|---|---|
+| Postgres password | central: `~/homelab/virgil/.env` → `POSTGRES_PASSWORD` | each dev machine's `.env.local` → inside `DATABASE_URL` |
+| Qdrant API key | central: `~/homelab/virgil/.env` → `QDRANT_API_KEY` | each dev machine's `.env.local` → `QDRANT_API_KEY` |
+| llama-server key | llama-server's `--api-key` (not enforced yet) | `.env.local` → `LLM_API_KEY` |
+
+- Neither `.env` nor `.env.local` is committed (`.gitignore`). The committed `.env.example` / `.env.local.example` hold `changeme` placeholders only.
+- **Never commit a real value.** If one leaks into git, rotate it (below) — removing it from history isn't enough.
+- Postgres ignores `POSTGRES_PASSWORD` after the data volume is first created. It only seeds the password on first init; changing it in `.env` alone does nothing. Rotating means `ALTER`ing it inside Postgres (see "Rotating secrets").
+
+## New dev machine
+
+1. **Tailscale** — installed, logged in, and central reachable:
+   ```
+   curl -s http://100.91.166.111:6333/        # Qdrant version JSON
+   curl -s http://100.91.166.111:8081/health  # {"status":"ok"}
+   ```
+2. **Clone** — `git clone <virgil repo> && cd virgil`
+3. **`.env.local`** — copy the template, then fill in the real values from central:
+   ```
+   cp .env.local.example .env.local
+   chmod 600 .env.local
+   ssh matt@100.91.166.111 cat ~/homelab/virgil/.env   # read POSTGRES_PASSWORD and QDRANT_API_KEY
+   ```
+   Put `POSTGRES_PASSWORD` into `DATABASE_URL` (replacing `changeme`) and set `QDRANT_API_KEY`.
+4. **Backend**:
+   ```
+   cd backend
+   python3 -m venv .venv
+   source .venv/bin/activate          # Windows: .venv\Scripts\activate
+   pip install -r requirements.txt
+   fastapi dev app/main.py
+   ```
+5. **Verify** — in another terminal:
+   ```
+   curl -s localhost:8000/health
+   # {"llm":"ok","postgres":"ok","qdrant":"ok"}
+   ```
+   | Status | Meaning |
+   |---|---|
+   | `unreachable: …` | Network — Tailscale down, or the container isn't running on central |
+   | `rejected: InvalidPasswordError` | Password in `DATABASE_URL` doesn't match central |
+   | qdrant `HTTP 401`/`403` | `QDRANT_API_KEY` doesn't match central |
+6. **Frontend**:
+   ```
+   cd frontend
+   cp .env.local.example .env.local
+   npm install
+   npm run dev
+   ```
+
+## Switching between machines
+
+State is server-side, so there's no database to sync — only uncommitted code. Commit and push (a `wip` branch is fine) before switching, then `git pull` on the other machine. If `requirements.txt` or `package.json` changed, re-run `pip install -r requirements.txt` / `npm install`.
+
+## Central: compose + `.env`
+
+`~/homelab/virgil/docker-compose.yml` (lives on central only for now; the roadmap moves a compose file into the repo for the containerized deploy):
+
+```yaml
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: virgil
+    ports:
+      - "100.91.166.111:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  qdrant:
+    image: qdrant/qdrant
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?set QDRANT_API_KEY in .env}
+    volumes:
+      - qdrant_data:/qdrant/storage
+    ports:
+      - "100.91.166.111:6333:6333"
+
+volumes:
+  pgdata:
+  qdrant_data:
+```
+
+`~/homelab/virgil/.env` (mode `600`):
+
+```
+POSTGRES_PASSWORD=<real value>
+QDRANT_API_KEY=<real value>
+```
+
+- Ports bind to the Tailscale IP only — not reachable from the LAN or internet.
+- Named volumes mean `docker compose down` / `up` keeps data. `docker compose down -v` **deletes it**.
+- Port 8082 is Seafile's; the embed llama-server goes on 8083.
+
+## Rotating secrets
+
+Generate a value: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`
+
+**Postgres** (on central, in `~/homelab/virgil`):
+1. `docker compose exec postgres psql -U postgres -c '\password postgres'` — prompts for the new password, so it stays out of shell history. (`exec` connects over the container's local socket, which doesn't need the old password.)
+2. Update `POSTGRES_PASSWORD` in `.env` so it matches (only used if the volume is ever recreated, but keep them in sync).
+3. Update `DATABASE_URL` in `.env.local` on **every** dev machine.
+
+**Qdrant** (on central):
+1. Update `QDRANT_API_KEY` in `.env`, then `docker compose up -d` (recreates the container with the new key; data is on the volume).
+2. Update `QDRANT_API_KEY` in `.env.local` on **every** dev machine.
+
+After either: `curl localhost:8000/health` on each dev machine should be all `ok`.

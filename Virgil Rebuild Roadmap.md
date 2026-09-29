@@ -44,17 +44,44 @@ None of the "Decisions to Lock First" block this phase — they only matter for 
 
 **Exit criteria**: a trivial FastAPI endpoint, run locally on either machine, round-trips a row to the server's Postgres over Tailscale. This is the actual "ready for Phase 1" gate — proves the dev loop before the orchestrator adds complexity on top of it.
 
+**Status (Sep 28, 2026)**: exit gate met — `GET /health` on the local backend round-trips a row through central's Postgres and makes an authenticated Qdrant request over Tailscale (`{"llm":"ok","postgres":"ok","qdrant":"ok"}`). Postgres/Qdrant run from `~/homelab/virgil/docker-compose.yml` with named volumes and secrets in that directory's `.env`; see [Dev Machine Setup](Dev%20Machine%20Setup.md). Still open from the list above: the `embed` llama-server (port 8083 — 8082 is Seafile's), UFW verification, and the model benchmark.
+
 ## Phase 1 — Chat Skeleton, No Tools
 
 Proves the full request lifecycle plumbing (context assembly → decision call → context compiler → synthesis → streaming) in isolation, before tool execution adds a variable. Every message resolves as `next_action: null`, high confidence, round 1 — that's expected and correct for this phase.
 
+Split into three steps, each with its own exit check. Jobs (1b) land before the orchestrator (1c) so `decision_log` is built against `job_id` from the start rather than against the request-scoped `/chat` and rewritten later. Design detail: [Job Execution and Context Budgeting](Job%20Execution%20and%20Context%20Budgeting.md).
+
+Each step ships its own frontend slice — the 1a and 1b exit checks are things you verify in the browser, so the UI grows alongside the backend rather than as a separate pass.
+
+### 1a — Persistence
+
 - [ ] Repo skeleton per the folder layout in the architecture doc (`orchestrator/`, `tools/` empty, `memory/`, `db/`, `config/`)
-- [ ] Migrate `users`, `conversations`, `messages` from athena's `schema.sql`, close to unchanged
+- [ ] Migrate `users`, `conversations`, `messages` from athena's `schema.sql`, close to unchanged; add `messages.token_count` (set at persist time via llama-server `/tokenize`)
 - [ ] Single manually-created user row; no real auth yet (correctly deferred to Phase 6 / Stage B)
 - [ ] Context middleware: `request_id`, origin, stubbed `user_id` via contextvar
-- [ ] Orchestrator loop wired to the real model (Qwen3.6-35B-A3B, non-thinking mode) through an OpenAI-compatible client (`openai` SDK, custom `base_url`) — serving backend stays a config value, emitting the structured decision object against real conversation context
-- [ ] `decision_log` write: one row per turn (always round 1 at this phase)
-- [ ] Streaming to frontend — reuse `agents`' NDJSON event protocol (`thinking` → `token` → `done`) or athena's SSE approach
+- [ ] History moves server-side: `POST /api/conversations/{id}/messages` replaces the stateless `POST /chat`; `GET /api/conversations/{id}` returns messages
+- [ ] Frontend: conversation list + load/create conversation; stops holding history in React state
+
+**Exit check**: reload the page and the conversation is still there, loaded from Postgres.
+
+### 1b — Jobs & Context Guard
+
+- [ ] `jobs` table, `conversations.active_job_id`, `messages.stopped`; chat replies run as detached `asyncio` tasks held in an in-process registry
+- [ ] One active job per conversation (409 otherwise)
+- [ ] `GET /api/jobs/{id}/stream` — NDJSON, snapshot event first, then live events (keeps the existing `thinking` → `token` → `done` protocol)
+- [ ] Explicit stop (`POST /api/jobs/{id}/cancel`), decoupled from disconnect; partial reply persisted with `stopped = true`
+- [ ] Startup reconciliation (stale `running` jobs → `error`); backend runs `--workers 1`
+- [ ] `max_tokens` from a reserved reply budget (larger with thinking on)
+- [ ] Pre-request guard: if the prompt won't fit, drop oldest messages from the prompt (never the DB) — no summarization yet, that's Phase 7
+- [ ] Frontend: reconnect on conversation open, stop button, truncated-reply (`finish_reason: "length"`) and "earlier messages not included" markers
+
+**Exit check**: close the tab mid-reply, reopen, and it's still streaming; stop works; a backend restart mid-reply shows an error state with regenerate.
+
+### 1c — Orchestrator & Decision Log
+
+- [ ] Orchestrator loop wired to the real model (Qwen3.6-35B-A3B, non-thinking mode) through an OpenAI-compatible client (`openai` SDK, custom `base_url`) — serving backend stays a config value, emitting the structured decision object against real conversation context. Runs inside the job task
+- [ ] `decision_log` write: one row per turn (always round 1 at this phase), keyed on `job_id` (`turn_id` = `job_id`)
 
 **Exit criteria**: a chat message round-trips through the full loop, produces a synthesized streamed response, and leaves one real row in `decision_log` — with zero tools registered.
 
@@ -86,7 +113,7 @@ New build, not a migration — neither repo has this today. Small, high-value se
 
 Where the loop actually becomes agentic — rounds 2+ trigger thinking mode, evidence accumulates with provenance, and the failure modes from the architecture doc get real implementations.
 
-- [ ] `decision_log`: expand to one row per round, shared `turn_id`, `round` column
+- [ ] `decision_log`: expand to one row per round, shared `turn_id` (= `job_id` — all of a turn's rounds run inside one job), `round` column
 - [ ] Round cap: 6 (starting default)
 - [ ] No-progress detection: strict equality check on `unknown` (and `known`) between consecutive rounds → routes to `Blocked` immediately
 - [ ] `Blocked` state: round cap, no-progress, or low-confidence `next_action: null` with non-empty `unknown` → synthesis with incompleteness stated explicitly, never a confident-sounding guess
@@ -124,7 +151,7 @@ This is the original Stage B scope, resumed — it was paused specifically becau
 Refinement pass once the pieces above are all producing real evidence to compile.
 
 - [ ] Context compiler assembles conversation context (round 1 only, per the scoping decision) + accumulated evidence + known/unknown state, trimmed to token budget
-- [ ] Rolling summary regeneration once `conversations.summary` support is needed — full regeneration on a token-threshold trigger (leaning choice, not yet locked)
+- [ ] Rolling summary replaces Phase 1b's drop-oldest guard — `conversations.summary` / `summarized_up_to_id`, `ensure_within_budget` run inside the job after generation (trigger ~75% / target ~45% of `n_ctx`, tuned against real conversations). Design: [Job Execution and Context Budgeting](Job%20Execution%20and%20Context%20Budgeting.md) §3
 - [ ] Evidence token budget as a third `Blocked` trigger, alongside round cap and no-progress
 - [ ] Synthesis thinking-mode heuristic validated against real latency/quality data (placeholder: `Blocked` or >2 rounds → thinking mode)
 - [ ] `search_decision_log` / extended `search_previous_incidents` — lets the orchestrator query its own history as evidence
@@ -145,6 +172,7 @@ Not a v1 requirement — needs real usage to evaluate against, which only exists
 
 Don't block the phases above on these — they either need infrastructure that doesn't exist yet, or real data that only exists once the phases above have been running.
 
+- **Research / long-running jobs** — start on Phase 1b's in-process job registry with a type-specific snapshot shape; move to Celery + Redis pub/sub only once surviving a backend restart actually matters
 - **Library service** (separate Postgres DB, shared Qdrant instance with a distinct `library_ambient` collection, `search_library` tool, `documented`/`source: library` provenance) — starts once the library service's own design pass happens; not before
 - **Inference gateway** — OpenAI-compatible surface for other projects (e.g. Tally) hitting the llama-server instances; scoped separately from Virgil's own orchestrator
 - **Dedicated cross-service observability service** — only once there's more than one producer (Virgil + library service + inference gateway) writing logs
