@@ -1,0 +1,52 @@
+/* Aurora — from the Virgil Design System project (tokens/colors.css). Dark only. */
+:root {
+  color-scheme: dark;
+
+  /* ---- Ground: the desk the app floats on ---- */
+  --desk: hsl(0 0% 3.5%);
+  --desk-wash: radial-gradient(900px 520px at 92% 112%, hsl(205 40% 11%), transparent 62%);
+
+  /* ---- Glass surfaces (alpha over the desk, never opaque greys) ---- */
+  --glass-card: rgba(255, 255, 255, 0.05);
+  --glass-raised: rgba(255, 255, 255, 0.07);
+  --glass-well: rgba(255, 255, 255, 0.035);
+  --glass-scrim: rgba(10, 10, 12, 0.55);
+
+  /* ---- Hairlines ---- */
+  --line-faint: rgba(255, 255, 255, 0.05);
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.1);
+  --line-hover: rgba(255, 255, 255, 0.24);
+
+  /* ---- Ink ramp. Nothing below 57% is legible on glass. ---- */
+  --ink-1: hsl(0 0% 97%);
+  --ink-2: hsl(0 0% 88%);
+  --ink-3: hsl(0 0% 76%);
+  --ink-4: hsl(0 0% 66%);
+  --ink-5: hsl(0 0% 57%);
+  --ink-on-accent: hsl(0 0% 4%);
+
+  /* ---- Accent: exactly one, used sparingly ---- */
+  --accent: hsl(210 100% 52%);
+  --accent-fg: hsl(210 100% 70%);
+  --accent-line: hsl(210 100% 52% / 0.5);
+  --accent-fill: hsl(210 100% 52% / 0.13);
+
+  /* ---- Semantic ---- */
+  --ok: hsl(145 60% 48%);
+  --ok-fg: hsl(145 50% 66%);
+  --ok-fill: hsl(145 50% 40% / 0.14);
+  --ok-line: hsl(145 35% 36% / 0.7);
+  --danger: hsl(0 60% 52%);
+  --danger-fg: hsl(0 60% 70%);
+  --danger-fill: hsl(0 55% 42% / 0.15);
+  --danger-line: hsl(0 45% 46% / 0.6);
+
+  /* ---- Semantic aliases ---- */
+  --surface-card: var(--glass-card);
+  --surface-well: var(--glass-well);
+  --text-title: var(--ink-1);
+  --text-body: var(--ink-3);
+  --text-muted: var(--ink-5);
+  --border-card: var(--line-strong);
+}

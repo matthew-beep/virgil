@@ -1,0 +1,8 @@
+:root {
+  --blur-card: blur(34px) saturate(150%);
+  --blur-chip: blur(10px);
+
+  --shadow-card: 0 34px 74px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --shadow-chip: 0 8px 20px rgba(0, 0, 0, 0.35);
+  --focus-ring: 0 0 0 2px hsl(210 100% 52% / 0.45);
+}

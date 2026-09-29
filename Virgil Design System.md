@@ -205,6 +205,21 @@ The current `globals.css` is a warm stone palette (`#fafaf9` / `#1c1917`) with n
 4. **Restyle the pieces in place.** Map the existing CSS classes onto the chat patterns: `.user` → user bubble, `.assistant` → plain `--ink-3` text, `.thinking` → trace line + well, `.stats` → meta, `form` → composer.
 5. **Port the four components** as TSX (the `.d.ts` files are already the prop contracts) once a second screen needs them. Chat alone only needs the Button and the composer.
 
+### Status (Sep 28)
+
+Steps 1–4 are done for the chat screen. Tokens live in `frontend/app/tokens/*.css` and are imported by `globals.css`. The app is **dark-only** (the light/dark pair is removed), and Inter is self-hosted via `next/font`. Decisions applied from the inconsistency list: segmented/toggle selection uses white 14%, disabled buttons use `--ink-5` with no opacity, and the wash stays low right.
+
+Tokens added beyond the design project, which should be pushed back to it:
+
+| Token | Value | Why |
+|---|---|---|
+| `--accent-fg` | `hsl(210 100% 70%)` | Accent text on glass (links, accent pills). The design project used it as a raw value everywhere. |
+| `--font-code` | `ui-monospace, "SF Mono", …` | Code blocks in answers, the only mono exception |
+| `--text-answer` | 400 · 14/1.65 | Chat answer body (the spec's chat specimen) |
+| `--text-eyebrow` | 500 · 11/1 | Uppercase eyebrow, pairs with `--tracking-eyebrow` |
+| `--pad-card` | 22px | Real card padding. `--gutter-card` (32px) stays for roomy content views. |
+| `--r-bubble` | 18px | User message bubble |
+
 ## Source Files
 
 Design project: `Virgil Design System.dc.html` (the spec page) · `readme.md` (full rationale and content rules) · `styles.css` → `tokens/{fonts,colors,typography,spacing,radii,elevation,motion}.css` · `components/core/{Button,Pill,SegmentedControl,SearchField}` · `guidelines/*.card.html` (14 specimen cards) · `ui_kits/files/` (interactive Files screen) · explorations: `Virgil Files {Aurora,Daylight,Quiet,Tactile}`, `Virgil Views {Aurora,Quiet}`, `Virgil Chat Variations`. `support.js` is only the design-canvas runtime and has nothing to port.

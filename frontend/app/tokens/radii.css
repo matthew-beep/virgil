@@ -1,0 +1,10 @@
+:root {
+  --r-xs: 8px;
+  --r-sm: 10px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-bubble: 18px;
+  --r-card: 20px;
+  --r-panel: 22px;
+  --r-pill: 999px;
+}

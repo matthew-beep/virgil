@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import HealthStatus from "./HealthStatus";
+import Sidebar from "./Sidebar";
+
 // Talks to llama-server directly (OpenAI-compatible) — no backend yet.
 const LLM_URL = process.env.NEXT_PUBLIC_LLM_URL ?? "http://100.91.166.111:8081";
 const LLM_API_KEY = process.env.NEXT_PUBLIC_LLM_API_KEY ?? "";
@@ -38,22 +41,37 @@ export default function Home() {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const [nCtx, setNCtx] = useState<number | undefined>();
+  const [model, setModel] = useState<string | undefined>();
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Context window size (-c) as configured on the server.
+  // Context window size (-c) and model name as configured on the server.
   useEffect(() => {
     fetch(`${LLM_URL}/props`)
       .then((r) => r.json())
-      .then((p) => setNCtx(p.default_generation_settings?.n_ctx))
+      .then((p) => {
+        setNCtx(p.default_generation_settings?.n_ctx);
+        const path: string | undefined = p.model_alias || p.model_path;
+        setModel(path?.split("/").pop()?.replace(/\.gguf$/, ""));
+      })
       .catch(() => {});
   }, []);
 
+  function newChat() {
+    abortRef.current?.abort();
+    setMessages([]);
+    setInput("");
+  }
+
+  const firstQuestion = messages.find((m) => m.role === "user")?.content;
+  const chatTitle = firstQuestion ?? "New chat";
+
   // Patch the in-progress assistant message (always the last one).
   function updateLast(patch: (m: ChatMessage) => ChatMessage) {
-    setMessages((prev) => [...prev.slice(0, -1), patch(prev[prev.length - 1])]);
+    // Empty after "New chat" aborts a stream mid-flight — drop the late update.
+    setMessages((prev) => (prev.length ? [...prev.slice(0, -1), patch(prev[prev.length - 1])] : prev));
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -170,53 +188,64 @@ export default function Home() {
 
   return (
     <main>
-      <div className="messages">
-        {messages.length === 0 && <p className="empty">Say something to Virgil.</p>}
+      <Sidebar chatTitle={chatTitle} model={model} onNewChat={newChat} />
+      <section className="card chat">
+        <header className="chat-head">
+          <span className="chat-title">{chatTitle}</span>
+          <HealthStatus />
+        </header>
+        <div className="messages">
+          {messages.length === 0 && <p className="empty">Say something to Virgil.</p>}
 
-        {messages.map((msg, i) =>
-          msg.role === "user" ? (
-            <div key={i} className="user">
-              {msg.content}
-            </div>
-          ) : (
-            <div key={i} className="assistant">
-              {msg.thinking && (
-                <details className="thinking" open={loading && i === messages.length - 1 && !msg.content}>
-                  <summary>Thinking</summary>
-                  <div>{msg.thinking}</div>
-                </details>
-              )}
-              {msg.content ? (
-                <div className="md">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
-                </div>
-              ) : (
-                loading && i === messages.length - 1 && !msg.thinking && <div className="stats">…</div>
-              )}
-              {msg.error && <div className="error">{msg.error}</div>}
-              {msg.stats && <StatsLine stats={msg.stats} />}
-            </div>
-          )
-        )}
-        <div ref={bottomRef} />
-      </div>
+          {messages.map((msg, i) =>
+            msg.role === "user" ? (
+              <div key={i} className="user">
+                {msg.content}
+              </div>
+            ) : (
+              <div key={i} className="assistant">
+                {msg.thinking && (
+                  <details className="thinking" open={loading && i === messages.length - 1 && !msg.content}>
+                    <summary>Thinking</summary>
+                    <div>{msg.thinking}</div>
+                  </details>
+                )}
+                {msg.content ? (
+                  <div className="md">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                  </div>
+                ) : (
+                  loading && i === messages.length - 1 && !msg.thinking && <div className="stats">…</div>
+                )}
+                {msg.error && <div className="error">{msg.error}</div>}
+                {msg.stats && <StatsLine stats={msg.stats} />}
+              </div>
+            )
+          )}
+          <div ref={bottomRef} />
+        </div>
 
-      <form onSubmit={handleSubmit}>
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Message…"
-          autoFocus
-        />
-        <label>
-          <input type="checkbox" checked={think} onChange={(e) => setThink(e.target.checked)} />
-          think
-        </label>
-        <button type="submit" disabled={!loading && !input.trim()}>
-          {loading ? "Stop" : "Send"}
-        </button>
-      </form>
+        <form className="composer" onSubmit={handleSubmit}>
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="Message…"
+            autoFocus
+          />
+          <label className="toggle">
+            <input type="checkbox" checked={think} onChange={(e) => setThink(e.target.checked)} />
+            think
+          </label>
+          <button
+            type="submit"
+            className={loading ? "btn" : "btn primary"}
+            disabled={!loading && !input.trim()}
+          >
+            {loading ? "Stop" : "Send"}
+          </button>
+        </form>
+      </section>
     </main>
   );
 }

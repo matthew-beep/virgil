@@ -1,0 +1,7 @@
+/* The UI face is the platform system face; Inter is the fallback, self-hosted by
+   next/font in layout.tsx (exposed as --font-inter), so nothing loads from a CDN at runtime. */
+:root {
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", var(--font-inter), sans-serif;
+  /* Exception to "no mono": code in chat answers only, never metadata. */
+  --font-code: ui-monospace, "SF Mono", Menlo, "Cascadia Code", monospace;
+}
