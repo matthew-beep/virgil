@@ -123,20 +123,39 @@ def _done_event(
     return event
 
 
-async def get_context_size() -> int | None:
-    """The server's context window (-c), from llama-server's /props.
+async def _get_props() -> dict | None:
+    """llama-server's /props, or None if unavailable.
 
-    Fetched per request rather than cached: it's a few ms over the tailnet, and it
-    stays correct when llama-server is restarted with a different -c during tuning.
-    Returns None if unavailable — the stats are nice-to-have, never a failure.
+    Fetched per call rather than cached: it's a few ms over the tailnet, and it
+    stays correct when llama-server is restarted with a different model or -c
+    during tuning.
     """
     try:
         async with httpx.AsyncClient(timeout=5.0) as http:
             resp = await http.get(f"{_base_url()}/props", headers=_auth_headers())
             resp.raise_for_status()
-            return resp.json()["default_generation_settings"]["n_ctx"]
-    except (httpx.HTTPError, KeyError, ValueError):
+            return resp.json()
+    except (httpx.HTTPError, ValueError):
         return None
+
+
+async def get_context_size() -> int | None:
+    """The server's context window (-c). None if unavailable — the stats are
+    nice-to-have, never a failure."""
+    props = await _get_props()
+    return (props or {}).get("default_generation_settings", {}).get("n_ctx")
+
+
+async def get_model_name() -> str | None:
+    """The loaded model's name, e.g. "Qwen3.6-35B-A3B-UD-Q4_K_M". None if unavailable."""
+    props = await _get_props()
+    if not props:
+        return None
+    # model_alias is set by --alias; otherwise fall back to the GGUF filename.
+    path = props.get("model_alias") or props.get("model_path")
+    if not path:
+        return None
+    return path.replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".gguf")
 
 
 async def check_health() -> str:

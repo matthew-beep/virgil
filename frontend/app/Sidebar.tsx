@@ -47,7 +47,7 @@ export default function Sidebar({
       </div>
 
       <div className="sb-foot">
-        {/* Green once llama-server has answered /props — the model name is proof it's up. */}
+        {/* Green once the backend reports a model name — proof llama-server is up. */}
         <span className={model ? "sb-dot ok" : "sb-dot"} />
         homelab
         {model && (

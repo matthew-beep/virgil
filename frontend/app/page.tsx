@@ -7,11 +7,26 @@ import remarkGfm from "remark-gfm";
 import HealthStatus from "./HealthStatus";
 import Sidebar from "./Sidebar";
 
-// Talks to llama-server directly (OpenAI-compatible) — no backend yet.
-const LLM_URL = process.env.NEXT_PUBLIC_LLM_URL ?? "http://100.91.166.111:8081";
-const LLM_API_KEY = process.env.NEXT_PUBLIC_LLM_API_KEY ?? "";
+// All model traffic goes through the backend; the browser never talks to llama-server.
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8000";
 
-const SYSTEM_PROMPT = "You are Virgil, a helpful assistant for a homelab. Be concise and direct.";
+// One line of the backend's NDJSON stream (see backend/app/events.py).
+type StreamEvent =
+  | { type: "thinking"; content: string }
+  | { type: "token"; content: string }
+  | {
+      type: "done";
+      finish_reason?: string;
+      ctx_used?: number;
+      ctx_max?: number;
+      ttft_ms?: number;
+      total_ms: number;
+      prompt_tokens?: number;
+      prompt_per_sec?: number;
+      gen_tokens?: number;
+      gen_per_sec?: number;
+    }
+  | { type: "error"; message: string };
 
 type Stats = {
   ttftMs: number;
@@ -40,22 +55,17 @@ export default function Home() {
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  const [nCtx, setNCtx] = useState<number | undefined>();
   const [model, setModel] = useState<string | undefined>();
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Context window size (-c) and model name as configured on the server.
+  // Model name for the sidebar. Stays undefined if the backend or llama-server is down.
   useEffect(() => {
-    fetch(`${LLM_URL}/props`)
+    fetch(`${BACKEND_URL}/model`)
       .then((r) => r.json())
-      .then((p) => {
-        setNCtx(p.default_generation_settings?.n_ctx);
-        const path: string | undefined = p.model_alias || p.model_path;
-        setModel(path?.split("/").pop()?.replace(/\.gguf$/, ""));
-      })
+      .then((m) => setModel(m.name ?? undefined))
       .catch(() => {});
   }, []);
 
@@ -94,21 +104,12 @@ export default function Home() {
 
     const controller = new AbortController();
     abortRef.current = controller;
-    const start = performance.now();
-    let ttftMs = 0;
 
     try {
-      const res = await fetch(`${LLM_URL}/v1/chat/completions`, {
+      const res = await fetch(`${BACKEND_URL}/chat`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(LLM_API_KEY && { Authorization: `Bearer ${LLM_API_KEY}` }),
-        },
-        body: JSON.stringify({
-          messages: [{ role: "system", content: SYSTEM_PROMPT }, ...history],
-          stream: true,
-          chat_template_kwargs: { enable_thinking: think },
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: history, think }),
         signal: controller.signal,
       });
 
@@ -119,8 +120,9 @@ export default function Home() {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let finished = false;
 
-      // SSE: one "data: {...}" line per chunk, terminated by "data: [DONE]".
+      // NDJSON: one event per line, ending with exactly one `done` or `error`.
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -130,55 +132,51 @@ export default function Home() {
         buffer = lines.pop() ?? "";
 
         for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          const payload = line.slice(6).trim();
-          if (payload === "[DONE]") continue;
+          if (!line.trim()) continue;
+          const event: StreamEvent = JSON.parse(line);
 
-          const chunk = JSON.parse(payload);
-          if (chunk.error) throw new Error(chunk.error.message ?? JSON.stringify(chunk.error));
-
-          // "length" = generation ran out of room in the context window, not a natural stop.
-          if (chunk.choices?.[0]?.finish_reason === "length") {
-            updateLast((m) => ({ ...m, error: "Cut off: hit the context limit. Start a new chat (refresh)." }));
-          }
-
-          const delta = chunk.choices?.[0]?.delta ?? {};
-          if ((delta.content || delta.reasoning_content) && !ttftMs) {
-            ttftMs = performance.now() - start;
-          }
-          if (delta.reasoning_content) {
-            updateLast((m) => ({ ...m, thinking: (m.thinking ?? "") + delta.reasoning_content }));
-          }
-          if (delta.content) {
-            updateLast((m) => ({ ...m, content: m.content + delta.content }));
-          }
-
-          // llama-server attaches timings to the final chunk.
-          const t = chunk.timings;
-          if (t) {
-            updateLast((m) => ({
-              ...m,
-              stats: {
-                ttftMs,
-                totalMs: performance.now() - start,
-                // cache_n = history reused from the prompt cache; together with prompt_n
-                // and predicted_n this is how much of the context window the chat now fills.
-                ctxUsed: t.cache_n + t.prompt_n + t.predicted_n,
-                ctxMax: nCtx,
-                promptTokens: t.prompt_n,
-                promptPerSec: t.prompt_per_second,
-                genTokens: t.predicted_n,
-                genPerSec: t.predicted_per_second,
-              },
-            }));
+          switch (event.type) {
+            case "thinking":
+              updateLast((m) => ({ ...m, thinking: (m.thinking ?? "") + event.content }));
+              break;
+            case "token":
+              updateLast((m) => ({ ...m, content: m.content + event.content }));
+              break;
+            case "done":
+              finished = true;
+              updateLast((m) => ({
+                ...m,
+                // "length" = generation ran out of room in the context window, not a natural stop.
+                ...(event.finish_reason === "length" && {
+                  error: "Cut off: hit the context limit. Start a new chat (refresh).",
+                }),
+                stats: {
+                  ttftMs: event.ttft_ms ?? 0,
+                  totalMs: event.total_ms,
+                  ctxUsed: event.ctx_used,
+                  ctxMax: event.ctx_max,
+                  promptTokens: event.prompt_tokens,
+                  promptPerSec: event.prompt_per_sec,
+                  genTokens: event.gen_tokens,
+                  genPerSec: event.gen_per_sec,
+                },
+              }));
+              break;
+            case "error":
+              finished = true;
+              updateLast((m) => ({ ...m, error: event.message }));
+              break;
           }
         }
       }
+
+      // The backend always ends with done/error; if not, the connection dropped mid-reply.
+      if (!finished) throw new Error("stream ended unexpectedly");
     } catch (err) {
       const aborted = controller.signal.aborted;
       updateLast((m) => ({
         ...m,
-        error: aborted ? "Stopped." : `Failed to reach model: ${(err as Error).message}`,
+        error: aborted ? "Stopped." : `Failed to reach backend: ${(err as Error).message}`,
       }));
     } finally {
       abortRef.current = null;

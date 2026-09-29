@@ -90,7 +90,7 @@ fastapi dev app/main.py         # → localhost:8000, docs at /docs
 
 ## Not in this pass
 
-- **Frontend wiring** — next step, after reviewing the backend code: point `fetch` at `localhost:8000/chat`, swap the SSE parser for NDJSON, drop `NEXT_PUBLIC_LLM_URL` / `NEXT_PUBLIC_LLM_API_KEY` from the frontend
+- ~~**Frontend wiring**~~ — done Sep 28, 2026: `fetch` points at `localhost:8000/chat`, NDJSON parser replaces SSE, `NEXT_PUBLIC_LLM_URL` / `NEXT_PUBLIC_LLM_API_KEY` dropped; the sidebar's model name comes from a new `GET /model`
 - **Postgres + server-side history** — after that: Postgres on `central` (ParadeDB, own compose file, Tailscale-bound), then conversations/messages persisted so history survives refresh and syncs across machines
 - **Decision object, `decision_log`, `orchestrator/`** — rest of Phase 1. `api/chat.py`'s call to `llm.stream_chat` is the seam that becomes `orchestrator.run()`
 - Qdrant, embeddings, tools, auth, Docker deploy — later phases per the roadmap
