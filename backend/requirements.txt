@@ -2,3 +2,5 @@ fastapi[standard]
 openai
 pydantic-settings
 asyncpg
+sqlalchemy[asyncio]
+alembic

@@ -62,7 +62,6 @@ CREATE TABLE jobs (
 );
 
 ALTER TABLE conversations ADD COLUMN active_job_id UUID REFERENCES jobs(id);
-ALTER TABLE messages ADD COLUMN token_count INT;       -- see §3.3
 ALTER TABLE messages ADD COLUMN stopped BOOLEAN NOT NULL DEFAULT false;  -- see §2.6
 ```
 
@@ -188,8 +187,9 @@ progress. Do that only once surviving worker restarts actually matters.
 
 Split across phases:
 
-- **Phase 1b — guard (§3.5–3.6):** token counts, `max_tokens`, and a
-  pre-request check that drops oldest messages. No LLM calls.
+- **Phase 1b — guard (§3.5–3.6):** `max_tokens`, and a pre-request
+  check that tokenizes the assembled prompt and drops oldest messages if
+  it won't fit. No LLM calls.
 - **Phase 7 — summarization (§3.1–3.4):** replaces the drop-oldest
   fallback once real long conversations exist to tune against.
 
@@ -233,9 +233,9 @@ thresholds:
   every summarization. Summarizing infrequently, in large chunks, keeps the
   prefix stable for long stretches.
 
-Projected usage is computed from `messages.token_count` (set at persist
-time via llama-server's `/tokenize`, plus a small per-message constant for
-chat-template overhead) — arithmetic, not re-tokenization. Don't use
+Token counts are computed on demand, never stored: this runs rarely, so it
+tokenizes messages (via llama-server's `/tokenize`) at the moment it needs
+them. Nothing to go stale when the model or tokenizer changes. Don't use
 `prompt_n` for per-message counts; cache reuse makes it unreliable.
 
 Selects tail messages oldest-first until projected usage would be at/under
@@ -278,8 +278,8 @@ async def finish_chat_job(job, conversation_id, done):
 
 `ctx_used` overcounts on thinking turns (it includes `predicted_n`, and
 reasoning is stripped from history), so it's fine as a trigger — it fires
-early, never late — but the target is always computed from stored
-`token_count`s.
+early, never late — but the target is always computed from freshly
+tokenized messages.
 
 This eliminates:
 - the async/fire-and-forget task and its staleness risk against concurrent
@@ -313,12 +313,16 @@ continuation is non-trivial with thinking on.
 
 ### 3.6 Pre-request guard (Phase 1b, kept after Phase 7)
 
-Runs inside the job task, before prompt assembly. Sums `token_count`s; if
-`prompt + reserved_reply_tokens > n_ctx`:
+Runs inside the job task, after prompt assembly, before the request.
+Renders the full prompt through the chat template (`/apply-template`) and
+counts it with `/tokenize` — exact, template overhead included, and always
+matched to the loaded model's tokenizer. No token counts are stored. If
+`prompt_tokens + reserved_reply_tokens > n_ctx`:
 
 - **Phase 1b:** drop the oldest messages from the prompt (never from the
   DB) until it fits, and show an "earlier messages not included" marker.
-  No LLM call.
+  No LLM call. Only on this (rare) overflow path are individual messages
+  tokenized to find the cut point; then the result is re-checked once.
 - **Phase 7+:** call `ensure_within_budget` synchronously instead. In
   steady state this should essentially never trigger, since the post-`done`
   check keeps every conversation under the trigger threshold.
@@ -355,7 +359,7 @@ Runs inside the job task, before prompt assembly. Sums `token_count`s; if
 
 Phase 1b (after 1a persistence, before 1c orchestrator):
 
-1. `jobs` / `active_job_id` / `messages.token_count` / `messages.stopped`
+1. `jobs` / `active_job_id` / `messages.stopped`
    schema + detached task wrapper + registry for chat replies (§2.2–2.3, §2.7)
 2. Snapshot-first stream endpoint (§2.4–2.5)
 3. Explicit cancel, decoupled from disconnect (§2.6)

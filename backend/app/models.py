@@ -1,0 +1,98 @@
+"""Database tables, as SQLAlchemy models. This file is the schema.
+
+Alembic diffs these classes against the live database to generate migrations,
+so a change here only reaches Postgres once a migration is generated and applied.
+
+Phase 1a scope only: later phases add their own columns (jobs in 1b, summaries
+in Phase 7, auth in Phase 6) as separate migrations.
+"""
+
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Identity,
+    Index,
+    MetaData,
+    Text,
+    func,
+    text,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    # Deterministic constraint/index names, so Alembic can find them again when
+    # a later migration needs to alter or drop one.
+    metadata = MetaData(
+        naming_convention={
+            "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+            "uq": "uq_%(table_name)s_%(column_0_name)s",
+            "ck": "ck_%(table_name)s_%(constraint_name)s",
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+            "pk": "pk_%(table_name)s",
+        }
+    )
+    # Python type -> Postgres type defaults: plain `str` is TEXT (no length
+    # limits to pick), and every datetime is TIMESTAMPTZ.
+    type_annotation_map = {
+        str: Text,
+        datetime: DateTime(timezone=True),
+    }
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    # No password column — real auth (passkey/TOTP, sessions) is Phase 6.
+    username: Mapped[str] = mapped_column(unique=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+    # Sidebar query: one user's conversations, most recently active first.
+    __table_args__ = (Index(None, "user_id", "updated_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    title: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Not automatic: whatever saves a message bumps this in the same transaction.
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    # lazy="raise": async code can't load this implicitly on attribute access, so
+    # fail loudly instead — load it explicitly with selectinload() when needed.
+    messages: Mapped[list["Message"]] = relationship(
+        back_populates="conversation",
+        order_by="Message.id",
+        lazy="raise",
+        # Postgres's ON DELETE CASCADE removes the messages; don't load them first.
+        passive_deletes=True,
+    )
+
+
+class Message(Base):
+    __tablename__ = "messages"
+    __table_args__ = (
+        # The system prompt is the backend's, never stored.
+        CheckConstraint("role IN ('user', 'assistant')", name="role"),
+        # Loading a conversation's history in order.
+        Index(None, "conversation_id", "id"),
+    )
+
+    # Ever-increasing, so it doubles as message order — no relying on timestamps.
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"))
+    role: Mapped[str]
+    content: Mapped[str]
+    # The model that wrote an assistant reply (llm.get_model_name()); null for user messages.
+    model: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    conversation: Mapped[Conversation] = relationship(back_populates="messages", lazy="raise")

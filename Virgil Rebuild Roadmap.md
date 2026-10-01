@@ -57,7 +57,7 @@ Each step ships its own frontend slice — the 1a and 1b exit checks are things 
 ### 1a — Persistence
 
 - [ ] Repo skeleton per the folder layout in the architecture doc (`orchestrator/`, `tools/` empty, `memory/`, `db/`, `config/`)
-- [ ] Migrate `users`, `conversations`, `messages` from athena's `schema.sql`, close to unchanged; add `messages.token_count` (set at persist time via llama-server `/tokenize`)
+- [ ] Migrate `users`, `conversations`, `messages` from athena's `schema.sql`, close to unchanged (no stored token counts — the 1b guard tokenizes the assembled prompt per turn)
 - [ ] Single manually-created user row; no real auth yet (correctly deferred to Phase 6 / Stage B)
 - [ ] Context middleware: `request_id`, origin, stubbed `user_id` via contextvar
 - [ ] History moves server-side: `POST /api/conversations/{id}/messages` replaces the stateless `POST /chat`; `GET /api/conversations/{id}` returns messages
