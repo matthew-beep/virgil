@@ -2,7 +2,7 @@
 
 Oct 3, 2026 · @Matthew Herradura
 
-Status: models, connection pool, sessions, and Alembic set up; first migration not yet generated, no tables in Postgres yet
+Status: Phase 1a tables live on central's Postgres (migration `6268a37a4297`); user row, endpoints, and frontend still to do
 Roadmap: Phase 1a — Persistence. See [Virgil Rebuild Roadmap](Virgil%20Rebuild%20Roadmap.md).
 Related: [Job Execution and Context Budgeting](Job%20Execution%20and%20Context%20Budgeting.md) (adds the 1b and Phase 7 columns)
 
@@ -195,7 +195,7 @@ alembic downgrade -1      # undo the last one
 3. [x] Engine + sessions in `backend/app/db.py`, disposed in `main.py`'s `lifespan`; `get_session` dependency
 4. [x] `/health` on the pool, temp table `ON COMMIT DROP`
 5. [x] Alembic setup (§6)
-6. [ ] First migration: autogenerate, review, `alembic upgrade head`, verify in `psql`, push
+6. [x] First migration (`6268a37a4297`): autogenerate, review, `alembic upgrade head`, verify, push. A leftover Phase 0 `smoke` table was dropped first so the migration only created these three tables
 7. [ ] `python -m app.scripts.create_user <name>` for the single user row
 8. [ ] Docs: roadmap 1a item, `Legacy Repos Reference.md` (no `postgres.py` port), `Dev Machine Setup.md` (`alembic upgrade head` in run instructions)
 
