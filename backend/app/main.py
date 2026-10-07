@@ -9,17 +9,34 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import select
 
 from app import db
 from app.api import chat, health, model
+from app.config import get_settings
+from app.models import User
 
 # Surfaces our own `virgil.*` loggers (e.g. per-request timing) alongside uvicorn's.
 logging.basicConfig(level=logging.INFO, format="%(levelname)-8s %(name)s  %(message)s")
+logger = logging.getLogger("virgil.main")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    # Nothing to open at startup — the pool connects lazily on first use.
+    # No real auth until Phase 6: every request is treated as DEV_USERNAME. Look
+    # the user up once here so a missing row (or an unreachable database) stops
+    # the backend at startup instead of failing the first request.
+    username = get_settings().dev_username
+    async with db.get_sessionmaker()() as session:
+        user_id = await session.scalar(select(User.id).where(User.username == username))
+    if user_id is None:
+        raise RuntimeError(
+            f"No user '{username}' in the database (DEV_USERNAME). "
+            f"Create it from backend/: python -m app.scripts.create_user {username}"
+        )
+    app.state.dev_user_id = user_id
+    logger.info("dev user: %s (%s)", username, user_id)
+
     yield
     # Close pooled connections cleanly so Postgres isn't left holding them.
     await db.get_engine().dispose()

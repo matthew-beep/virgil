@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     qdrant_url: str
     qdrant_api_key: str = ""
 
+    # Stand-in for real auth until Phase 6: every request is treated as this
+    # user. Must match a row created with `python -m app.scripts.create_user`.
+    dev_username: str
+
 
 @lru_cache
 def get_settings() -> Settings:

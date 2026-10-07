@@ -30,7 +30,7 @@ Checklist for getting a new dev machine (or the other one) running against centr
    chmod 600 .env.local
    ssh matt@100.91.166.111 cat ~/homelab/virgil/.env   # read POSTGRES_PASSWORD and QDRANT_API_KEY
    ```
-   Put `POSTGRES_PASSWORD` into `DATABASE_URL` (replacing `changeme`) and set `QDRANT_API_KEY`.
+   Put `POSTGRES_PASSWORD` into `DATABASE_URL` (replacing `changeme`) and set `QDRANT_API_KEY`. Leave `DEV_USERNAME=matthew` as is (see "Dev user" below).
 4. **Backend**:
    ```
    cd backend
@@ -49,6 +49,8 @@ Checklist for getting a new dev machine (or the other one) running against centr
    | `unreachable: …` | Network — Tailscale down, or the container isn't running on central |
    | `rejected: InvalidPasswordError` | Password in `DATABASE_URL` doesn't match central |
    | qdrant `HTTP 401`/`403` | `QDRANT_API_KEY` doesn't match central |
+   | Backend won't start: `No user 'matthew' in the database` | The dev user row doesn't exist yet — run `create_user` (see "Dev user") |
+   | Backend won't start: connection error | It now needs Postgres at startup to look up the dev user — check Tailscale and central |
 6. **Frontend**:
    ```
    cd frontend
@@ -56,6 +58,22 @@ Checklist for getting a new dev machine (or the other one) running against centr
    npm install
    npm run dev
    ```
+
+## Dev user
+
+There's no login until Phase 6. Instead the backend treats every request as one user, named by `DEV_USERNAME` in the repo-root `.env.local`:
+
+```
+DEV_USERNAME=matthew
+```
+
+- It's declared in `backend/app/config.py` (`dev_username`) with no default, so the backend refuses to start if it's missing from `.env.local`.
+- The name must match a row in the `users` table on central. That row is created **once**, not per machine — the database is shared, so the second machine just uses it. From `backend/` with the venv active:
+  ```
+  python -m app.scripts.create_user matthew
+  ```
+- The frontend never sends a user. Who you are is decided on the server, so Phase 6 can replace this with real login without touching the frontend.
+- Safe only because Tailscale limits who can reach the backend. Revisit before exposing Virgil beyond the tailnet.
 
 ## Running day to day
 

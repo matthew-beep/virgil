@@ -2,7 +2,7 @@
 
 Oct 3, 2026 · @Matthew Herradura
 
-Status: Phase 1a tables live on central's Postgres (migration `6268a37a4297`); user row, endpoints, and frontend still to do
+Status: Phase 1a tables live on central's Postgres (migration `6268a37a4297`), dev user created; endpoints and frontend still to do
 Roadmap: Phase 1a — Persistence. See [Virgil Rebuild Roadmap](Virgil%20Rebuild%20Roadmap.md).
 Related: [Job Execution and Context Budgeting](Job%20Execution%20and%20Context%20Budgeting.md) (adds the 1b and Phase 7 columns)
 
@@ -196,7 +196,7 @@ alembic downgrade -1      # undo the last one
 4. [x] `/health` on the pool, temp table `ON COMMIT DROP`
 5. [x] Alembic setup (§6)
 6. [x] First migration (`6268a37a4297`): autogenerate, review, `alembic upgrade head`, verify, push. A leftover Phase 0 `smoke` table was dropped first so the migration only created these three tables
-7. [ ] `python -m app.scripts.create_user <name>` for the single user row
+7. [x] `python -m app.scripts.create_user <name>` for the single user row; `main.py`'s lifespan looks up `DEV_USERNAME` at startup and refuses to start if it's missing
 8. [ ] Docs: roadmap 1a item, `Legacy Repos Reference.md` (no `postgres.py` port), `Dev Machine Setup.md` (`alembic upgrade head` in run instructions)
 
 Then the rest of 1a: context middleware with the stubbed `user_id`, conversation endpoints replacing `POST /chat`, frontend conversation list.
