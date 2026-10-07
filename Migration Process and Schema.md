@@ -2,7 +2,7 @@
 
 Oct 3, 2026 · @Matthew Herradura
 
-Status: models written, Alembic not yet set up, no tables in Postgres yet
+Status: models, connection pool, sessions, and Alembic set up; first migration not yet generated, no tables in Postgres yet
 Roadmap: Phase 1a — Persistence. See [Virgil Rebuild Roadmap](Virgil%20Rebuild%20Roadmap.md).
 Related: [Job Execution and Context Budgeting](Job%20Execution%20and%20Context%20Budgeting.md) (adds the 1b and Phase 7 columns)
 
@@ -128,11 +128,13 @@ A connection is a live, logged-in link to Postgres: opening one costs a TCP hand
 
 The **engine** keeps a pool of open connections that requests borrow and return, so the setup cost is paid once. SQLAlchemy defaults: 5 kept open, up to 10 more temporarily under load, then requests wait up to 30s before failing. Postgres allows 100 connections by default, shared with Immich and Seafile.
 
-The engine is created in FastAPI's `lifespan` hook — when the backend process starts — and disposed when it stops. That's the lifespan of the backend (`fastapi dev` on a dev machine, including hot-reload restarts; the container once deployed), not of Postgres or the homelab.
+`pool_pre_ping=True`: before handing out a pooled connection, the engine checks it's still alive. That costs one round trip per checkout, but without it a Postgres restart on central leaves dead connections in the pool that fail the next request. Connecting has a 5s timeout so an unreachable central fails fast.
+
+The engine is created on first use (connections open lazily) and disposed in FastAPI's `lifespan` hook when the backend process stops. That's the lifespan of the backend (`fastapi dev` on a dev machine, including hot-reload restarts; the container once deployed), not of Postgres or the homelab.
 
 ### Sessions
 
-A **session** is one unit of database work. It doesn't hold a connection when created: it borrows one at its first query and returns it at `commit()` (or rollback/close). Everything since the last commit is one transaction.
+A **session** is one unit of database work. Sessions are created with `expire_on_commit=False`: by default SQLAlchemy marks loaded objects stale after a commit and reloads them on next access, which raises in async code. It doesn't hold a connection when created: it borrows one at its first query and returns it at `commit()` (or rollback/close). Everything since the last commit is one transaction.
 
 - Simple endpoints get a session per request via a `get_session` dependency.
 - **Rule: commit before anything slow.** A session that has queried but not committed holds its connection — and an open transaction — for as long as it waits.
@@ -153,10 +155,14 @@ In 1b the same pattern moves into the job task.
 
 ## 6. Migration workflow
 
-### One-time setup (planned)
+### Setup (done)
 
-1. `alembic init -t async migrations` inside `backend/`.
-2. `env.py`: read `DATABASE_URL` from `app.config` settings, swap `postgresql://` for `postgresql+asyncpg://`, set `target_metadata = Base.metadata`.
+- `alembic init -t async migrations` inside `backend/`.
+- `migrations/env.py` gets the URL from `app.db.async_database_url()` (the same database the app uses) and compares against `app.models.Base.metadata`. Migrations use their own one-off connection (`NullPool`), not the app's pool.
+- `alembic.ini` has no `sqlalchemy.url`, so the password never lands in a committed file.
+- Migration files are date-prefixed (`2026_10_06_1730-<rev>_<slug>.py`) so they sort in the order they were written.
+- **Run `alembic` commands from `backend/`** with the venv active — that's how it finds `app` and `.env.local`.
+- `alembic check` is a dry run: it reports what autogenerate would change without writing anything.
 
 ### Changing the schema
 
@@ -180,14 +186,15 @@ alembic downgrade -1      # undo the last one
 - **Never edit a migration once it's applied.** Fix mistakes with a new migration.
 - **Push migrations before switching machines.** If the database is at a migration the other machine's checkout doesn't have, Alembic there fails with "Can't locate revision".
 - **Always review autogenerate output** before applying — it's a draft, not a guarantee.
+- **Autogenerate drops tables it doesn't know about.** Any table in the database that isn't in `models.py` shows up as a `drop_table` in the next migration. Delete those lines unless the drop is intended.
 
 ## 7. Build steps
 
 1. [x] Dependencies: `sqlalchemy[asyncio]`, `alembic` in `backend/requirements.txt`
 2. [x] Models: `backend/app/models.py`
-3. [ ] Engine + sessions in `backend/app/db.py`, created/disposed in `main.py`'s `lifespan`; `get_session` dependency
-4. [ ] `/health` on the pool, temp table `ON COMMIT DROP`
-5. [ ] Alembic setup (§6)
+3. [x] Engine + sessions in `backend/app/db.py`, disposed in `main.py`'s `lifespan`; `get_session` dependency
+4. [x] `/health` on the pool, temp table `ON COMMIT DROP`
+5. [x] Alembic setup (§6)
 6. [ ] First migration: autogenerate, review, `alembic upgrade head`, verify in `psql`, push
 7. [ ] `python -m app.scripts.create_user <name>` for the single user row
 8. [ ] Docs: roadmap 1a item, `Legacy Repos Reference.md` (no `postgres.py` port), `Dev Machine Setup.md` (`alembic upgrade head` in run instructions)
