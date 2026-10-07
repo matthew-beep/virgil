@@ -6,7 +6,7 @@ Plan for the first backend pass: a small local FastAPI server that sits between 
 
 ## Where things stand
 
-- `llm` llama-server running on `central:8081` — see [LLM Server Baseline](LLM%20Server%20Baseline.md)
+- `llm` llama-server running on `central:8081` — see [LLM Server Baseline](../ops/LLM%20Server%20Baseline.md)
 - `frontend/` — single Next.js page calling `/v1/chat/completions` directly; history lives in React state; the API key would be in the browser bundle
 - No backend
 

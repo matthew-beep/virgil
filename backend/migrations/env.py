@@ -4,7 +4,7 @@ Connects to the same database as the app (DATABASE_URL from .env.local, via
 app.db), and compares against app/models.py for --autogenerate. The URL is never
 written into alembic.ini, so no password ends up in git.
 
-See "Migration Process and Schema.md" for the workflow.
+See "docs/specs/Migration Process and Schema.md" for the workflow.
 """
 
 import asyncio

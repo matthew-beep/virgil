@@ -2,7 +2,7 @@
 
 Sep 28, 2026 · @Matthew Herradura
 
-Goal: find out what is actually using the 15 GB of VRAM, then pick the `--n-cpu-moe` / context / cache settings that fit your needs. This is the procedure for the Phase 0 model benchmark in the [Rebuild Roadmap](Virgil%20Rebuild%20Roadmap.md).
+Goal: find out what is actually using the 15 GB of VRAM, then pick the `--n-cpu-moe` / context / cache settings that fit your needs. This is the procedure for the Phase 0 model benchmark in the [Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 
 Setup: RTX 5060 Ti 16 GB, `unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_M`, llama.cpp `server-cuda13`, compose project at `~/homelab/llama-server`.
 

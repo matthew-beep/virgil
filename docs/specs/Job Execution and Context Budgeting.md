@@ -3,7 +3,7 @@
 Sep 28, 2026 · @Matthew Herradura
 
 Status: design, not yet implemented
-Roadmap: jobs + context guard → Phase 1 (steps 1b); summarization → Phase 7. See [Virgil Rebuild Roadmap](Virgil%20Rebuild%20Roadmap.md).
+Roadmap: jobs + context guard → Phase 1 (steps 1b); summarization → Phase 7. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Depends on: Phase 1a persistence (`conversations`, `messages` in Postgres)
 Blocks: `decision_log` (logs against `job_id`), Phase 4 multi-round loop (a turn's rounds live inside one job)
 
@@ -62,7 +62,7 @@ CREATE TABLE jobs (
 );
 
 ALTER TABLE conversations ADD COLUMN active_job_id UUID REFERENCES jobs(id);
-ALTER TABLE messages ADD COLUMN stopped BOOLEAN NOT NULL DEFAULT false;  -- see §2.6
+-- messages.stopped (see §2.6) already exists: it lands in 1a, see Conversations and Chat §4.2
 ```
 
 No `job_events` table. The `jobs` table plus structured logs cover
@@ -70,13 +70,15 @@ observability; the snapshot (§2.4) is the reconnect mechanism.
 
 ### 2.3 Lifecycle
 
-1. Client sends a message → `POST /api/conversations/{id}/messages`.
+1. Client sends a message → `POST /api/chat` (optional `conversation_id`;
+   creates the conversation on first send — see [Conversations and
+   Chat](Conversations%20and%20Chat.md)).
 2. If `conversations.active_job_id` is set, return **409** — one active job
    per conversation. Otherwise the handler persists the user message,
    creates a `jobs` row (`status: running`), sets
    `conversations.active_job_id`, and spawns a **detached** task —
    `asyncio.create_task`, not awaited inline in the request handler.
-3. Handler returns immediately with `{ job_id }`. The HTTP request that
+3. Handler returns immediately with `{ job_id, conversation_id }`. The HTTP request that
    created the job is not the thing executing it.
 4. The detached task runs the actual work (for chat: budget guard →
    assemble prompt → `stream_chat` → persist → mark done — see §3). It is
@@ -159,6 +161,11 @@ explicit cancel now, not client disconnect. For a single-user homelab,
 "close the tab, lose the reply" is worse than the small cost of
 occasionally generating a reply nobody watches live.
 
+1a already saves a partial reply with `stopped = true`, but there stop and
+disconnect are the same signal (the client closing the stream). 1b changes
+only what triggers the save — an explicit cancel — not the save itself
+(shielded, as in Conversations and Chat §4.2).
+
 ### 2.7 Operational constraints
 
 - **Hold strong references.** The event loop only keeps weak references to
@@ -167,6 +174,13 @@ occasionally generating a reply nobody watches live.
   the job `error`, publishes an `error` event, and clears `active_job_id`.
 - **Reconcile on startup.** On boot, mark every `running` job `error` and
   clear its `active_job_id` — no "detect on next check" logic.
+- **Time limit.** The job body runs under an overall deadline
+  (`asyncio.timeout`, ~10 min to start, in config — long enough for a
+  thinking-mode reply at full `max_tokens`). The chunk read timeout,
+  `max_tokens`, and reconciliation don't cover an `await` that never
+  returns and never raises; without a deadline that job stays `running`
+  and its conversation returns 409 until a restart. On expiry: handled like
+  a stop (partial reply saved with `stopped = true`), job marked `error`.
 - **Single worker.** The registry is in-process, so the backend runs with
   `--workers 1`. More workers would split jobs from their subscribers.
 
@@ -348,6 +362,7 @@ matched to the loaded model's tokenizer. No token counts are stored. If
 | User presses stop during generation | `job_task.cancel()`; partial reply persisted with `stopped = true`, job `cancelled` (§2.6) |
 | User presses stop during post-`done` bookkeeping | Shielded — persistence/summarization complete; job ends `done` (§3.4) |
 | Job task raises | Caught; job `error`, `error` event published, `active_job_id` cleared (§2.7) |
+| Job hangs without raising (stuck `await`) | Overall deadline expires; partial saved as stopped, job `error`, `active_job_id` cleared (§2.7) |
 | Backend process restarts mid-job | In-memory snapshot lost; startup reconciliation marks it `error`, offer regenerate (§2.7) |
 | New message while a job is active | 409 (§2.3) |
 | Reconnect after job finished | `active_job_id` is `null`; served from `messages` directly |
@@ -359,7 +374,7 @@ matched to the loaded model's tokenizer. No token counts are stored. If
 
 Phase 1b (after 1a persistence, before 1c orchestrator):
 
-1. `jobs` / `active_job_id` / `messages.stopped`
+1. `jobs` / `active_job_id`
    schema + detached task wrapper + registry for chat replies (§2.2–2.3, §2.7)
 2. Snapshot-first stream endpoint (§2.4–2.5)
 3. Explicit cancel, decoupled from disconnect (§2.6)

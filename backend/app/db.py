@@ -8,7 +8,7 @@ Sessions borrow a connection at their first query and return it on commit, so
 commit before anything slow (like streaming a reply) or the connection stays
 checked out — with a transaction open — the whole time.
 
-Schema lives in app/models.py; see "Migration Process and Schema.md".
+Schema lives in app/models.py; see "docs/specs/Migration Process and Schema.md".
 """
 
 from collections.abc import AsyncIterator

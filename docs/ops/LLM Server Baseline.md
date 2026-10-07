@@ -2,7 +2,7 @@
 
 Sep 28, 2026 · @Matthew Herradura
 
-State of the `llm` llama-server on `central` as first stood up, what it measured, what it can and can't do yet, and the recommended changes. Companion to [llama-server Tuning Tests](llama-server%20Tuning%20Tests.md) (the procedure) and the [Consolidated Design](Virgil%20Agentic%20Architecture%20—%20Consolidated%20Design.md)'s Model & Hardware Plan (the intent).
+State of the `llm` llama-server on `central` as first stood up, what it measured, what it can and can't do yet, and the recommended changes. Companion to [llama-server Tuning Tests](llama-server%20Tuning%20Tests.md) (the procedure) and the [Consolidated Design](../planning/Virgil%20Agentic%20Architecture%20%E2%80%94%20Consolidated%20Design.md)'s Model & Hardware Plan (the intent).
 
 Numbers are marked **measured** or **estimate**. Estimates come from the model's architecture and file sizes, not this box — replace them with log values as they come in.
 
@@ -90,7 +90,7 @@ Stay on Q4_K_M. Generation is already fast; what Virgil needs more of is context
 --api-key ${LLM_API_KEY}
 ```
 
-`LLM_API_KEY` goes in a `.env` next to the compose file, and the same value in `frontend/.env.local` (`NEXT_PUBLIC_LLM_API_KEY`).
+`LLM_API_KEY` goes in a `.env` next to the compose file, and the same value in the repo-root `.env.local` on each dev machine (the backend's). Never in `frontend/.env.local` — `NEXT_PUBLIC_*` values are bundled into the browser.
 
 | Change | VRAM (estimate) | Buys |
 |---|---|---|

@@ -100,6 +100,8 @@ npm run dev
 
 State is server-side, so there's no database to sync — only uncommitted code. Commit and push (a `wip` branch is fine) before switching, then `git pull` on the other machine. If `requirements.txt` or `package.json` changed, re-run `pip install -r requirements.txt` / `npm install`.
 
+Migrations are applied once, from whichever machine wrote them — the database is shared, so the other machine only needs the files. If new ones came in with the pull, `alembic current` (from `backend/`, venv active) should already show the newest; if it doesn't, `alembic upgrade head`. A "Can't locate revision" error means the database is ahead of this checkout: the migration wasn't pushed from the other machine. See [Migration Process and Schema](../specs/Migration%20Process%20and%20Schema.md) §6.
+
 ## Central: compose + `.env`
 
 `~/homelab/virgil/docker-compose.yml` (lives on central only for now; the roadmap moves a compose file into the repo for the containerized deploy):

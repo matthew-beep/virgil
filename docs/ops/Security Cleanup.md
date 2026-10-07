@@ -35,14 +35,14 @@ A wrong key being accepted means `--api-key` isn't set on the running server. `L
 - [ ] Verify from a LAN-only device (phone with Tailscale off, on home Wi-Fi) that `http://<central LAN IP>:8081/health` does **not** answer
 - [ ] Same check for the embed server on 8083 when it lands
 
-### 3. Frontend ships the LLM key to the browser — Confirmed (design issue)
+### 3. Frontend ships the LLM key to the browser — Fixed
 
-`frontend/app/page.tsx:11-12` calls llama-server directly with `NEXT_PUBLIC_LLM_API_KEY`. Every `NEXT_PUBLIC_*` value is compiled into the client JS, so anyone who can load the page can read the key and use llama-server directly, skipping the backend. `LLM Server Baseline.md` currently tells you to put the key there. That instruction should go.
+`frontend/app/page.tsx` called llama-server directly with `NEXT_PUBLIC_LLM_API_KEY`. Every `NEXT_PUBLIC_*` value is compiled into the client JS, so anyone who can load the page can read the key and use llama-server directly, skipping the backend. `LLM Server Baseline.md` told you to put the key there.
 
-- [ ] Route chat through the backend's `POST /chat` (it already exists, streams NDJSON, owns the system prompt)
-- [ ] Drop `NEXT_PUBLIC_LLM_URL` / `NEXT_PUBLIC_LLM_API_KEY` from `page.tsx` and `frontend/.env.local.example`; move the `/props` fetch (model name, `n_ctx`) behind a backend endpoint
-- [ ] Remove the `frontend/.env.local` line from `LLM Server Baseline.md`
-- [ ] Result: only the backend holds `LLM_API_KEY`; the browser only ever talks to the backend
+- [x] Route chat through the backend's `POST /chat` (it already exists, streams NDJSON, owns the system prompt)
+- [x] Drop `NEXT_PUBLIC_LLM_URL` / `NEXT_PUBLIC_LLM_API_KEY` from `page.tsx` and `frontend/.env.local.example`; move the `/props` fetch (model name, `n_ctx`) behind a backend endpoint (`GET /model`)
+- [x] Remove the `frontend/.env.local` line from `LLM Server Baseline.md`
+- [x] Result: only the backend holds `LLM_API_KEY`; the browser only ever talks to the backend
 
 ## Before exposing anything outside the tailnet
 
@@ -62,9 +62,9 @@ It reports per-dependency status and exception class names (`unreachable: Connec
 
 ### 6. CORS is hardcoded to the dev origin
 
-`backend/app/main.py:22` allows `http://localhost:3000` only. It's safe, but deploying to central will break it, and the tempting fix (`["*"]`) is the wrong one.
+`backend/app/main.py` (`CORSMiddleware`) allows `http://localhost:3000` only. It's safe, but deploying to central will break it, and the tempting fix (`["*"]`) is the wrong one.
 
-- [ ] Serve frontend and backend from one origin behind a reverse proxy (`/` → Next, `/api` → FastAPI) and remove CORS entirely, or read allowed origins from config. Never `*`
+- [ ] Serve frontend and backend from one origin behind a reverse proxy (`/` → Next, `/api` → FastAPI) and remove CORS entirely, or read allowed origins from config. Never `*`. Every backend route moves under `/api` in 1a to make this possible ([Conversations and Chat](../specs/Conversations%20and%20Chat.md) §2)
 
 ### 7. No request limits on `/chat`
 
@@ -75,7 +75,7 @@ Nothing caps message count, message length, or concurrent requests. One client c
 
 ### 8. Model error text passed straight to the client
 
-`backend/app/api/chat.py:90-94` forwards llama-server's error message verbatim in the `error` event. That's handy now, and low risk while the model server is ours, but it's worth trimming to a generic message plus a server-side log once it's public.
+`backend/app/api/chat.py` (the `APIStatusError` handler) forwards llama-server's error message verbatim in the `error` event. That's handy now, and low risk while the model server is ours, but it's worth trimming to a generic message plus a server-side log once it's public.
 
 ## Hygiene
 

@@ -2,9 +2,9 @@
 
 Oct 3, 2026 · @Matthew Herradura
 
-Status: Phase 1a tables live on central's Postgres (migration `6268a37a4297`), dev user created; endpoints and frontend still to do
-Roadmap: Phase 1a — Persistence. See [Virgil Rebuild Roadmap](Virgil%20Rebuild%20Roadmap.md).
-Related: [Job Execution and Context Budgeting](Job%20Execution%20and%20Context%20Budgeting.md) (adds the 1b and Phase 7 columns)
+Status: Phase 1a tables live on central's Postgres (migration `6268a37a4297`), dev user created; `messages.stopped`, endpoints and frontend still to do
+Roadmap: Phase 1a — Persistence. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
+Related: [Job Execution and Context Budgeting](Job%20Execution%20and%20Context%20Budgeting.md) (adds the 1b and Phase 7 columns), [Conversations and Chat](Conversations%20and%20Chat.md) (the endpoints on top of these tables)
 
 How Virgil's Postgres schema is defined, how changes to it are applied, and how the backend talks to the database.
 
@@ -49,7 +49,7 @@ Tables can be inspected directly at any time — `psql` (`\dt`, `\d messages`) o
 
 ## 3. Phase 1a schema
 
-Defined in `backend/app/models.py`. The current tables (diagram, columns, DDL) are in [Database Schema](docs/schema/database.md), generated from the models — this section covers only the reasoning.
+Defined in `backend/app/models.py`. The current tables (diagram, columns, DDL) are in [Database Schema](../schema/database.md), generated from the models — this section covers only the reasoning.
 
 ### Design choices
 
@@ -80,8 +80,8 @@ Defined in `backend/app/models.py`. The current tables (diagram, columns, DDL) a
 
 | Phase | Change | Cost |
 |---|---|---|
+| 1a | `messages.stopped BOOLEAN NOT NULL DEFAULT false` — moved up from 1b so a stopped reply is kept (Conversations and Chat §4.2) | Instant (constant default) |
 | 1b | `jobs` table; `conversations.active_job_id UUID` (nullable FK) | New table; nullable column is instant |
-| 1b | `messages.stopped BOOLEAN NOT NULL DEFAULT false` | Instant (constant default) |
 | 2 | Document tables, `pg_search` BM25 index | New tables; index SQL hand-written |
 | 6 | `devices`, `sessions`; row-level security policies | New tables; policies hand-written |
 | 7 | `conversations.summary`, `summarized_up_to_id`, `last_summarized_at` | Nullable columns, instant |
@@ -111,11 +111,11 @@ A **session** is one unit of database work. Sessions are created with `expire_on
 
 The chat endpoint opens short sessions itself rather than using the per-request dependency, so no connection is held while streaming:
 
-1. Open a session: save the user message, bump `conversations.updated_at`, load the history. Commit — connection returned.
+1. Open a session: create the conversation if this is the first message, save the user message, bump `conversations.updated_at`, load the history. Commit — connection returned.
 2. Stream the reply from llama-server. No connection held.
-3. Open a new session: save the assistant reply with `model`. Commit — connection returned.
+3. Open a new session: save the assistant reply with `model` (or the partial reply with `stopped = true` if it was cut short). Commit — connection returned.
 
-In 1b the same pattern moves into the job task.
+Full flow, including the cut-short case and why the save needs a shielded cancel scope: [Conversations and Chat](Conversations%20and%20Chat.md) §4. In 1b steps 2–3 move into the job task.
 
 ### Health check
 
@@ -138,7 +138,7 @@ In 1b the same pattern moves into the job task.
 2. `alembic revision --autogenerate -m "short description"` — diffs models against the live database and writes a migration file.
 3. **Read the generated file.** Fix renames (drop + add → `op.alter_column`), check defaults and constraints, add any hand-written SQL (`op.execute(...)`) for RLS, `pg_search`, and the like. Write `downgrade()` properly.
 4. `alembic upgrade head` — applies it to central's Postgres.
-5. `python -m app.scripts.gen_schema_docs` — regenerates [Database Schema](docs/schema/database.md) from the models.
+5. `python -m app.scripts.gen_schema_docs` — regenerates [Database Schema](../schema/database.md) from the models.
 6. Commit and push the migration and the regenerated doc together, immediately.
 
 ### Useful commands
@@ -166,9 +166,9 @@ alembic downgrade -1      # undo the last one
 5. [x] Alembic setup (§6)
 6. [x] First migration (`6268a37a4297`): autogenerate, review, `alembic upgrade head`, verify, push. A leftover Phase 0 `smoke` table was dropped first so the migration only created these three tables
 7. [x] `python -m app.scripts.create_user <name>` for the single user row; `main.py`'s lifespan looks up `DEV_USERNAME` at startup and refuses to start if it's missing
-8. [ ] Docs: roadmap 1a item, `Legacy Repos Reference.md` (no `postgres.py` port), `Dev Machine Setup.md` (`alembic upgrade head` in run instructions)
+8. [x] Docs: roadmap 1a item, `Legacy Repos Reference.md` (no `postgres.py` port), `Dev Machine Setup.md` (`alembic upgrade head` when switching machines)
 
-Then the rest of 1a: context middleware with the stubbed `user_id`, conversation endpoints replacing `POST /chat`, frontend conversation list.
+Then the rest of 1a — `messages.stopped`, the conversation endpoints replacing `POST /chat`, the frontend conversation list — is in [Conversations and Chat](Conversations%20and%20Chat.md) §8.
 
 ## 8. Open questions
 

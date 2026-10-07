@@ -2,7 +2,7 @@
 
 Sep 27, 2026 · @Matthew Herradura
 
-Snapshot of what the two predecessor repos contain, so the rebuild can port from them deliberately instead of by memory. Neither repo is a base for the new codebase — see the [Rebuild Roadmap](Virgil%20Rebuild%20Roadmap.md) for what gets migrated and when.
+Snapshot of what the two predecessor repos contain, so the rebuild can port from them deliberately instead of by memory. Neither repo is a base for the new codebase — see the [Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md) for what gets migrated and when.
 
 | | `athena` | `agents` |
 |---|---|---|
@@ -100,8 +100,8 @@ Single `app/page.tsx` (~420 lines): input form, NDJSON stream reader, markdown r
 | Minimal chat (input → LLM → streamed reply) | `agents/main.py`, `agents/events.py`, `agents/frontend/app/page.tsx` | Copy structure; swap `ollama.py` for an `openai` SDK client; strip plan/agent UI state |
 | Config | `athena/config.py` | Same `pydantic-settings` pattern, new fields (`DATABASE_URL`, `QDRANT_URL`, `LLM_URL`, `EMBED_URL`, `LLM_API_KEY`) |
 | Timing / error handling on the stream | `athena/api/chat.py` | TTFT breakdown logging, connect-error + non-200 handling |
-| Postgres helpers | `athena/db/postgres.py` | Port as-is |
-| Conversations/messages schema | `athena/sql/schema.sql` | Phase 1 — `users`, `conversations`, `messages` |
+| Postgres helpers | `athena/db/postgres.py` | Not ported — queries go through SQLAlchemy (see [Migration Process and Schema](../specs/Migration%20Process%20and%20Schema.md)) |
+| Conversations/messages schema | `athena/sql/schema.sql` | Done (Phase 1a) — rewritten as SQLAlchemy models, trimmed; see [Migration Process and Schema](../specs/Migration%20Process%20and%20Schema.md) §3 |
 | `search_docs` tool | `athena/core/rag.py`, `core/ingestion.py`, `db/qdrant.py` | Phase 2 — swap Ollama embeddings for llama-server `/v1/embeddings`; vector size follows the embedding-model decision |
 | Context budgeting / rolling summary | `athena/core/context.py` | Phase 7 — logic is reusable, budgets must be resized |
 | GitHub tool | `agents/tools/github.py` | Phase 3 — wrap in `@tool` / `ToolResult` |
