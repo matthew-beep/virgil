@@ -28,6 +28,7 @@ erDiagram
         text role
         text content
         text model
+        boolean stopped
         timestamptz created_at
     }
 ```
@@ -95,6 +96,7 @@ CREATE INDEX ix_conversations_user_id_updated_at ON conversations (user_id, upda
 | `role` | TEXT |  |  |  |
 | `content` | TEXT |  |  |  |
 | `model` | TEXT | yes |  |  |
+| `stopped` | BOOLEAN |  | `false` |  |
 | `created_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
 
 Checks:
@@ -112,6 +114,7 @@ CREATE TABLE messages (
 	role TEXT NOT NULL,
 	content TEXT NOT NULL,
 	model TEXT,
+	stopped BOOLEAN DEFAULT false NOT NULL,
 	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
 	CONSTRAINT pk_messages PRIMARY KEY (id),
 	CONSTRAINT ck_messages_role CHECK (role IN ('user', 'assistant')),
