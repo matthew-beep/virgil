@@ -39,6 +39,8 @@ Costs accepted:
 | Postgres server and data | central (homelab), reachable over Tailscale |
 | Which migrations are applied | `alembic_version` table, inside that database |
 | Models and migration files | the git repo (`backend/app/models.py`, `backend/migrations/`) |
+| Generated schema reference | `docs/schema/database.md` (`python -m app.scripts.gen_schema_docs`) |
+| API request/response bodies | `backend/app/schemas.py` (Pydantic, separate from the tables) |
 | SQLAlchemy and Alembic | each dev machine's `backend/.venv`; later, the backend container |
 
 Alembic is just a program run from a dev machine: it connects to `DATABASE_URL` (central's Postgres), reads `alembic_version`, and applies whatever migrations in the local checkout are missing. Both dev machines share the one database, so they share one migration state. Nothing is installed on central by hand; once Virgil is deployed, `deploy.sh` runs `alembic upgrade head` inside the backend container.
@@ -47,41 +49,7 @@ Tables can be inspected directly at any time — `psql` (`\dt`, `\d messages`) o
 
 ## 3. Phase 1a schema
 
-Defined in `backend/app/models.py`. The SQL it produces:
-
-```sql
-CREATE TABLE users (
-	id UUID DEFAULT gen_random_uuid() NOT NULL,
-	username TEXT NOT NULL,
-	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
-	CONSTRAINT pk_users PRIMARY KEY (id),
-	CONSTRAINT uq_users_username UNIQUE (username)
-);
-
-CREATE TABLE conversations (
-	id UUID DEFAULT gen_random_uuid() NOT NULL,
-	user_id UUID NOT NULL,
-	title TEXT,
-	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
-	updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
-	CONSTRAINT pk_conversations PRIMARY KEY (id),
-	CONSTRAINT fk_conversations_user_id_users FOREIGN KEY(user_id) REFERENCES users (id)
-);
-CREATE INDEX ix_conversations_user_id_updated_at ON conversations (user_id, updated_at);
-
-CREATE TABLE messages (
-	id BIGINT GENERATED ALWAYS AS IDENTITY,
-	conversation_id UUID NOT NULL,
-	role TEXT NOT NULL,
-	content TEXT NOT NULL,
-	model TEXT,
-	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
-	CONSTRAINT pk_messages PRIMARY KEY (id),
-	CONSTRAINT ck_messages_role CHECK (role IN ('user', 'assistant')),
-	CONSTRAINT fk_messages_conversation_id_conversations FOREIGN KEY(conversation_id) REFERENCES conversations (id) ON DELETE CASCADE
-);
-CREATE INDEX ix_messages_conversation_id_id ON messages (conversation_id, id);
-```
+Defined in `backend/app/models.py`. The current tables (diagram, columns, DDL) are in [Database Schema](docs/schema/database.md), generated from the models — this section covers only the reasoning.
 
 ### Design choices
 
@@ -170,7 +138,8 @@ In 1b the same pattern moves into the job task.
 2. `alembic revision --autogenerate -m "short description"` — diffs models against the live database and writes a migration file.
 3. **Read the generated file.** Fix renames (drop + add → `op.alter_column`), check defaults and constraints, add any hand-written SQL (`op.execute(...)`) for RLS, `pg_search`, and the like. Write `downgrade()` properly.
 4. `alembic upgrade head` — applies it to central's Postgres.
-5. Commit and push the migration immediately.
+5. `python -m app.scripts.gen_schema_docs` — regenerates [Database Schema](docs/schema/database.md) from the models.
+6. Commit and push the migration and the regenerated doc together, immediately.
 
 ### Useful commands
 

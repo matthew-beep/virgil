@@ -7,15 +7,14 @@ The `llm.stream_chat` call below is the seam that later becomes the orchestrator
 
 import logging
 from collections.abc import AsyncIterator
-from typing import Literal
 
 import openai
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
 
 from app import llm
 from app.events import emit, error_event
+from app.schemas import ChatRequest
 
 logger = logging.getLogger("virgil.chat")
 
@@ -23,17 +22,6 @@ router = APIRouter()
 
 # Lives server-side so behavior isn't set by whatever the browser sends.
 SYSTEM_PROMPT = "You are Virgil, a helpful assistant for a homelab. Be concise and direct."
-
-
-class ChatMessage(BaseModel):
-    # No "system" role from clients — the backend owns the system prompt.
-    role: Literal["user", "assistant"]
-    content: str
-
-
-class ChatRequest(BaseModel):
-    messages: list[ChatMessage] = Field(min_length=1)
-    think: bool = False
 
 
 @router.post("/chat")
