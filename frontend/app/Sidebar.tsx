@@ -1,5 +1,14 @@
-// Sidebar card from "Virgil Chat Variations" (2a/2c). Nav is visual only for now — Chat is
-// the only view that exists — and there's no persistence, so the list only holds the live chat.
+"use client";
+
+// Sidebar card from "Virgil Chat Variations" (2a/2c). Nav is visual only for now —
+// Chat is the only view that exists.
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+
+import { useConversations } from "@/hooks/useConversations";
+import { useModel } from "@/hooks/useModel";
+import type { ConversationSummary } from "@/lib/api";
 
 const NAV = [
   { icon: "◔", label: "Dashboard" },
@@ -9,15 +18,12 @@ const NAV = [
   { icon: "▦", label: "Files" },
 ];
 
-export default function Sidebar({
-  chatTitle,
-  model,
-  onNewChat,
-}: {
-  chatTitle: string;
-  model?: string;
-  onNewChat: () => void;
-}) {
+export default function Sidebar() {
+  const { id: activeId } = useParams<{ id?: string }>();
+  const conversations = useConversations().data ?? [];
+  // Green once the backend reports a model name — proof llama-server is up.
+  const model = useModel().data?.name ?? undefined;
+
   return (
     <aside className="card sidebar">
       <div className="sb-head">
@@ -27,9 +33,9 @@ export default function Sidebar({
       </div>
 
       <div className="sb-new">
-        <button type="button" className="sb-new-btn" onClick={onNewChat}>
+        <Link href="/c/new" className="sb-new-btn">
           <span className="sb-plus">+</span>New chat
-        </button>
+        </Link>
       </div>
 
       <nav className="sb-nav">
@@ -42,12 +48,25 @@ export default function Sidebar({
       </nav>
 
       <div className="sb-convs">
-        <div className="sb-group">Today</div>
-        <div className="sb-conv active">{chatTitle}</div>
+        {groupByDay(conversations).map(([label, items]) => (
+          <div key={label}>
+            <div className="sb-group">{label}</div>
+            {items.map((c) => (
+              <Link
+                key={c.id}
+                href={`/c/${c.id}`}
+                className={c.id === activeId ? "sb-conv active" : "sb-conv"}
+                aria-current={c.id === activeId ? "page" : undefined}
+                title={c.title ?? undefined}
+              >
+                {c.title || "Untitled"}
+              </Link>
+            ))}
+          </div>
+        ))}
       </div>
 
       <div className="sb-foot">
-        {/* Green once the backend reports a model name — proof llama-server is up. */}
         <span className={model ? "sb-dot ok" : "sb-dot"} />
         homelab
         {model && (
@@ -58,4 +77,21 @@ export default function Sidebar({
       </div>
     </aside>
   );
+}
+
+// Today / Yesterday / Earlier, by last activity. The list arrives newest first,
+// so groups come out in order.
+function groupByDay(conversations: ConversationSummary[]): [string, ConversationSummary[]][] {
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const startOfYesterday = new Date(startOfToday);
+  startOfYesterday.setDate(startOfYesterday.getDate() - 1);
+
+  const groups = new Map<string, ConversationSummary[]>();
+  for (const c of conversations) {
+    const updated = new Date(c.updated_at);
+    const label = updated >= startOfToday ? "Today" : updated >= startOfYesterday ? "Yesterday" : "Earlier";
+    groups.set(label, [...(groups.get(label) ?? []), c]);
+  }
+  return [...groups];
 }

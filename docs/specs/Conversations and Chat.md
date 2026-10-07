@@ -2,7 +2,7 @@
 
 Oct 6, 2026 · @Matthew Herradura
 
-Status: Backend built (routes under `/api`, conversation endpoints, `POST /api/chat` with titles); stop deferred; frontend conversation UI not started
+Status: Built — backend (routes under `/api`, conversation endpoints, `POST /api/chat` with titles) and frontend (routes, sidebar list, saved conversations). Stop (partial save) deferred
 Roadmap: Phase 1a — Persistence. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Related: [Migration Process and Schema](Migration%20Process%20and%20Schema.md) (tables, sessions, §5 chat request flow), [Job Execution and Context Budgeting](Job%20Execution%20and%20Context%20Budgeting.md) (what changes in 1b)
 
@@ -178,22 +178,20 @@ Code layering (`lib/api`, `hooks/`, components) and API conventions: [Frontend A
 
 ### First send: changing the URL without losing the stream
 
-After the first send the URL must change from `/c/new` to `/c/{id}`, or a reload would show a blank chat. The reply is already streaming by the time the id is known, so the change must not unmount the component that holds the stream.
+After the first send the URL must change from `/c/new` to `/c/{id}`, or a reload would show a blank chat. The reply is already streaming by the time the id is known, and in 1a the streaming request is what runs the model — so the change must not unmount the component holding it.
 
-- **Open — see [Frontend Architecture](Frontend%20Architecture.md) §6.** If the in-progress reply moves to a store outside the component, a plain `router.replace` works and the rest of this section isn't needed. Otherwise:
-- **Chosen:** one `app/c/[id]/page.tsx` handles both (`id === "new"` is the empty state). On the `conversation` event, the URL is updated with `window.history.replaceState`. That changes only the address bar — no Next navigation, nothing remounts. Back skips `/c/new`, which is what you want.
-- **Keep the id in component state** once known; don't read it back from `useParams()`. Next documents `replaceState` syncing `usePathname` / `useSearchParams`, not `useParams`.
-- **Moving between conversations** (`/c/a` → `/c/b`) must reset the chat state — check it does, or key the chat component on the id.
-- **Not** `router.push` / `router.replace` from a separate `/c/new` page: that's a navigation to a different component, and the stream dies with it.
-- **Fallback** if chat state ever needs to outlive the page: hold it in `app/c/layout.tsx`. Layouts stay mounted across child navigation, so the router becomes safe to use.
+- **Chosen: the chat lives in `app/c/layout.tsx`, not the page.** Next keeps a layout mounted while navigating between its pages, so on the `conversation` event `useChat` points the screen at the new id and then calls a plain `router.replace("/c/{id}")` — the stream continues. `app/c/[id]/page.tsx` renders nothing; it only makes the URL valid.
+- **`useChat` tells its own URL change from a switch** by setting the shown conversation id before calling `router.replace`. When the URL then points at a different conversation than the one on screen, it's a switch.
+- **Switching conversations cancels a reply in progress** (the request is aborted, llama-server stops, nothing is saved but the question). Accepted for 1a; in 1b disconnecting no longer stops the job.
+- **Rejected:** a single page keyed on the id with `window.history.replaceState` (whether Next 16 remounts the `[id]` segment wasn't verified), and a Zustand store holding replies in progress (a new dependency whose main benefit — a reply surviving a switch — 1b's jobs provide anyway).
+- **In 1b** the URL changes before anything streams (`POST /api/chat` returns `{conversation_id, job_id}` first), so the chat could move into the page; the layout keeps working either way.
 
 ### Sending and stopping
 
-- The frontend sends only `{conversation_id, content, think}`. Messages on screen live in state but are loaded from the server when a conversation opens.
+- The frontend sends only `{conversation_id, content, think}`. When a conversation opens, its saved messages are loaded once (`GET /api/conversations/{id}`) into `useChat`'s state; replies streamed after that are appended there, with their thinking text and stats, which aren't stored — after a reload only the answers show.
 - **Send is disabled while a reply streams.** Prevents double-clicks and interleaved replies.
 - **Send unlocks at `done` or `error`**, not when the stream closes — the stream can stay open briefly for the title.
 - **Stop button** while streaming: `AbortController.abort()`. Today the partial reply stays on screen but isn't saved; once the partial save is built it gets a "stopped" marker — the same marker a reload shows from `stopped`.
-- **Navigating to another conversation does not abort.** Only the stop button aborts the fetch. Left alone, the browser keeps reading in the background, the backend finishes and saves the reply, and it's there when you come back.
 
 ### Sidebar
 
@@ -228,7 +226,7 @@ None blocking 1a. Settled here:
 4. [x] `GET /api/conversations`, `GET /api/conversations/{id}`, `DELETE /api/conversations/{id}` — tested against seeded rows (`app/api/conversations.py`)
 5. [x] `POST /api/chat` per §4: `start_turn` / `run_turn` (`app/turns.py`), `conversation` event in `events.py`. Old request shape removed; `page.tsx` sends `{conversation_id, content, think}` and keeps the id from the `conversation` event so the current UI keeps working
 6. [x] `llm.complete()` and title generation (`app/titles.py`, §4.3)
-7. [ ] Frontend (stages in [Frontend Architecture](Frontend%20Architecture.md) §5; stage 1 done): `/c/[id]` route, `replaceState` on the `conversation` event, sidebar list, refetch on stream close, "stopped" marker — per [Frontend Architecture](Frontend%20Architecture.md)
+7. [x] Frontend ([Frontend Architecture](Frontend%20Architecture.md) §5): `/c/new` and `/c/{id}`, chat in `app/c/layout.tsx`, sidebar list, open saved conversations, refetch on stream close. Still to do: the "stopped" marker (with stop, step 8)
 8. [ ] Stop: partial save under a shielded cancel scope (§4.2) — deferred
 
 **Exit check** (roadmap 1a): reload the page and the conversation is still there, loaded from Postgres. Once stop is built: stop a reply partway and reload — the partial reply is there, marked stopped.

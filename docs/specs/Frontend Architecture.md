@@ -2,7 +2,7 @@
 
 Oct 6, 2026 · @Matthew Herradura
 
-Status: Convention. Stage 1 built (lib/api, type generation, providers, health/model hooks); conversation UI (stages 2–5) next
+Status: Convention. Built through the Phase 1a conversation UI (§5)
 Roadmap: Phase 1a — Persistence (first use). See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Related: [Conversations and Chat](Conversations%20and%20Chat.md) (the first endpoints built this way), [Virgil Design System](Virgil%20Design%20System.md) (how it looks)
 
@@ -74,12 +74,15 @@ frontend/
     queryKeys.ts           every TanStack Query key, in one place
     useHealth.ts           polls every 15s; paused in background tabs
     useModel.ts
-    useConversations.ts    (stage 3)
-    useConversation.ts     (stage 4)
-    useDeleteConversation.ts (stage 3)
-    useChat.ts             (stage 4)
+    useConversations.ts    the sidebar list
+    useConversation.ts     one conversation's saved messages
+    useChat.ts             the chat on screen: messages, the reply streaming in, send / stop
   app/                     Next routes and components — render + call hooks
     providers.tsx          QueryClientProvider + ApiProvider; the only place NEXT_PUBLIC_BACKEND_URL is read
+    page.tsx               / → redirect to /c/new
+    c/layout.tsx           Sidebar + ChatView — stays mounted across /c/... navigation
+    c/[id]/page.tsx        renders nothing; makes /c/new and /c/{id} valid URLs
+    ChatView.tsx, Sidebar.tsx, HealthStatus.tsx
 ```
 
 | Layer | Owns | Must not |
@@ -110,26 +113,23 @@ frontend/
   };
   ```
 - **Mutations invalidate; components don't coordinate.** "Refetch the sidebar" is `queryClient.invalidateQueries({ queryKey: queryKeys.conversations })` inside the hook that caused the change (`useChat` on the `conversation` event and when the stream closes, `useDeleteConversation` on success) — never state passed between components.
-- **`useChat` is hand-written**, on top of `streamChat` — a stream isn't a request/response query. It holds `status` (`idle | streaming | stopped | error`), the in-progress message, and the `AbortController`, and exposes `send(content, think)` and `stop()`.
-- **`done` / `error` end the reply; the stream closing ends the request.** The backend may keep the stream open briefly after `done` (title generation). `useChat` sets `status` back to `idle` at `done`, and invalidates the list when the stream closes.
-- **When a stream ends, the server's copy wins.** `useChat` invalidates the conversation query; the refetched, saved messages replace the in-progress one. No client-side bookkeeping of what was saved.
-- **Unmounting doesn't abort.** Only `stop()` aborts the request (Conversations and Chat §5).
+- **`useChat` is hand-written**, on top of `streamChat` — a stream isn't a request/response query. It takes the URL's conversation id and an `onCreated(id)` callback (the component navigates; the hook doesn't import Next), and returns the shown conversation, a load `status` (`loading | not-found | load-error | ready`), `messages`, `streaming`, `send(content, think)` and `stop()`.
+- **Saved messages are loaded once, when a conversation opens**, into `useChat`'s own state (waiting out any background refetch so a stale cached copy isn't shown). Replies streamed after that are appended there — with their thinking text and stats, which the server doesn't store. No swapping in the server's copy mid-session, so nothing needs reconciling.
+- **`done` / `error` end the reply; the stream closing ends the request.** The backend may keep the stream open briefly after `done` (title generation). `useChat` unlocks sending at `done` and refetches the list when the stream closes.
+- **Switching conversations aborts a reply in progress** (Phase 1a — Conversations and Chat §5). Updates from an aborted stream are ignored, so they can't land in the next conversation.
 - **Hooks contain no business rules** — no trimming history, choosing titles, or deciding `stopped`.
 
 ## 5. Build steps
 
 1. [x] **Foundation.** `@tanstack/react-query`; type generation (§2); `lib/api`; `ApiProvider` + `QueryClientProvider` in `app/providers.tsx`; `useHealth`, `useModel`. `HealthStatus` and the model name use the hooks; `page.tsx` streams through `streamChat`. No visible change
-2. [ ] **Routing.** `/` → `/c/new`; `app/c/layout.tsx` holds the sidebar; `app/c/[id]/page.tsx`. How the URL changes on the first send depends on §6
-3. [ ] **Sidebar list.** `useConversations`, grouped by date, active highlight, links to `/c/{id}`; delete if decided (§6)
-4. [ ] **Chat view.** `useConversation`, `useChat`; open existing conversations, send, title after the first reply, "not found" view
-5. [ ] **Cleanup.** Remove the old `page.tsx` logic; update these steps and Conversations and Chat §8
+2. [x] **Routing, sidebar list, chat view** (built together — the routing only works once the chat lives in the layout). `/` → `/c/new`; `app/c/layout.tsx` with `Sidebar` + `ChatView`; `useConversations` (grouped Today / Yesterday / Earlier, active highlight, links), `useConversation`, `useChat`; "not found" view. The old single-page chat is gone
+3. [ ] **Delete** in the sidebar (endpoint ready)
 
 ## 6. Open questions
 
 - Shared package for `lib/api` + `hooks/` — only once a React Native app exists; until then the rules above keep the move cheap.
-- **Where the in-progress reply lives** — decide before stage 2. Either `useChat` holds it inside the chat component (the URL then changes with `window.history.replaceState` so the component isn't remounted mid-stream — unverified in Next 16), or a small Zustand store holds replies in progress, keyed by conversation id. The store lets the URL change with a plain `router.replace`, keeps a reply streaming visibly when you navigate away and back, and has the same shape as 1b's job registry. Either way, the URL owns which conversation is open, TanStack Query owns saved data, and component state owns input text.
-- **Thinking text and stats after a reply is saved** — they aren't stored, so the refetched conversation drops them. Adding `message_id` to `done` (the reply is already saved before `done` is sent) would let the client keep them for the session, keyed by id.
-- **Delete in the sidebar** — in stage 3, or later.
 
 Resolved:
 - Generating types → a script that builds the spec without starting the server (§2).
+- Where the in-progress reply lives → in `useChat`, inside `ChatView`, which lives in `app/c/layout.tsx` so the URL can change mid-reply (Conversations and Chat §5). Not a Zustand store: its main benefit, a reply surviving a switch, comes with 1b's jobs.
+- Thinking text and stats → kept in `useChat`'s state for the session; nothing swaps in the server's copy, so `message_id` on `done` isn't needed in 1a (1b adds it).
