@@ -13,6 +13,9 @@ Schema lives in app/models.py; see "docs/specs/Migration Process and Schema.md".
 
 from collections.abc import AsyncIterator
 from functools import lru_cache
+from typing import Annotated
+
+from fastapi import Depends
 
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
@@ -64,6 +67,10 @@ async def get_session() -> AsyncIterator[AsyncSession]:
     """
     async with get_sessionmaker()() as session:
         yield session
+
+
+# Use as a parameter type: `async def endpoint(session: SessionDep)`.
+SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
 async def check_health() -> str:

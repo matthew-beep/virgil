@@ -1,4 +1,4 @@
-"""GET /health — is the backend up, and can it reach what it depends on?
+"""GET /api/health — is the backend up, and can it reach what it depends on?
 
 Checks llama-server, Postgres (a real row round-trip), and Qdrant (an
 authenticated request), concurrently.
@@ -10,7 +10,7 @@ from fastapi import APIRouter, Response
 
 from app import db, llm, qdrant
 
-router = APIRouter()
+router = APIRouter(tags=["health"])
 
 
 @router.get("/health")

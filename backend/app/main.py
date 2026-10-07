@@ -7,12 +7,12 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app import db
-from app.api import chat, health, model
+from app.api import chat, conversations, health, model
 from app.config import get_settings
 from app.models import User
 
@@ -53,6 +53,13 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(chat.router)
-app.include_router(health.router)
-app.include_router(model.router)
+# Every route lives under /api. Once deployed, one reverse proxy serves both apps
+# from the same origin (/ → Next, /api → FastAPI), so anything outside /api would
+# be unreachable. Prefixing here rather than stripping in the proxy keeps dev and
+# deployed paths identical. New routers attach to `api`, never directly to `app`.
+api = APIRouter(prefix="/api")
+api.include_router(chat.router)
+api.include_router(conversations.router)
+api.include_router(health.router)
+api.include_router(model.router)
+app.include_router(api)

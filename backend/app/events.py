@@ -1,8 +1,13 @@
 """Stream event protocol between the backend and its clients.
 
-Every response from POST /chat is NDJSON: one JSON object per line, each with a
-"type" field. A stream is zero or more `thinking` / `token` events followed by
-exactly one `done` or `error`.
+Every response from POST /api/chat is NDJSON: one JSON object per line, each with a
+"type" field. A stream is: one `conversation` event if the request started a new
+conversation, then zero or more `thinking` / `token` events, then exactly one
+`done` or `error`.
+
+The stream can stay open briefly after `done` (title generation for a new
+conversation). Clients treat `done` as the end of the reply and refetch the
+conversation list when the stream closes.
 
 Trimmed from the agents repo's events.py — the agent/tool events come back when
 the orchestrator does.
@@ -10,6 +15,14 @@ the orchestrator does.
 
 import json
 from typing import Literal, TypedDict
+from uuid import UUID
+
+
+class ConversationEvent(TypedDict):
+    # First event when the request created a conversation: its id, so the client
+    # can address follow-up messages to it.
+    type: Literal["conversation"]
+    id: str
 
 
 class ThinkingEvent(TypedDict):
@@ -45,12 +58,16 @@ class ErrorEvent(TypedDict):
     message: str
 
 
-Event = ThinkingEvent | TokenEvent | DoneEvent | ErrorEvent
+Event = ConversationEvent | ThinkingEvent | TokenEvent | DoneEvent | ErrorEvent
 
 
 def emit(event: Event) -> str:
     """Serialize one event as an NDJSON line."""
     return json.dumps(event) + "\n"
+
+
+def conversation_event(conversation_id: UUID) -> ConversationEvent:
+    return {"type": "conversation", "id": str(conversation_id)}
 
 
 def thinking_event(content: str) -> ThinkingEvent:

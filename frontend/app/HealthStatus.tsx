@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8000";
 const POLL_MS = 15_000;
 
-// Order shown in the bar; matches the keys GET /health returns.
+// Order shown in the bar; matches the keys GET /api/health returns.
 const SERVICES = ["llm", "postgres", "qdrant"] as const;
 
 type Health = Partial<Record<(typeof SERVICES)[number], string>>;
@@ -18,7 +18,7 @@ type State =
 
 async function fetchHealth(): Promise<State> {
   try {
-    const res = await fetch(`${BACKEND_URL}/health`, {
+    const res = await fetch(`${BACKEND_URL}/api/health`, {
       cache: "no-store",
       signal: AbortSignal.timeout(8_000),
     });

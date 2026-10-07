@@ -95,6 +95,22 @@ async def stream_chat(messages: list[dict], think: bool) -> AsyncIterator[Event]
     yield _done_event(start, ttft_ms, finish_reason, timings, await get_context_size())
 
 
+async def complete(messages: list[dict], max_tokens: int) -> str:
+    """One short, non-streaming completion with thinking off — for small internal
+    calls like titles, where the whole answer is a few words.
+
+    Errors are raised as `openai` exceptions, like stream_chat.
+    """
+    resp = await get_client().chat.completions.create(
+        model="default",
+        messages=messages,
+        max_tokens=max_tokens,
+        # Thinking would spend the tiny token budget before writing anything.
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
+    )
+    return resp.choices[0].message.content or ""
+
+
 def _done_event(
     start: float,
     ttft_ms: int | None,

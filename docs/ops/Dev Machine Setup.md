@@ -41,7 +41,7 @@ Checklist for getting a new dev machine (or the other one) running against centr
    ```
 5. **Verify** — in another terminal:
    ```
-   curl -s localhost:8000/health
+   curl -s localhost:8000/api/health
    # {"llm":"ok","postgres":"ok","qdrant":"ok"}
    ```
    | Status | Meaning |
@@ -79,7 +79,7 @@ DEV_USERNAME=matthew
 
 Two terminals, both from the repo root. Start the backend first — the frontend's health indicator shows it as down until it's up.
 
-**Backend** (http://localhost:8000, check `/health`):
+**Backend** (http://localhost:8000, check `/api/health`):
 ```
 cd backend
 source .venv/bin/activate          # Windows: .venv\Scripts\Activate.ps1
@@ -157,4 +157,4 @@ Generate a value: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 1. Update `QDRANT_API_KEY` in `.env`, then `docker compose up -d` (recreates the container with the new key; data is on the volume).
 2. Update `QDRANT_API_KEY` in `.env.local` on **every** dev machine.
 
-After either: `curl localhost:8000/health` on each dev machine should be all `ok`.
+After either: `curl localhost:8000/api/health` on each dev machine should be all `ok`.

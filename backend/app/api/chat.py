@@ -1,82 +1,34 @@
-"""POST /chat — stream a reply from the model as NDJSON events.
+"""POST /api/chat — send a message and stream the reply as NDJSON events.
 
-Stateless for now: the client sends the whole conversation every time. Once
-Postgres is in, this takes a conversation_id and loads history server-side.
-The `llm.stream_chat` call below is the seam that later becomes the orchestrator.
+Omit conversation_id to start a new conversation. HTTP only: the turn itself
+(saving, streaming, titles) lives in app/turns.py. Errors found before the
+stream starts are real statuses (404, 422); after that, they're `error` events.
 """
 
-import logging
 from collections.abc import AsyncIterator
 
-import openai
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
-from app import llm
-from app.events import emit, error_event
+from app.auth import CurrentUserId
+from app.events import emit
 from app.schemas import ChatRequest
+from app.turns import Turn, run_turn, start_turn
 
-logger = logging.getLogger("virgil.chat")
-
-router = APIRouter()
-
-# Lives server-side so behavior isn't set by whatever the browser sends.
-SYSTEM_PROMPT = "You are Virgil, a helpful assistant for a homelab. Be concise and direct."
+router = APIRouter(tags=["chat"])
 
 
-@router.post("/chat")
-async def chat(body: ChatRequest) -> StreamingResponse:
-    messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
-        *(m.model_dump() for m in body.messages),
-    ]
+@router.post("/chat", responses={404: {"description": "conversation_id not found, or not yours"}})
+async def chat(body: ChatRequest, user_id: CurrentUserId) -> StreamingResponse:
+    turn = await start_turn(body, user_id)
     return StreamingResponse(
-        _stream(messages, body.think),
+        _ndjson(turn),
         media_type="application/x-ndjson",
         # Keep proxies from buffering the stream into one lump.
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
-async def _stream(messages: list[dict], think: bool) -> AsyncIterator[str]:
-    """Relay events from the model, turning failures into a final `error` event.
-
-    The HTTP status is already 200 once streaming starts, so errors have to travel
-    in-band — the client should treat `error` as terminal, like `done`.
-    """
-    try:
-        async for event in llm.stream_chat(messages, think):
-            if event["type"] == "done":
-                logger.info(
-                    "chat done: finish=%s ttft=%sms total=%sms ctx=%s/%s gen=%s tok @ %s tok/s think=%s",
-                    event.get("finish_reason"),
-                    event.get("ttft_ms"),
-                    event.get("total_ms"),
-                    event.get("ctx_used"),
-                    event.get("ctx_max"),
-                    event.get("gen_tokens"),
-                    event.get("gen_per_sec"),
-                    think,
-                )
-            yield emit(event)
-
-    # Order matters: APITimeoutError is a subclass of APIConnectionError, and both
-    # (plus APIStatusError) are subclasses of APIError.
-    except openai.APITimeoutError:
-        logger.warning("llm timed out")
-        yield emit(error_event("The model server timed out."))
-    except openai.APIConnectionError as exc:
-        logger.warning("llm unreachable: %s", exc)
-        yield emit(error_event("Can't reach the model server. Is llama-server running on central?"))
-    except openai.APIStatusError as exc:
-        # Non-2xx before streaming started — e.g. 400 when the conversation is
-        # larger than the context window, or 401 once --api-key is set and ours is wrong.
-        # exc.message is the SDK's "Error code: 400 - {...}" wrapper; llama-server's
-        # own readable message is in the parsed body when there is one.
-        detail = exc.body.get("message") if isinstance(exc.body, dict) else None
-        logger.warning("llm HTTP %s: %s", exc.status_code, exc.message)
-        yield emit(error_event(f"Model server error ({exc.status_code}): {detail or exc.message}"))
-    except openai.APIError as exc:
-        # An error the server reported mid-stream.
-        logger.warning("llm stream error: %s", exc)
-        yield emit(error_event(f"Model server error: {exc.message}"))
+async def _ndjson(turn: Turn) -> AsyncIterator[str]:
+    async for event in run_turn(turn):
+        yield emit(event)

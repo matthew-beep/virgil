@@ -58,14 +58,14 @@ Each step ships its own frontend slice — the 1a and 1b exit checks are things 
 
 - [ ] Repo skeleton per the folder layout in the architecture doc (`orchestrator/`, `tools/` empty, `memory/`, `db/`, `config/`) — deferred: `app/` stays flat until 1c needs `orchestrator/`
 - [x] Migrate `users`, `conversations`, `messages` from athena's `schema.sql`, close to unchanged (no stored token counts — the 1b guard tokenizes the assembled prompt per turn). SQLAlchemy models + Alembic, migration `6268a37a4297`: [Migration Process and Schema](../specs/Migration%20Process%20and%20Schema.md)
-- [ ] `messages.stopped` — moved up from 1b so a reply cut short is kept
+- [x] `messages.stopped` column — moved up from 1b so a reply cut short can be kept (the partial save itself is deferred)
 - [x] Single manually-created user row; no real auth yet (correctly deferred to Phase 6 / Stage B)
 - [ ] Context middleware: `request_id`, origin. The stubbed `user_id` comes from a `current_user_id` dependency instead of a contextvar
-- [ ] All routes move under `/api`
-- [ ] History moves server-side: `POST /api/chat` (optional `conversation_id`; creates the conversation on first send) replaces the stateless `POST /chat`; `GET /api/conversations/{id}` returns messages. Design: [Conversations and Chat](../specs/Conversations%20and%20Chat.md)
+- [x] All routes move under `/api`
+- [ ] History moves server-side (backend done; frontend conversation UI to do): `POST /api/chat` (optional `conversation_id`; creates the conversation on first send) replaces the stateless `POST /chat`; `GET /api/conversations/{id}` returns messages. Design: [Conversations and Chat](../specs/Conversations%20and%20Chat.md)
 - [ ] Frontend: conversation list, `/c/new` and `/c/{id}`, stop button; stops holding history in React state
 
-**Exit check**: reload the page and the conversation is still there, loaded from Postgres; a stopped reply is kept, marked stopped.
+**Exit check**: reload the page and the conversation is still there, loaded from Postgres.
 
 ### 1b — Jobs & Context Guard
 

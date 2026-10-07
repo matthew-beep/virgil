@@ -12,6 +12,7 @@ const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:800
 
 // One line of the backend's NDJSON stream (see backend/app/events.py).
 type StreamEvent =
+  | { type: "conversation"; id: string }
   | { type: "thinking"; content: string }
   | { type: "token"; content: string }
   | {
@@ -49,6 +50,9 @@ type ChatMessage = {
 
 export default function Home() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // Set by the backend's `conversation` event on the first send; follow-up
+  // messages go to this conversation. History lives server-side, not here.
+  const [conversationId, setConversationId] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [think, setThink] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -63,7 +67,7 @@ export default function Home() {
 
   // Model name for the sidebar. Stays undefined if the backend or llama-server is down.
   useEffect(() => {
-    fetch(`${BACKEND_URL}/model`)
+    fetch(`${BACKEND_URL}/api/model`)
       .then((r) => r.json())
       .then((m) => setModel(m.name ?? undefined))
       .catch(() => {});
@@ -72,6 +76,7 @@ export default function Home() {
   function newChat() {
     abortRef.current?.abort();
     setMessages([]);
+    setConversationId(null);
     setInput("");
   }
 
@@ -93,23 +98,30 @@ export default function Home() {
     const text = input.trim();
     if (!text) return;
 
-    // Only role/content go to the model — thinking and errors stay UI-side.
-    const history = [...messages, { role: "user" as const, content: text }]
-      .filter((m) => !m.error)
-      .map(({ role, content }) => ({ role, content }));
-
     setMessages((prev) => [...prev, { role: "user", content: text }, { role: "assistant", content: "" }]);
     setInput("");
     setLoading(true);
 
     const controller = new AbortController();
     abortRef.current = controller;
+    // True once done/error arrives. The stream can stay open a moment longer
+    // (title generation), but the reply is complete and the composer unlocks.
+    let finished = false;
+    const finish = () => {
+      finished = true;
+      // Only if a newer request hasn't taken over in the meantime.
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setLoading(false);
+      }
+    };
 
     try {
-      const res = await fetch(`${BACKEND_URL}/chat`, {
+      const res = await fetch(`${BACKEND_URL}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history, think }),
+        // undefined is dropped by JSON.stringify → no id starts a new conversation.
+        body: JSON.stringify({ conversation_id: conversationId ?? undefined, content: text, think }),
         signal: controller.signal,
       });
 
@@ -120,7 +132,6 @@ export default function Home() {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
-      let finished = false;
 
       // NDJSON: one event per line, ending with exactly one `done` or `error`.
       while (true) {
@@ -136,6 +147,9 @@ export default function Home() {
           const event: StreamEvent = JSON.parse(line);
 
           switch (event.type) {
+            case "conversation":
+              setConversationId(event.id);
+              break;
             case "thinking":
               updateLast((m) => ({ ...m, thinking: (m.thinking ?? "") + event.content }));
               break;
@@ -143,7 +157,7 @@ export default function Home() {
               updateLast((m) => ({ ...m, content: m.content + event.content }));
               break;
             case "done":
-              finished = true;
+              finish();
               updateLast((m) => ({
                 ...m,
                 // "length" = generation ran out of room in the context window, not a natural stop.
@@ -163,7 +177,7 @@ export default function Home() {
               }));
               break;
             case "error":
-              finished = true;
+              finish();
               updateLast((m) => ({ ...m, error: event.message }));
               break;
           }
@@ -173,14 +187,16 @@ export default function Home() {
       // The backend always ends with done/error; if not, the connection dropped mid-reply.
       if (!finished) throw new Error("stream ended unexpectedly");
     } catch (err) {
+      // The reply already finished; losing the connection during title
+      // generation doesn't matter (the placeholder title stays).
+      if (finished) return;
       const aborted = controller.signal.aborted;
       updateLast((m) => ({
         ...m,
         error: aborted ? "Stopped." : `Failed to reach backend: ${(err as Error).message}`,
       }));
     } finally {
-      abortRef.current = null;
-      setLoading(false);
+      finish();
     }
   }
 

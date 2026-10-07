@@ -2,7 +2,7 @@
 
 Oct 3, 2026 · @Matthew Herradura
 
-Status: Phase 1a tables live on central's Postgres (migration `6268a37a4297`), dev user created; `messages.stopped`, endpoints and frontend still to do
+Status: Phase 1a tables live on central's Postgres (migrations `6268a37a4297`, `a720494dcd34`), dev user created; endpoints and frontend still to do
 Roadmap: Phase 1a — Persistence. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Related: [Job Execution and Context Budgeting](Job%20Execution%20and%20Context%20Budgeting.md) (adds the 1b and Phase 7 columns), [Conversations and Chat](Conversations%20and%20Chat.md) (the endpoints on top of these tables)
 
@@ -113,7 +113,7 @@ The chat endpoint opens short sessions itself rather than using the per-request 
 
 1. Open a session: create the conversation if this is the first message, save the user message, bump `conversations.updated_at`, load the history. Commit — connection returned.
 2. Stream the reply from llama-server. No connection held.
-3. Open a new session: save the assistant reply with `model` (or the partial reply with `stopped = true` if it was cut short). Commit — connection returned.
+3. Open a new session: save the assistant reply with `model`. Commit — connection returned. (Saving a partial reply with `stopped = true` when it's cut short is designed but deferred.)
 
 Full flow, including the cut-short case and why the save needs a shielded cancel scope: [Conversations and Chat](Conversations%20and%20Chat.md) §4. In 1b steps 2–3 move into the job task.
 

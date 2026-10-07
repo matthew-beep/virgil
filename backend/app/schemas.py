@@ -7,20 +7,52 @@ fields that aren't stored.
 
 FastAPI publishes these in its OpenAPI spec (/openapi.json), which is where the
 frontend's TypeScript types will be generated from. The NDJSON stream events
-from POST /chat aren't part of that spec; they live in `events.py`.
+from POST /api/chat aren't part of that spec; they live in `events.py`.
 """
 
-from typing import Literal
+from datetime import datetime
+from typing import Annotated, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, Field
-
-
-class ChatMessage(BaseModel):
-    # No "system" role from clients — the backend owns the system prompt.
-    role: Literal["user", "assistant"]
-    content: str
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 
 class ChatRequest(BaseModel):
-    messages: list[ChatMessage] = Field(min_length=1)
+    """Send one message. History is never sent — the backend loads it."""
+
+    # Omitted → start a new conversation. Given but not found (or not yours) → 404.
+    conversation_id: UUID | None = None
+    # Stripped, then non-empty. The cap is generous (16k-token context ≈ 64k chars)
+    # but stops a pasted megabyte before it reaches the database or the model.
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32_000)]
     think: bool = False
+
+
+# --- Conversations -----------------------------------------------------------
+# from_attributes: built straight from the SQLAlchemy rows, keeping only the
+# fields declared here — a column added to models.py never leaks by accident.
+
+
+class MessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    role: Literal["user", "assistant"]
+    content: str
+    model: str | None
+    stopped: bool
+    created_at: datetime
+
+
+class ConversationSummary(BaseModel):
+    """One sidebar entry."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    title: str | None
+    updated_at: datetime
+
+
+class ConversationDetail(ConversationSummary):
+    messages: list[MessageOut]

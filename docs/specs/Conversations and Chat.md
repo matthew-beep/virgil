@@ -2,7 +2,7 @@
 
 Oct 6, 2026 · @Matthew Herradura
 
-Status: Design. Tables are live (migration `6268a37a4297`); `messages.stopped`, endpoints and frontend not started
+Status: Backend built (routes under `/api`, conversation endpoints, `POST /api/chat` with titles); stop deferred; frontend conversation UI not started
 Roadmap: Phase 1a — Persistence. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Related: [Migration Process and Schema](Migration%20Process%20and%20Schema.md) (tables, sessions, §5 chat request flow), [Job Execution and Context Budgeting](Job%20Execution%20and%20Context%20Budgeting.md) (what changes in 1b)
 
@@ -22,8 +22,8 @@ How a user starts, continues, stops, and reopens a chat: the API, how a message 
 - **Every backend route lives under `/api`**, including `/health` and `/model`. The deploy plan (Security Cleanup) puts both apps behind one origin with `/` → Next and `/api` → FastAPI; anything outside `/api` would be unreachable there. Prefixing in the backend (not stripping in the proxy) keeps dev and deployed paths identical.
 - **`/chat` always persists.** Model calls with no conversation — titles, classifiers, later the planner — call the `llm` module directly as plain function calls (jobs spec §2.1), not over HTTP. If an unsaved user-facing chat is ever needed, it gets its own endpoint rather than a flag that skips persistence through every step.
 - **Every query filters by `user_id`.** A conversation that doesn't exist or isn't yours is 404 (not 403). The id comes from a `current_user_id` dependency that returns `app.state.dev_user_id` for now; Phase 6 changes only that function.
-- **A reply cut short is kept.** Stop, disconnect, or a model error partway through saves whatever answer text was generated, with `messages.stopped = true`. The column moves up from 1b (instant migration, constant default).
-- **Stop is a disconnect in 1a.** The stop button aborts the fetch; the backend can't tell that from a dropped connection, and doesn't need to — both save the partial reply. 1b separates them (§6).
+- **A reply cut short is kept — deferred.** Designed (§4.2) but not built yet: stop, disconnect, or a model error partway would save whatever answer text was generated, with `messages.stopped = true`. The column already exists (migration `a720494dcd34`) and stays `false` until then. For now a reply cut short is lost and only the question remains.
+- **Stop is a disconnect in 1a.** The stop button aborts the fetch; the backend can't tell that from a dropped connection, and doesn't need to — both would save the partial reply. 1b separates them (§6).
 - **Titles: placeholder first, generated after the first reply** (§4.3).
 - **Blank chat lives at `/c/new`**, an existing one at `/c/{id}`. Leaves `/` free for the dashboard.
 
@@ -65,7 +65,7 @@ How a user starts, continues, stops, and reopens a chat: the API, how a message 
 
 ### `GET /api/conversations`
 
-The user's conversations, most recently active first (`ix_conversations_user_id_updated_at`). Each item: `id`, `title`, `updated_at`. No pagination in 1a.
+A bare JSON array of the user's conversations, most recently active first (`updated_at DESC, id DESC`; `ix_conversations_user_id_updated_at`). Each item: `id`, `title`, `updated_at`. No pagination in 1a.
 
 ### `GET /api/conversations/{id}`
 
@@ -95,21 +95,24 @@ POST /api/chat  { conversation_id?, content, think }
 5. Stream            system prompt + history → llm.stream_chat
                      relay thinking/token events, collect the answer text
 
-6. Finish            completed  → save reply (stopped = false), THEN send `done`
-                     cut short  → answer text so far? save it with stopped = true
-                                  none? save nothing — the question stays unanswered
+6. Finish            completed  → save reply, THEN send `done`
+                     cut short  → nothing saved; the question stays unanswered
+                                  (deferred: save the partial reply, stopped = true — §4.2)
 
-7. Title             new conversation + completed reply → generate title (§4.3)
+7. Title             first saved reply in the conversation → generate title (§4.3)
+                     the stream closes after this
 ```
 
 Steps 1–3 run in the endpoint, so a 404 or 422 is a real HTTP status. Steps 4–7 are the body of the `StreamingResponse` — a separate generator function (`run_turn`), so it moves into the job task in 1b nearly unchanged:
 
 ```python
-@router.post("/api/chat")
-async def chat(body: ChatRequest, user_id: UUID = Depends(current_user_id)) -> StreamingResponse:
-    turn = await start_turn(body, user_id)          # steps 1–3
-    return StreamingResponse(run_turn(turn), ...)    # steps 4–7
+@router.post("/chat")
+async def chat(body: ChatRequest, user_id: CurrentUserId) -> StreamingResponse:
+    turn = await start_turn(body, user_id)            # steps 1–3
+    return StreamingResponse(_ndjson(turn), ...)       # steps 4–7: run_turn's events as NDJSON
 ```
+
+Code: `app/api/chat.py` (HTTP only), `app/turns.py` (`start_turn`, `run_turn` — yields event dicts, not NDJSON, so the 1b job can publish them), `app/titles.py`.
 
 Each step opens its own short session with `get_sessionmaker()` — not the `get_session` dependency, whose cleanup timing around a streamed response isn't something to rely on. No connection is held while the model streams.
 
@@ -118,22 +121,24 @@ The system prompt stays server-side and is never stored. Thinking content isn't 
 ### 4.2 Saving the reply
 
 - **Save before `done`.** If `done` were sent first, a client that closes the connection on seeing it would cancel the generator before the save runs. Saving first also means a failed save can be reported: send `error` ("reply not saved") instead of `done`.
-- **Cut short = stop, disconnect, or model error.** On disconnect Starlette cancels the generator, and its cancellation is level-triggered: every `await` inside the cancelled scope is cancelled again, so a plain `await save()` in an `except` never completes. The partial save goes in a `finally`, inside `anyio.CancelScope(shield=True)`. `finally` covers both ways the generator can end (cancelled, or closed after a failed send).
+- **Cut short = stop, disconnect, or model error. Deferred — not built yet.** When it is: on disconnect Starlette cancels the generator, and its cancellation is level-triggered: every `await` inside the cancelled scope is cancelled again, so a plain `await save()` in an `except` never completes. The partial save goes in a `finally`, inside `anyio.CancelScope(shield=True)`. `finally` covers both ways the generator can end (cancelled, or closed after a failed send).
 - **Empty answer.** If generation produced no answer text — stopped instantly, or `finish_reason: "length"` while still thinking — nothing is saved; a completed-but-empty reply sends `error` ("ran out of room before answering") instead of `done`.
 - **Truncated by length** with some answer text is saved as a normal reply. The live UI marks it from `done.finish_reason`; after a reload it looks complete (no column for it in 1a).
 - **Conversation deleted mid-reply.** The save hits a foreign-key error; catch it and log, don't surface it.
 
-Verify the cut-short path for real: start a long reply with curl, Ctrl-C partway, check the row exists with `stopped = true`.
+When built, verify the cut-short path for real: start a long reply with curl, Ctrl-C partway, check the row exists with `stopped = true`.
 
 ### 4.3 Titles
 
 1. **On create:** `title` = first ~50 characters of the message, cut at a word boundary. The sidebar has something to show immediately.
-2. **After the first reply is saved** (step 7): a short non-thinking call through a new non-streaming `llm.complete()` — `max_tokens` ~20, "3–6 word title, no quotes"; strip stray quotes and trailing punctuation. Runs only when this request created the conversation, so no "has a generated title" flag is needed.
-3. **On failure** (or if the client disconnects first): log and keep the placeholder. Never an `error` event.
+2. **After the first saved reply** (step 7): a short non-thinking call through `llm.complete()` — `max_tokens` 20, the question plus the first 1000 characters of the answer, "3–6 word title, no quotes". `clean_title` takes the first line and strips quotes, a `Title:` prefix and trailing punctuation.
+3. **"First saved reply", not "new conversation".** Decided from the history `start_turn` already loaded: no assistant message yet. If the first reply fails (model down), the next successful one still gets a title. No flag column needed.
+4. **On failure** (or if the client disconnects first): log and keep the placeholder. Never an `error` event.
+5. **Not streamed.** It's ~10 tokens; streaming would only make the sidebar flicker through a half-written title.
 
 Why after the reply: llama-server has one slot (`-np 1`). Before the reply, it delays every new chat's first token; alongside it, the two calls queue behind each other. Afterwards nothing competes, and the title can use the answer too. Cost: the title call replaces the slot's cached prompt, so the second turn reprocesses the history — one short exchange, once per conversation.
 
-It runs after `done`, so the reply isn't held up. The frontend refetches the sidebar once more shortly after `done` to pick it up.
+It runs after `done`, so the reply isn't held up: the client treats `done` as the end of the reply and unlocks the composer. The stream stays open until the title is saved (or has failed) — about half a second — then closes. **The frontend refetches the conversation list when the stream closes**, so the refetch always sees the final title: no timers, no extra event, and `done` stays the last event.
 
 ### 4.4 Edge cases
 
@@ -142,8 +147,9 @@ It runs after `done`, so the reply isn't held up. The frontend refetches the sid
 | Unknown / someone else's `conversation_id` | Nothing | 404; frontend shows "not found" with a New chat link |
 | Malformed id, empty content | Nothing | 422 |
 | Postgres down at step 3 | Nothing | 500; frontend puts the text back in the input |
-| Model unreachable, or stopped before any answer text | Question only | `error` event; on reload, question with no answer |
-| Stop / disconnect / model error partway | Question + partial reply, `stopped = true` | Shown with a "stopped" marker |
+| Model unreachable | Question only | `error` event; on reload, question with no answer |
+| Stop / disconnect / model error partway | Question only (deferred: + partial reply, `stopped = true`) | On reload, question with no answer |
+| Reply with no answer text | Question only | `error` ("ran out of room before answering" / "empty reply") |
 | Disconnect before the `conversation` event | Conversation + question | URL stays `/c/new`; the chat appears in the sidebar |
 | Postgres fails saving the reply | Question only | `error` ("reply not saved") instead of `done` |
 | Title call fails | — | Placeholder title stays |
@@ -154,11 +160,13 @@ It runs after `done`, so the reply isn't held up. The frontend refetches the sid
 |---|---|---|
 | History grows past the context window | llama-server rejects every request with a 400 before generating; each failed send still saves its question, so the conversation can't recover. The `error` message says so and suggests a new chat | 1b pre-request guard (drop oldest from the prompt) |
 | Retry after a reply with no answer text | The question is saved twice in a row. Harmless to the model; shows twice in the UI | 1b regenerate |
-| Closing the tab or reloading mid-reply | Counts as a disconnect: generation stops, partial reply saved as stopped | 1b (disconnect no longer stops the job) |
+| Stop, closing the tab, or reloading mid-reply | Counts as a disconnect: generation stops and the partial reply is lost | Partial save (§4.2, deferred); 1b (disconnect no longer stops the job) |
 | Two sends to one conversation at once (two tabs) | Replies interleave; llama-server's single slot runs them one after another | 1b (one active job per conversation, 409) |
 | A reply truncated by length | Looks complete after reload | 1b truncated-reply marker |
 
 ## 5. Frontend
+
+Code layering (`lib/api`, `hooks/`, components) and API conventions: [Frontend Architecture](Frontend%20Architecture.md).
 
 ### Routes
 
@@ -182,12 +190,13 @@ After the first send the URL must change from `/c/new` to `/c/{id}`, or a reload
 
 - The frontend sends only `{conversation_id, content, think}`. Messages on screen live in state but are loaded from the server when a conversation opens.
 - **Send is disabled while a reply streams.** Prevents double-clicks and interleaved replies.
-- **Stop button** while streaming: `AbortController.abort()`. The partial reply stays on screen with a "stopped" marker — the same marker a reload shows from `stopped`.
+- **Send unlocks at `done` or `error`**, not when the stream closes — the stream can stay open briefly for the title.
+- **Stop button** while streaming: `AbortController.abort()`. Today the partial reply stays on screen but isn't saved; once the partial save is built it gets a "stopped" marker — the same marker a reload shows from `stopped`.
 - **Navigating to another conversation does not abort.** Only the stop button aborts the fetch. Left alone, the browser keeps reading in the background, the backend finishes and saves the reply, and it's there when you come back.
 
 ### Sidebar
 
-- The list comes from `GET /api/conversations`. Refetch after the first send (the new conversation appears), after each reply (ordering by `updated_at`), and once more shortly after a new conversation's `done` (generated title).
+- The list comes from `GET /api/conversations`. Refetch after the first send (the `conversation` event: the new conversation appears with its placeholder title) and when each chat stream closes (new ordering by `updated_at`, and the generated title on a first reply).
 - "New chat" is a link to `/c/new`.
 
 ## 6. What changes in 1b
@@ -204,7 +213,7 @@ After the first send the URL must change from `/c/new` to `/c/{id}`, or a reload
 None blocking 1a. Settled here:
 
 - New conversation id during the stream → first `conversation` event (§3).
-- Title → placeholder from the first ~50 characters, generated after the first reply (§4.3).
+- Title → placeholder from the first ~50 characters, generated after the first saved reply, not streamed; the frontend refetches when the stream closes (§4.3).
 - Thinking content → not stored in 1a; revisit in 1b, where the job snapshot already tracks it.
 - `DELETE` → in 1a.
 - Context middleware → a `current_user_id` dependency for now (§2); `request_id` / origin middleware separately, not blocking these endpoints.
@@ -212,13 +221,13 @@ None blocking 1a. Settled here:
 
 ## 8. Build steps
 
-1. [ ] Move all routers under `/api`; update the frontend's `/model` fetch, `HealthStatus.tsx`, and the `curl …/health` lines in `Dev Machine Setup.md`
-2. [ ] Migration: `messages.stopped BOOLEAN NOT NULL DEFAULT false`; regenerate the schema doc
-3. [ ] `current_user_id` dependency
-4. [ ] `GET /api/conversations`, `GET /api/conversations/{id}`, `DELETE /api/conversations/{id}` — test against seeded rows
-5. [ ] `POST /api/chat` per §4: `start_turn` / `run_turn`, `conversation` event in `events.py`, partial save under a shielded cancel scope
-6. [ ] `llm.complete()` and title generation (§4.3)
-7. [ ] Frontend: `/c/[id]` route, `replaceState` on the `conversation` event, sidebar list, send only the new message, stop button, "stopped" marker
-8. [ ] Remove the old `POST /chat`; update the `POST /chat` mentions in `schemas.py` and `events.py`
+1. [x] Move all routers under `/api`; update the frontend's `/model` fetch, `HealthStatus.tsx`, and the `curl …/health` lines in `Dev Machine Setup.md`
+2. [x] Migration: `messages.stopped BOOLEAN NOT NULL DEFAULT false`; regenerate the schema doc
+3. [x] `current_user_id` dependency (`app/auth.py`)
+4. [x] `GET /api/conversations`, `GET /api/conversations/{id}`, `DELETE /api/conversations/{id}` — tested against seeded rows (`app/api/conversations.py`)
+5. [x] `POST /api/chat` per §4: `start_turn` / `run_turn` (`app/turns.py`), `conversation` event in `events.py`. Old request shape removed; `page.tsx` sends `{conversation_id, content, think}` and keeps the id from the `conversation` event so the current UI keeps working
+6. [x] `llm.complete()` and title generation (`app/titles.py`, §4.3)
+7. [ ] Frontend: `/c/[id]` route, `replaceState` on the `conversation` event, sidebar list, refetch on stream close, "stopped" marker — per [Frontend Architecture](Frontend%20Architecture.md)
+8. [ ] Stop: partial save under a shielded cancel scope (§4.2) — deferred
 
-**Exit check** (roadmap 1a): reload the page and the conversation is still there, loaded from Postgres. Stop a reply partway and reload: the partial reply is there, marked stopped.
+**Exit check** (roadmap 1a): reload the page and the conversation is still there, loaded from Postgres. Once stop is built: stop a reply partway and reload — the partial reply is there, marked stopped.
