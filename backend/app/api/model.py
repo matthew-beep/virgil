@@ -9,12 +9,13 @@ import asyncio
 from fastapi import APIRouter
 
 from app import llm
+from app.schemas import ModelInfo
 
 router = APIRouter(tags=["model"])
 
 
 @router.get("/model")
-async def model() -> dict[str, str | int | None]:
+async def model() -> ModelInfo:
     # Either can be None if llama-server is down or still loading — /api/health says why.
     name, ctx_max = await asyncio.gather(llm.get_model_name(), llm.get_context_size())
-    return {"name": name, "ctx_max": ctx_max}
+    return ModelInfo(name=name, ctx_max=ctx_max)

@@ -5,9 +5,11 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "gen:api": "npx --yes -p typescript@5 -p openapi-typescript@7.13.0 openapi-typescript lib/api/openapi.json -o lib/api/types.ts"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.104.1",
     "next": "^16.3.6",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

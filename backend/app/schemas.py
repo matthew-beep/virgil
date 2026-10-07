@@ -5,9 +5,10 @@ kept apart from `models.py` (the database tables) on purpose — the two diverge
 as columns get added that must never reach the browser, or responses gain
 fields that aren't stored.
 
-FastAPI publishes these in its OpenAPI spec (/openapi.json), which is where the
-frontend's TypeScript types will be generated from. The NDJSON stream events
-from POST /api/chat aren't part of that spec; they live in `events.py`.
+FastAPI publishes these in its OpenAPI spec, which the frontend's TypeScript
+types are generated from (`python -m app.scripts.gen_openapi`, then
+`npm run gen:api`). The NDJSON stream events from POST /api/chat live in
+`events.py`; the script adds them to the spec.
 """
 
 from datetime import datetime
@@ -26,6 +27,24 @@ class ChatRequest(BaseModel):
     # but stops a pasted megabyte before it reaches the database or the model.
     content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32_000)]
     think: bool = False
+
+
+# --- System ------------------------------------------------------------------
+
+
+class Health(BaseModel):
+    """Per-dependency status: "ok", or a short reason. Returned with 503 when any isn't ok."""
+
+    llm: str
+    postgres: str
+    qdrant: str
+
+
+class ModelInfo(BaseModel):
+    """What llama-server is serving. Both null if it's down or still loading."""
+
+    name: str | None
+    ctx_max: int | None
 
 
 # --- Conversations -----------------------------------------------------------

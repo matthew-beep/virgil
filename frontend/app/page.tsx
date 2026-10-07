@@ -4,30 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { useApi } from "@/hooks/ApiProvider";
+import { useModel } from "@/hooks/useModel";
+import { ApiError, streamChat } from "@/lib/api";
+
 import HealthStatus from "./HealthStatus";
 import Sidebar from "./Sidebar";
-
-// All model traffic goes through the backend; the browser never talks to llama-server.
-const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL ?? "http://localhost:8000";
-
-// One line of the backend's NDJSON stream (see backend/app/events.py).
-type StreamEvent =
-  | { type: "conversation"; id: string }
-  | { type: "thinking"; content: string }
-  | { type: "token"; content: string }
-  | {
-      type: "done";
-      finish_reason?: string;
-      ctx_used?: number;
-      ctx_max?: number;
-      ttft_ms?: number;
-      total_ms: number;
-      prompt_tokens?: number;
-      prompt_per_sec?: number;
-      gen_tokens?: number;
-      gen_per_sec?: number;
-    }
-  | { type: "error"; message: string };
 
 type Stats = {
   ttftMs: number;
@@ -59,19 +41,13 @@ export default function Home() {
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  const [model, setModel] = useState<string | undefined>();
+  const api = useApi();
+  // Model name for the sidebar. Undefined if the backend or llama-server is down.
+  const model = useModel().data?.name ?? undefined;
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
-
-  // Model name for the sidebar. Stays undefined if the backend or llama-server is down.
-  useEffect(() => {
-    fetch(`${BACKEND_URL}/api/model`)
-      .then((r) => r.json())
-      .then((m) => setModel(m.name ?? undefined))
-      .catch(() => {});
-  }, []);
 
   function newChat() {
     abortRef.current?.abort();
@@ -117,70 +93,43 @@ export default function Home() {
     };
 
     try {
-      const res = await fetch(`${BACKEND_URL}/api/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        // undefined is dropped by JSON.stringify → no id starts a new conversation.
-        body: JSON.stringify({ conversation_id: conversationId ?? undefined, content: text, think }),
-        signal: controller.signal,
-      });
-
-      if (!res.ok || !res.body) {
-        throw new Error(`HTTP ${res.status}: ${await res.text()}`);
-      }
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      // NDJSON: one event per line, ending with exactly one `done` or `error`.
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? "";
-
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          const event: StreamEvent = JSON.parse(line);
-
-          switch (event.type) {
-            case "conversation":
-              setConversationId(event.id);
-              break;
-            case "thinking":
-              updateLast((m) => ({ ...m, thinking: (m.thinking ?? "") + event.content }));
-              break;
-            case "token":
-              updateLast((m) => ({ ...m, content: m.content + event.content }));
-              break;
-            case "done":
-              finish();
-              updateLast((m) => ({
-                ...m,
-                // "length" = generation ran out of room in the context window, not a natural stop.
-                ...(event.finish_reason === "length" && {
-                  error: "Cut off: hit the context limit. Start a new chat (refresh).",
-                }),
-                stats: {
-                  ttftMs: event.ttft_ms ?? 0,
-                  totalMs: event.total_ms,
-                  ctxUsed: event.ctx_used,
-                  ctxMax: event.ctx_max,
-                  promptTokens: event.prompt_tokens,
-                  promptPerSec: event.prompt_per_sec,
-                  genTokens: event.gen_tokens,
-                  genPerSec: event.gen_per_sec,
-                },
-              }));
-              break;
-            case "error":
-              finish();
-              updateLast((m) => ({ ...m, error: event.message }));
-              break;
-          }
+      // undefined is dropped from the JSON → no id starts a new conversation.
+      const body = { conversation_id: conversationId ?? undefined, content: text, think };
+      for await (const event of streamChat(api, body, controller.signal)) {
+        switch (event.type) {
+          case "conversation":
+            setConversationId(event.id);
+            break;
+          case "thinking":
+            updateLast((m) => ({ ...m, thinking: (m.thinking ?? "") + event.content }));
+            break;
+          case "token":
+            updateLast((m) => ({ ...m, content: m.content + event.content }));
+            break;
+          case "done":
+            finish();
+            updateLast((m) => ({
+              ...m,
+              // "length" = generation ran out of room in the context window, not a natural stop.
+              ...(event.finish_reason === "length" && {
+                error: "Cut off: hit the context limit. Start a new chat (refresh).",
+              }),
+              stats: {
+                ttftMs: event.ttft_ms ?? 0,
+                totalMs: event.total_ms ?? 0,
+                ctxUsed: event.ctx_used,
+                ctxMax: event.ctx_max,
+                promptTokens: event.prompt_tokens,
+                promptPerSec: event.prompt_per_sec,
+                genTokens: event.gen_tokens,
+                genPerSec: event.gen_per_sec,
+              },
+            }));
+            break;
+          case "error":
+            finish();
+            updateLast((m) => ({ ...m, error: event.message }));
+            break;
         }
       }
 
@@ -193,7 +142,11 @@ export default function Home() {
       const aborted = controller.signal.aborted;
       updateLast((m) => ({
         ...m,
-        error: aborted ? "Stopped." : `Failed to reach backend: ${(err as Error).message}`,
+        error: aborted
+          ? "Stopped."
+          : err instanceof ApiError
+            ? err.detail
+            : `Failed to reach backend: ${(err as Error).message}`,
       }));
     } finally {
       finish();

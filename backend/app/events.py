@@ -14,7 +14,7 @@ the orchestrator does.
 """
 
 import json
-from typing import Literal, TypedDict
+from typing import Literal, Required, TypedDict
 from uuid import UUID
 
 
@@ -39,8 +39,8 @@ class TokenEvent(TypedDict):
 
 class DoneEvent(TypedDict, total=False):
     # Always last on success. Stats come from llama-server's `timings` block;
-    # any field can be missing if the server didn't report it.
-    type: Literal["done"]
+    # any field can be missing if the server didn't report it — except `type`.
+    type: Required[Literal["done"]]
     finish_reason: str  # "stop" = natural end, "length" = ran out of context
     ctx_used: int  # tokens now occupying the context window (history + reply)
     ctx_max: int  # the server's context size (-c)

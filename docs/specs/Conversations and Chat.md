@@ -180,6 +180,7 @@ Code layering (`lib/api`, `hooks/`, components) and API conventions: [Frontend A
 
 After the first send the URL must change from `/c/new` to `/c/{id}`, or a reload would show a blank chat. The reply is already streaming by the time the id is known, so the change must not unmount the component that holds the stream.
 
+- **Open — see [Frontend Architecture](Frontend%20Architecture.md) §6.** If the in-progress reply moves to a store outside the component, a plain `router.replace` works and the rest of this section isn't needed. Otherwise:
 - **Chosen:** one `app/c/[id]/page.tsx` handles both (`id === "new"` is the empty state). On the `conversation` event, the URL is updated with `window.history.replaceState`. That changes only the address bar — no Next navigation, nothing remounts. Back skips `/c/new`, which is what you want.
 - **Keep the id in component state** once known; don't read it back from `useParams()`. Next documents `replaceState` syncing `usePathname` / `useSearchParams`, not `useParams`.
 - **Moving between conversations** (`/c/a` → `/c/b`) must reset the chat state — check it does, or key the chat component on the id.
@@ -227,7 +228,7 @@ None blocking 1a. Settled here:
 4. [x] `GET /api/conversations`, `GET /api/conversations/{id}`, `DELETE /api/conversations/{id}` — tested against seeded rows (`app/api/conversations.py`)
 5. [x] `POST /api/chat` per §4: `start_turn` / `run_turn` (`app/turns.py`), `conversation` event in `events.py`. Old request shape removed; `page.tsx` sends `{conversation_id, content, think}` and keeps the id from the `conversation` event so the current UI keeps working
 6. [x] `llm.complete()` and title generation (`app/titles.py`, §4.3)
-7. [ ] Frontend: `/c/[id]` route, `replaceState` on the `conversation` event, sidebar list, refetch on stream close, "stopped" marker — per [Frontend Architecture](Frontend%20Architecture.md)
+7. [ ] Frontend (stages in [Frontend Architecture](Frontend%20Architecture.md) §5; stage 1 done): `/c/[id]` route, `replaceState` on the `conversation` event, sidebar list, refetch on stream close, "stopped" marker — per [Frontend Architecture](Frontend%20Architecture.md)
 8. [ ] Stop: partial save under a shielded cancel scope (§4.2) — deferred
 
 **Exit check** (roadmap 1a): reload the page and the conversation is still there, loaded from Postgres. Once stop is built: stop a reply partway and reload — the partial reply is there, marked stopped.
