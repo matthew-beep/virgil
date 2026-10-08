@@ -637,13 +637,8 @@ main {
 
 /* ---- Sidebar links (New chat, conversation list) ---- */
 
-a.sb-new-btn,
 a.sb-conv {
   display: block;
-}
-
-a.sb-new-btn {
-  display: flex;
 }
 
 a.sb-new-btn:hover,

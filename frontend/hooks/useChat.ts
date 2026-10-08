@@ -82,12 +82,14 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
   const conversation = useConversation(needsLoad ? shownId : null);
   const { data, isFetching, error } = conversation;
   useEffect(() => {
-    // Wait out a background refetch so a stale cached copy is never shown.
-    if (needsLoad && data?.id === shownId && !isFetching) {
+    // Wait out a background refetch so a stale cached copy is never shown, and
+    // don't fall back to one when that refetch fails: the model sees the server's
+    // history, so the screen must too.
+    if (needsLoad && data?.id === shownId && !isFetching && !error) {
       setMessages(data.messages.map(fromSaved));
       setLoadedId(shownId);
     }
-  }, [needsLoad, data, isFetching, shownId]);
+  }, [needsLoad, data, isFetching, error, shownId]);
 
   const status: ChatStatus =
     shownId === "new" || loadedId === shownId
