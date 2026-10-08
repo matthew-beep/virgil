@@ -23,10 +23,23 @@ export default function ChatView() {
 
   const [input, setInput] = useState("");
   const [think, setThink] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // Follow new tokens only while the user is at the bottom; scrolling up to
+  // read stops following until they scroll back down or send.
+  const stickRef = useRef(true);
+
+  function handleScroll() {
+    const el = listRef.current;
+    if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  }
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    stickRef.current = true;
+  }, [conversationId]);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
   }, [messages]);
 
   // The title comes from the server (placeholder, then generated) via the list.
@@ -41,6 +54,7 @@ export default function ChatView() {
       return;
     }
     if (!input.trim()) return;
+    stickRef.current = true;
     send(input, think);
     setInput("");
   }
@@ -51,7 +65,7 @@ export default function ChatView() {
         <span className="chat-title">{title}</span>
         <HealthStatus />
       </header>
-      <div className="messages">
+      <div className="messages" ref={listRef} onScroll={handleScroll}>
         {status === "loading" && <p className="empty">Loading…</p>}
         {status === "not-found" && (
           <p className="empty">
@@ -75,7 +89,6 @@ export default function ChatView() {
               />
             ),
           )}
-        <div ref={bottomRef} />
       </div>
 
       {status === "ready" && (

@@ -1,0 +1,15 @@
+# Bugs and Fixes
+
+Oct 7, 2026 · @Matthew Herradura
+
+Known bugs and small fixes, grouped by area. Check an item off once the fix is in; larger work belongs in the [Roadmap](Virgil%20Rebuild%20Roadmap.md) instead.
+
+## Conversations
+
+- [ ] **Malformed conversation ids show "Couldn't load"**: `/c/hello` gets a 422 from `GET /api/conversations/{id}` (the path param is typed `UUID`), so the client retries twice and shows the load-error message instead of not-found. Fix in the backend: parse the id in a dependency on `GET`/`DELETE /{conversation_id}` and return 404 when it isn't a UUID; regenerate `openapi.json` and `types.ts`. `POST /api/chat` keeps its 422 (the id is in the body, sent by the app).
+- [ ] **Uppercase conversation ids hang on "Loading…"**: `/c/3F2A…` loads, but the server returns the id lowercased and `useChat` compares `data.id === shownId`, so the messages are never shown. Fix: lowercase the route id in `ChatView` (`useParams().id.toLowerCase()`).
+- [ ] **Stopped or failed reply leaves the question unanswered**: the question is saved before streaming, the reply only on success, so the next turn sends the model two user messages in a row and a reload shows the question with no reply. Fix with stop: save the partial reply with `messages.stopped = true` on disconnect, inside a shielded cancel scope.
+- [ ] **Stale messages after a failed refetch**: reopening a cached conversation whose refetch fails shows the old cached copy, which can differ from the history the model sees. Fix: add `!error` to the load condition in `useChat`.
+- [ ] **Thinking panel closes on its own**: `<details open={streaming && !msg.content}>` collapses when the first answer token arrives, even if the user opened it. Optional: track the user's toggle in state.
+- [ ] **Redundant sidebar CSS**: `a.sb-new-btn` is set to `display: block` and then overridden with `flex`; drop it from the first rule.
+- [x] **Auto-scroll fought the user**: every token started a smooth `scrollIntoView` and jumped to the bottom even when scrolled up. Now `.messages` follows new tokens only while within 80px of the bottom, and snaps back on send or switching conversations.
