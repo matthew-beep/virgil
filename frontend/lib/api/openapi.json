@@ -86,7 +86,6 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Conversation Id"
             }
           }
@@ -130,7 +129,6 @@
             "required": true,
             "schema": {
               "type": "string",
-              "format": "uuid",
               "title": "Conversation Id"
             }
           }

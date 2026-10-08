@@ -5,9 +5,10 @@ query filters by user_id; a conversation that isn't yours is 404, the same as
 one that doesn't exist. See docs/specs/"Conversations and Chat.md".
 """
 
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -21,6 +22,20 @@ router = APIRouter(prefix="/conversations", tags=["conversations"])
 
 # Listed in the OpenAPI spec so generated clients know these routes can 404.
 NOT_FOUND = {status.HTTP_404_NOT_FOUND: {"description": "Conversation not found, or not yours"}}
+
+
+def parse_conversation_id(conversation_id: str) -> UUID:
+    """The path id as a UUID. An id that isn't one names no conversation: 404,
+    not FastAPI's 422, so the client shows not-found instead of a load error.
+    """
+    try:
+        return UUID(conversation_id)
+    except ValueError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found") from None
+
+
+# Reads the {conversation_id} path segment: the dependency's parameter has its name.
+ConversationIdPath = Annotated[UUID, Depends(parse_conversation_id)]
 
 
 async def get_owned_conversation(
@@ -57,14 +72,14 @@ async def list_conversations(session: SessionDep, user_id: CurrentUserId) -> lis
 
 @router.get("/{conversation_id}", responses=NOT_FOUND)
 async def get_conversation(
-    conversation_id: UUID, session: SessionDep, user_id: CurrentUserId
+    conversation_id: ConversationIdPath, session: SessionDep, user_id: CurrentUserId
 ) -> ConversationDetail:
     conversation = await get_owned_conversation(session, conversation_id, user_id, with_messages=True)
     return ConversationDetail.model_validate(conversation)
 
 
 @router.delete("/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND)
-async def delete_conversation(conversation_id: UUID, session: SessionDep, user_id: CurrentUserId) -> Response:
+async def delete_conversation(conversation_id: ConversationIdPath, session: SessionDep, user_id: CurrentUserId) -> Response:
     # One statement, ownership in the WHERE. Postgres's ON DELETE CASCADE removes
     # the messages.
     result = await session.execute(
