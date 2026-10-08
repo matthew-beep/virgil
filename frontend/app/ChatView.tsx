@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { useActiveConversationId } from "@/hooks/useActiveConversationId";
 import { useChat, type ChatMessage } from "@/hooks/useChat";
 import { useConversations } from "@/hooks/useConversations";
 import type { DoneEvent } from "@/lib/api";
@@ -15,7 +16,8 @@ import HealthStatus from "./HealthStatus";
 // The chat panel. Rendered by app/c/layout.tsx, not the page, so it stays mounted
 // when the URL changes from /c/new to /c/{id} mid-reply (see hooks/useChat.ts).
 export default function ChatView() {
-  const { id: routeId } = useParams<{ id: string }>();
+  // Always set here: ChatView only renders under /c/[id].
+  const routeId = useActiveConversationId()!;
   const router = useRouter();
   const { conversationId, status, messages, streaming, send, stop } = useChat(routeId, (id) =>
     router.replace(`/c/${id}`),

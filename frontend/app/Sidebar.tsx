@@ -4,8 +4,8 @@
 // Chat is the only view that exists.
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
 
+import { useActiveConversationId } from "@/hooks/useActiveConversationId";
 import { useConversations } from "@/hooks/useConversations";
 import { useModel } from "@/hooks/useModel";
 import type { ConversationSummary } from "@/lib/api";
@@ -19,7 +19,7 @@ const NAV = [
 ];
 
 export default function Sidebar() {
-  const { id: activeId } = useParams<{ id?: string }>();
+  const activeId = useActiveConversationId();
   const conversations = useConversations().data ?? [];
   // Green once the backend reports a model name — proof llama-server is up.
   const model = useModel().data?.name ?? undefined;
