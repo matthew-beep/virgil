@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -11,6 +11,7 @@ import { useChat, type ChatMessage } from "@/hooks/useChat";
 import { useConversations } from "@/hooks/useConversations";
 import type { DoneEvent } from "@/lib/api";
 
+import ChatViewport, { type ChatViewportHandle } from "./ChatViewport";
 import HealthStatus from "./HealthStatus";
 
 // The chat panel. Rendered by app/c/layout.tsx, not the page, so it stays mounted
@@ -25,23 +26,22 @@ export default function ChatView() {
 
   const [input, setInput] = useState("");
   const [think, setThink] = useState(false);
-  const listRef = useRef<HTMLDivElement>(null);
-  // Follow new tokens only while the user is at the bottom; scrolling up to
-  // read stops following until they scroll back down or send.
-  const stickRef = useRef(true);
+  const viewportRef = useRef<ChatViewportHandle>(null);
+  // Set on send; the layout effect below anchors the new turn once it renders.
+  const anchorPending = useRef(false);
 
-  function handleScroll() {
-    const el = listRef.current;
-    if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-  }
+  // Opening a conversation, or switching to an empty one, starts at the bottom.
+  // Not keyed on conversationId: it changes from "new" to the real id mid-reply.
+  const empty = messages.length === 0;
+  useLayoutEffect(() => {
+    if (status === "ready") viewportRef.current?.pin();
+  }, [status, empty]);
 
-  useEffect(() => {
-    stickRef.current = true;
-  }, [conversationId]);
-
-  useEffect(() => {
-    const el = listRef.current;
-    if (el && stickRef.current) el.scrollTop = el.scrollHeight;
+  // Declared after the pin effect so a first send in an empty chat anchors.
+  useLayoutEffect(() => {
+    if (!anchorPending.current) return;
+    anchorPending.current = false;
+    viewportRef.current?.anchorLastTurn();
   }, [messages]);
 
   // The title comes from the server (placeholder, then generated) via the list.
@@ -56,7 +56,7 @@ export default function ChatView() {
       return;
     }
     if (!input.trim()) return;
-    stickRef.current = true;
+    anchorPending.current = true;
     send(input, think);
     setInput("");
   }
@@ -67,7 +67,7 @@ export default function ChatView() {
         <span className="chat-title">{title}</span>
         <HealthStatus />
       </header>
-      <div className="messages" ref={listRef} onScroll={handleScroll}>
+      <ChatViewport ref={viewportRef}>
         {status === "loading" && <p className="empty">Loading…</p>}
         {status === "not-found" && (
           <p className="empty">
@@ -78,20 +78,24 @@ export default function ChatView() {
         {status === "ready" && messages.length === 0 && <p className="empty">Say something to Virgil.</p>}
 
         {status === "ready" &&
-          messages.map((msg, i) =>
-            msg.role === "user" ? (
-              <div key={msg.key} className="user">
-                {msg.content}
-              </div>
-            ) : (
-              <AssistantMessage
-                key={msg.key}
-                msg={msg}
-                streaming={streaming && i === messages.length - 1}
-              />
-            ),
-          )}
-      </div>
+          toTurns(messages).map((turn) => (
+            <div key={turn[0].key} className="turn">
+              {turn.map((msg) =>
+                msg.role === "user" ? (
+                  <div key={msg.key} className="user">
+                    {msg.content}
+                  </div>
+                ) : (
+                  <AssistantMessage
+                    key={msg.key}
+                    msg={msg}
+                    streaming={streaming && msg === messages[messages.length - 1]}
+                  />
+                ),
+              )}
+            </div>
+          ))}
+      </ChatViewport>
 
       {status === "ready" && (
         <form className="composer" onSubmit={handleSubmit}>
@@ -113,6 +117,17 @@ export default function ChatView() {
       )}
     </section>
   );
+}
+
+// A turn is a user message and the replies after it, so a sent turn can be
+// scrolled to the top as one block.
+function toTurns(messages: ChatMessage[]): ChatMessage[][] {
+  const turns: ChatMessage[][] = [];
+  for (const msg of messages) {
+    if (msg.role === "user" || turns.length === 0) turns.push([msg]);
+    else turns[turns.length - 1].push(msg);
+  }
+  return turns;
 }
 
 function AssistantMessage({ msg, streaming }: { msg: ChatMessage; streaming: boolean }) {

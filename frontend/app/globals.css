@@ -313,15 +313,57 @@ main {
 
 /* ---- Messages ---- */
 
-/* Reading column is 680px, centered in the card; the scrollbar stays at the card edge. */
+/* Positions the Jump to latest button over the list. */
+.viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Reading column is 680px, centered in the card; the scrollbar stays at the card edge.
+   A size container so the last turn can be one screen tall (100cqh = content box). */
 .messages {
   --col: 680px;
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 30px max(var(--pad-card), calc((100% - var(--col)) / 2));
   display: flex;
   flex-direction: column;
+  container-type: size;
+}
+
+.messages-col {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-5);
+}
+
+/* A user message and its reply. */
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* Room to scroll the latest turn to the top; only the last one, so history has no gaps. */
+.turn:last-child {
+  min-height: 100cqh;
+}
+
+/* Floats over text, so it needs the scrim + blur that plain .btn glass lacks. */
+.btn.jump-latest {
+  position: absolute;
+  bottom: var(--space-4);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--glass-scrim);
+  backdrop-filter: var(--blur-card);
+  -webkit-backdrop-filter: var(--blur-card);
+  box-shadow: var(--shadow-chip);
 }
 
 .empty {
