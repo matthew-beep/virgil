@@ -72,7 +72,7 @@ Moved to 1b: the context middleware (its logs matter once replies run detached f
 
 Built in this order; each step is testable in the browser before the next. Summarization was pulled forward from Phase 7: it needs a job to run in, but nothing from Phases 2–6, and with a 16–32k context real conversations hit the limit now.
 
-- [ ] **1.** Context middleware: `request_id`, origin in contextvars; `X-Request-ID` header; `request_id` / `job_id` on every log line ([Job Execution](../specs/Job%20Execution.md) §9). The stubbed `user_id` stays a `current_user_id` dependency
+- [x] **1.** Context middleware: `request_id`, `client_ip` in contextvars; `X-Request-ID` header; `request_id` / `job_id` on every log line ([Job Execution](../specs/Job%20Execution.md) §9). The stubbed `user_id` stays a `current_user_id` dependency
 - [ ] **2.** Replies as jobs: `jobs` table, `conversations.active_job_id`; detached `asyncio` tasks in an in-process registry; one active job per conversation (409); deadline, catch-all, shutdown and startup cleanup; backend runs one worker. `POST /api/chat` returns `{conversation_id, job_id}`
 - [ ] **3.** `GET /api/jobs/{id}/stream` — NDJSON, snapshot event first, then live events (keeps the `thinking` → `token` → `done` protocol); frontend follows the stream and reconnects on conversation open
 - [ ] **4.** Explicit stop (`POST /api/jobs/{id}/cancel`), decoupled from disconnect; partial reply saved with `stopped = true`; regenerate an unanswered question; "stopped" marker and inline errors with Regenerate

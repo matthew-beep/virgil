@@ -15,9 +15,11 @@ from app import db
 from app.api import chat, conversations, health, model
 from app.config import get_settings
 from app.models import User
+from app.request_context import RequestContextMiddleware, setup_logging
 
-# Surfaces our own `virgil.*` loggers (e.g. per-request timing) alongside uvicorn's.
-logging.basicConfig(level=logging.INFO, format="%(levelname)-8s %(name)s  %(message)s")
+# Surfaces our own `virgil.*` loggers alongside uvicorn's, each line tagged with
+# its request (and job) id.
+setup_logging()
 logger = logging.getLogger("virgil.main")
 
 
@@ -51,7 +53,11 @@ app.add_middleware(
     allow_origins=["http://localhost:3000"],
     allow_methods=["*"],
     allow_headers=["*"],
+    # Lets the frontend read the id, e.g. to show it next to an error.
+    expose_headers=["X-Request-ID"],
 )
+# Added after CORS, so it wraps it: preflight requests get an id and an access line too.
+app.add_middleware(RequestContextMiddleware)
 
 # Every route lives under /api. Once deployed, one reverse proxy serves both apps
 # from the same origin (/ → Next, /api → FastAPI), so anything outside /api would

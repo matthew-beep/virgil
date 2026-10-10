@@ -126,14 +126,18 @@ The wrapper is the top of the task, so it catches `CancelledError` and doesn't r
 
 ## 9. Request context and logging
 
-Middleware gives every request a context that its log lines, and any job it starts, carry with them.
+Middleware gives every request a context that its log lines, and any job it starts, carry with them. Nothing is stored: the ids appear only in log lines and a response header. Code: `app/request_context.py`.
 
-- **Middleware** (pure ASGI, not `BaseHTTPMiddleware`, which runs the endpoint in a separate task and has had contextvar and streaming issues). Per request it sets two contextvars:
-  - `request_id`: a new UUID (hex), also returned as an `X-Request-ID` response header. An incoming `X-Request-ID` is ignored until there's a trusted proxy to set it.
-  - `origin`: the client address. Behind the reverse proxy this becomes `X-Forwarded-For`, trusted only from the proxy's address; that's a deploy-time change.
+- **Middleware** (pure ASGI, not `BaseHTTPMiddleware`, which runs the endpoint in a separate task and buffers streaming responses). Per HTTP request it sets two contextvars:
+  - `request_id`: a new UUID (hex), also returned as an `X-Request-ID` response header (exposed to the browser through CORS). An incoming `X-Request-ID` is ignored until there's a trusted proxy to set it.
+  - `client_ip`: the client address. Named so it isn't confused with the CORS `Origin` header. Behind the reverse proxy this becomes `X-Forwarded-For`, trusted only from the proxy's address; that's a deploy-time change.
+
+  uvicorn runs each request in its own task with an empty context, so the values never leak between requests and need no reset.
+- **Unhandled errors.** Starlette's 500 handler sits outside user middleware, so the middleware catches errors itself: before the response has started, it logs the traceback (tagged) and sends a JSON 500 with `request_id` in the body and the header. After the response has started (a stream failing partway), it re-raises and uvicorn closes the connection.
+- **Access log.** One line per request, written when the response finishes (so a stream's line shows its full duration): `GET /api/conversations 200 13ms 127.0.0.1`. It replaces uvicorn's access log, whose format can't carry the ids. `/api/health`, polled every 15 s, logs at DEBUG.
 - **Jobs inherit it for free.** `asyncio.create_task` copies the current context into the new task, so a job's log lines keep the `request_id` of the request that created it. The wrapper also sets a `job_id` contextvar; set inside the task, it affects only that task.
-- **Log filter.** A `logging.Filter` on the root handler copies `request_id` and `job_id` onto every record, and the format prints them when set: `INFO virgil.turns [req=3f2a… job=9c1e…] chat done: …`. One reply can then be traced from the POST through streaming, saving, summarizing and the title.
-- **Later readers.** `decision_log` (1c) stores `request_id`; the `audit` rows (Phase 6) store `request_id` and `origin`. Both read the same contextvars. `user_id` stays a dependency (`current_user_id`), not a contextvar.
+- **Log filter.** A `logging.Filter` on the root *handler* (a logger's filters skip records from its child loggers) adds `request_id` and `job_id`, first 8 characters each, to every line: `INFO virgil.turns [req=3f2a91c0 job=9c1e44b2]  chat done: …`. Lines outside any request (startup, shutdown) have no tag.
+- **Later readers.** `decision_log` (1c) stores the full `request_id`; the `audit` rows (Phase 6) store `request_id` and `client_ip`. Both read the same contextvars. `user_id` stays a dependency (`current_user_id`), not a contextvar.
 
 ## 10. Where Celery does and doesn't fit
 
@@ -162,7 +166,7 @@ Generic job behavior. What each case means for a chat reply is in Conversations 
 
 Roadmap 1b, steps 1–4 (the chat side of each step is in Conversations and Chat §8):
 
-1. [ ] Request-context middleware, contextvars and log filter (§9)
+1. [x] Request-context middleware, contextvars and log filter (§9)
 2. [ ] Migration: `jobs`, `conversations.active_job_id` (§3); regenerate the schema doc
 3. [ ] Registry, `start_job` with the atomic claim, the task wrapper (deadline, catch-all, `job_id`), shutdown and startup cleanup (§4, §8)
 4. [ ] `GET /api/jobs/{id}/stream`, snapshot first (§5–6)
