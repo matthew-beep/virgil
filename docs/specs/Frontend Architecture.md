@@ -131,5 +131,5 @@ frontend/
 
 Resolved:
 - Generating types → a script that builds the spec without starting the server (§2).
-- Where the in-progress reply lives → in `useChat`, inside `ChatView`, which lives in `app/c/layout.tsx` so the URL can change mid-reply (Conversations and Chat §5). Not a Zustand store: its main benefit, a reply surviving a switch, comes with 1b's jobs.
+- Where the in-progress reply lives → in `useChat`, inside `ChatView`, which lives in `app/c/layout.tsx` so the URL can change mid-reply (Conversations and Chat §6). Not a Zustand store: its main benefit, a reply surviving a switch, comes with 1b's jobs.
 - Thinking text and stats → kept in `useChat`'s state for the session; nothing swaps in the server's copy, so `message_id` on `done` isn't needed in 1a (1b adds it).

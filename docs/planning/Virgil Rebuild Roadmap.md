@@ -50,35 +50,36 @@ None of the "Decisions to Lock First" block this phase — they only matter for 
 
 Proves the full request lifecycle plumbing (context assembly → decision call → context compiler → synthesis → streaming) in isolation, before tool execution adds a variable. Every message resolves as `next_action: null`, high confidence, round 1 — that's expected and correct for this phase.
 
-Split into three steps, each with its own exit check. Jobs (1b) land before the orchestrator (1c) so `decision_log` is built against `job_id` from the start rather than against the request-scoped `/chat` and rewritten later. Design detail: [Job Execution and Context Budgeting](../specs/Job%20Execution%20and%20Context%20Budgeting.md).
+Split into three steps, each with its own exit check. Jobs (1b) land before the orchestrator (1c) so `decision_log` is built against `job_id` from the start rather than against the request-scoped `/chat` and rewritten later. Design detail: [Job Execution](../specs/Job%20Execution.md) (the job machinery) and [Conversations and Chat](../specs/Conversations%20and%20Chat.md) (the chat turn, stop, context budget and summarization).
 
 Each step ships its own frontend slice — the 1a and 1b exit checks are things you verify in the browser, so the UI grows alongside the backend rather than as a separate pass.
 
 ### 1a — Persistence
 
 - [ ] Repo skeleton per the folder layout in the architecture doc (`orchestrator/`, `tools/` empty, `memory/`, `db/`, `config/`) — deferred: `app/` stays flat until 1c needs `orchestrator/`
-- [x] Migrate `users`, `conversations`, `messages` from athena's `schema.sql`, close to unchanged (no stored token counts — the 1b guard tokenizes the assembled prompt per turn). SQLAlchemy models + Alembic, migration `6268a37a4297`: [Migration Process and Schema](../specs/Migration%20Process%20and%20Schema.md)
-- [x] `messages.stopped` column — moved up from 1b so a reply cut short can be kept (the partial save itself is deferred)
+- [x] Migrate `users`, `conversations`, `messages` from athena's `schema.sql`, close to unchanged (no stored token counts — the 1b check tokenizes the assembled prompt per turn). SQLAlchemy models + Alembic, migration `6268a37a4297`: [Migration Process and Schema](../specs/Migration%20Process%20and%20Schema.md)
+- [x] `messages.stopped` column — moved up from 1b so a reply cut short can be kept (the partial save itself moved to 1b)
 - [x] Single manually-created user row; no real auth yet (correctly deferred to Phase 6 / Stage B)
-- [ ] Context middleware: `request_id`, origin. The stubbed `user_id` comes from a `current_user_id` dependency instead of a contextvar
 - [x] All routes move under `/api`
-- [ ] History moves server-side (backend done; frontend conversation UI to do): `POST /api/chat` (optional `conversation_id`; creates the conversation on first send) replaces the stateless `POST /chat`; `GET /api/conversations/{id}` returns messages. Design: [Conversations and Chat](../specs/Conversations%20and%20Chat.md)
-- [ ] Frontend: conversation list, `/c/new` and `/c/{id}`, stop button; stops holding history in React state
+- [x] History moves server-side: `POST /api/chat` (optional `conversation_id`; creates the conversation on first send) replaces the stateless `POST /chat`; `GET /api/conversations/{id}` returns messages. Design: [Conversations and Chat](../specs/Conversations%20and%20Chat.md)
+- [x] Frontend: conversation list, `/c/new` and `/c/{id}`, stop button (aborts the fetch); stops holding history in React state
 
-**Exit check**: reload the page and the conversation is still there, loaded from Postgres.
+Moved to 1b: the context middleware (its logs matter once replies run detached from requests), and the partial save on stop (needs explicit cancel to mean anything).
 
-### 1b — Jobs & Context Guard
+**Exit check**: reload the page and the conversation is still there, loaded from Postgres. **Passed (Oct 9, 2026).**
 
-- [ ] `jobs` table, `conversations.active_job_id`; chat replies run as detached `asyncio` tasks held in an in-process registry
-- [ ] One active job per conversation (409 otherwise)
-- [ ] `GET /api/jobs/{id}/stream` — NDJSON, snapshot event first, then live events (keeps the existing `thinking` → `token` → `done` protocol)
-- [ ] Explicit stop (`POST /api/jobs/{id}/cancel`), decoupled from disconnect; partial reply persisted with `stopped = true`
-- [ ] Startup reconciliation (stale `running` jobs → `error`); backend runs `--workers 1`
-- [ ] `max_tokens` from a reserved reply budget (larger with thinking on)
-- [ ] Pre-request guard: if the prompt won't fit, drop oldest messages from the prompt (never the DB) — no summarization yet, that's Phase 7
-- [ ] Frontend: reconnect on conversation open, stop button, truncated-reply (`finish_reason: "length"`) and "earlier messages not included" markers
+### 1b — Jobs, Stop & Context Budget
 
-**Exit check**: close the tab mid-reply, reopen, and it's still streaming; stop works; a backend restart mid-reply shows an error state with regenerate.
+Built in this order; each step is testable in the browser before the next. Summarization was pulled forward from Phase 7: it needs a job to run in, but nothing from Phases 2–6, and with a 16–32k context real conversations hit the limit now.
+
+- [ ] **1.** Context middleware: `request_id`, origin in contextvars; `X-Request-ID` header; `request_id` / `job_id` on every log line ([Job Execution](../specs/Job%20Execution.md) §9). The stubbed `user_id` stays a `current_user_id` dependency
+- [ ] **2.** Replies as jobs: `jobs` table, `conversations.active_job_id`; detached `asyncio` tasks in an in-process registry; one active job per conversation (409); deadline, catch-all, shutdown and startup cleanup; backend runs one worker. `POST /api/chat` returns `{conversation_id, job_id}`
+- [ ] **3.** `GET /api/jobs/{id}/stream` — NDJSON, snapshot event first, then live events (keeps the `thinking` → `token` → `done` protocol); frontend follows the stream and reconnects on conversation open
+- [ ] **4.** Explicit stop (`POST /api/jobs/{id}/cancel`), decoupled from disconnect; partial reply saved with `stopped = true`; regenerate an unanswered question; "stopped" marker and inline errors with Regenerate
+- [ ] **5.** `max_tokens` from a reserved reply budget (larger with thinking on); `messages.truncated` and a truncated-reply marker
+- [ ] **6.** Summarization: `conversations.summary` / `summarized_up_to_id`; `ensure_within_budget` (summarize at ~75% of `n_ctx` down to ~45%), called after every completed reply and, from an exact pre-request token count, before any request that won't fit. Drop-oldest only as the fallback when summarizing fails, with an "earlier messages not included" marker. Thresholds in config ([Conversations and Chat](../specs/Conversations%20and%20Chat.md) §4)
+
+**Exit check**: close the tab mid-reply, reopen, and it's still streaming; stop works and the partial reply survives a reload; a backend restart mid-reply shows an error state with regenerate; with lowered thresholds, a long conversation summarizes and the next reply still knows what was said early on.
 
 ### 1c — Orchestrator & Decision Log
 
@@ -153,7 +154,7 @@ This is the original Stage B scope, resumed — it was paused specifically becau
 Refinement pass once the pieces above are all producing real evidence to compile.
 
 - [ ] Context compiler assembles conversation context (round 1 only, per the scoping decision) + accumulated evidence + known/unknown state, trimmed to token budget
-- [ ] Rolling summary replaces Phase 1b's drop-oldest guard — `conversations.summary` / `summarized_up_to_id`, `ensure_within_budget` run inside the job after generation (trigger ~75% / target ~45% of `n_ctx`, tuned against real conversations). Design: [Job Execution and Context Budgeting](../specs/Job%20Execution%20and%20Context%20Budgeting.md) §3
+- Rolling conversation summary — moved to 1b (step 6). This phase extends that budget to tool evidence
 - [ ] Evidence token budget as a third `Blocked` trigger, alongside round cap and no-progress
 - [ ] Synthesis thinking-mode heuristic validated against real latency/quality data (placeholder: `Blocked` or >2 rounds → thinking mode)
 - [ ] `search_decision_log` / extended `search_previous_incidents` — lets the orchestrator query its own history as evidence

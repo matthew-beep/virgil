@@ -2,29 +2,27 @@
 
 Oct 6, 2026 · @Matthew Herradura
 
-Status: Built — backend (routes under `/api`, conversation endpoints, `POST /api/chat` with titles) and frontend (routes, sidebar list, saved conversations). Stop (partial save) deferred
-Roadmap: Phase 1a — Persistence. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
-Related: [Migration Process and Schema](Migration%20Process%20and%20Schema.md) (tables, sessions, §5 chat request flow), [Job Execution and Context Budgeting](Job%20Execution%20and%20Context%20Budgeting.md) (what changes in 1b)
+Status: 1a built: routes under `/api`, conversation endpoints, `POST /api/chat` streaming the reply, titles, and the frontend (routes, sidebar list, saved conversations). 1b designed here (updated Oct 9, 2026), not built: replies run as jobs, explicit stop with partial save, reconnect, regenerate, reply budget, summarization.
+Roadmap: Phase 1a — Persistence; Phase 1b — Jobs, Stop & Context Budget. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
+Related: [Job Execution](Job%20Execution.md) (the job machinery a reply runs on: registry, stream, cancel, request context), [Migration Process and Schema](Migration%20Process%20and%20Schema.md) (tables, sessions), [Frontend Architecture](Frontend%20Architecture.md) (code layering)
 
-How a user starts, continues, stops, and reopens a chat: the API, how a message is saved and streamed, and how the frontend moves between conversations.
+How a user starts, continues, stops and reopens a chat: the API, how a turn is saved and streamed, how its prompt is kept inside the context window, and how the frontend moves between conversations.
 
-## 1. Where things stand
+Sections describe the 1b design. Where 1a, as built today, differs, it says so.
 
-- `POST /chat` is stateless. The frontend holds the whole history in React state and sends all of it every turn (`frontend/app/page.tsx`).
-- `users`, `conversations`, `messages` exist on central. The dev user's id is looked up at startup into `app.state.dev_user_id`; nothing reads it yet.
-- `llm.stream_chat` and the NDJSON event protocol (`app/events.py`) carry over unchanged.
-- The sidebar shows one hard-coded entry for the live chat.
+## 1. Decisions
 
-## 2. Decisions
-
-- **One send endpoint: `POST /api/chat`, with an optional `conversation_id`.** The operation is "send this message in a chat"; whether the chat exists yet is state the backend handles. No id → create a conversation, then proceed as normal. This replaces the roadmap's `POST /api/conversations/{id}/messages`.
+- **One send endpoint: `POST /api/chat`, with an optional `conversation_id`.** The operation is "send this message in a chat"; whether the chat exists yet is state the backend handles. No id → create a conversation, then proceed as normal.
 - **Conversations are created on the first send**, never by opening a blank chat. No empty conversations to hide or clean up.
 - **Every backend route lives under `/api`**, including `/health` and `/model`. The deploy plan (Security Cleanup) puts both apps behind one origin with `/` → Next and `/api` → FastAPI; anything outside `/api` would be unreachable there. Prefixing in the backend (not stripping in the proxy) keeps dev and deployed paths identical.
-- **`/chat` always persists.** Model calls with no conversation — titles, classifiers, later the planner — call the `llm` module directly as plain function calls (jobs spec §2.1), not over HTTP. If an unsaved user-facing chat is ever needed, it gets its own endpoint rather than a flag that skips persistence through every step.
-- **Every query filters by `user_id`.** A conversation that doesn't exist or isn't yours is 404 (not 403). The id comes from a `current_user_id` dependency that returns `app.state.dev_user_id` for now; Phase 6 changes only that function.
-- **A reply cut short is kept — deferred.** Designed (§4.2) but not built yet: stop, disconnect, or a model error partway would save whatever answer text was generated, with `messages.stopped = true`. The column already exists (migration `a720494dcd34`) and stays `false` until then. For now a reply cut short is lost and only the question remains.
-- **Stop is a disconnect in 1a.** The stop button aborts the fetch; the backend can't tell that from a dropped connection, and doesn't need to — both would save the partial reply. 1b separates them (§6).
-- **Titles: placeholder first, generated after the first reply** (§4.3).
+- **`/chat` always persists.** Model calls with no conversation (titles, summaries, classifiers, later the planner) call the `llm` module directly as plain function calls (Job Execution §2), not over HTTP.
+- **Every query filters by `user_id`.** A conversation or job that doesn't exist or isn't yours is 404 (not 403). The id comes from a `current_user_id` dependency that returns `app.state.dev_user_id` for now; Phase 6 changes only that function.
+- **A reply runs as a job (1b).** `POST /api/chat` saves the question, starts a `chat_reply` job and returns its id; the reply streams from `GET /api/jobs/{id}/stream`. Closing the tab doesn't stop it, and reopening the conversation reconnects.
+- **Stop is explicit (1b).** The stop button calls `POST /api/jobs/{id}/cancel`. A disconnect never stops generation. In 1a, stop aborts the fetch, which is a disconnect.
+- **A reply cut short is kept (1b).** Stop, a model error partway, or the job deadline saves whatever answer text was generated, with `messages.stopped = true`. In 1a it's lost and only the question remains.
+- **Stored history is never changed to fit the context window.** `messages` is append-only. A rolling summary (§4) is a cache layered on top for prompt assembly, and the UI always shows every message.
+- **The context window is checked on every turn, twice** (§4): exactly before the request, and cheaply after the reply. Summarizing normally happens after a reply; the check before the request catches what that missed.
+- **Titles: placeholder first, generated after the first reply** (§3.3).
 - **Blank chat lives at `/c/new`**, an existing one at `/c/{id}`. Leaves `/` free for the dashboard.
 
 ### Alternatives considered
@@ -32,20 +30,23 @@ How a user starts, continues, stops, and reopens a chat: the API, how a message 
 | Option | Why not |
 |---|---|
 | `POST /api/conversations`, then `POST /api/conversations/{id}/messages` | Two calls for the first message; the frontend has to sequence them. Same partial-failure cases as one call, just spread over two requests |
-| Create the conversation when `/c/new` opens, then redirect to `/c/{id}` | Simplifies sending (always an id, no id event, no `replaceState`), but every abandoned blank chat leaves a row, and creating on page load fires more often than intended (StrictMode double effects, reload, back/forward). "Get or create the empty draft" would contain that, but it's permanent machinery for a problem 1b removes anyway (§6) |
-| `new` as a sentinel id in the path (`/conversations/new/messages`) | A magic word in a UUID parameter; same behavior as an optional body field, less plain |
-| Separate "create with first message" endpoint beside the send endpoint | Two paths that send messages, both of which change in 1b |
-| Discard the partial reply on stop/disconnect | Stopping a half-useful answer would lose it on reload |
+| Create the conversation when `/c/new` opens, then redirect to `/c/{id}` | Every abandoned blank chat leaves a row, and creating on page load fires more often than intended (StrictMode double effects, reload, back/forward) |
+| Discard the partial reply on stop | Stopping a half-useful answer would lose it on reload |
+| Summarize only after replies | A stopped or failed turn skips that check, and the next prompt can overflow |
+| Summarize whenever the prompt is near the limit, with no lower target | Fires almost every turn once a conversation is long; each summary rewrites the start of the prompt, throwing away llama-server's cached prefix (`cache_n`), so every following turn reprocesses the whole prompt |
+| Drop the oldest messages instead of summarizing | Silently forgets the start of the conversation. Kept only as the fallback when summarizing fails (§4.4) |
 
-## 3. API
+## 2. API
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/chat` | Send a message, new or existing conversation; streams the reply |
+| `POST /api/chat` | Send a message, new or existing conversation; starts a reply job |
+| `POST /api/conversations/{id}/regenerate` | Answer the conversation's unanswered last question again (1b) |
 | `GET /api/conversations` | Sidebar list |
-| `GET /api/conversations/{id}` | One conversation and its messages |
+| `GET /api/conversations/{id}` | One conversation, its messages and its running job |
 | `DELETE /api/conversations/{id}` | Delete; messages go with it (`ON DELETE CASCADE`) |
-| `GET /api/health`, `GET /api/model` | Existing, moved under `/api` |
+| `GET /api/jobs/{id}/stream`, `POST /api/jobs/{id}/cancel` | Follow or stop a reply: [Job Execution](Job%20Execution.md) §6–7 |
+| `GET /api/health`, `GET /api/model` | Health and model info |
 
 ### `POST /api/chat`
 
@@ -53,118 +54,241 @@ How a user starts, continues, stops, and reopens a chat: the API, how a message 
 { "conversation_id": "uuid | omitted", "content": "…", "think": false }
 ```
 
-- `content` is stripped, then must be non-empty (422). History is never sent — the backend loads it.
+- `content` is stripped, then must be non-empty (422). History is never sent; the backend loads it.
 - `404` if `conversation_id` is given but not found or not the user's. A typo must not silently start a new chat.
-- Response: the existing NDJSON stream (`thinking` / `token` events, then exactly one `done` or `error`), with one new event for new conversations:
+- `409` if the conversation already has a reply running. Nothing is saved.
+- Response (1b): `{ "conversation_id": "uuid", "job_id": "uuid" }` as JSON, returned before the model starts. The client then opens the job's stream.
+
+1a, as built: the response is the NDJSON stream itself, starting with a `{"type": "conversation", "id": …}` event for new conversations. 1b removes that event, since the id is in the JSON response.
+
+### `POST /api/conversations/{id}/regenerate`
 
 ```json
-{ "type": "conversation", "id": "uuid" }
+{ "think": false }
 ```
 
-  Sent first, before any model output. Chosen over an `X-Conversation-Id` header: it keeps the whole protocol typed in `events.py` and needs no CORS `expose_headers`. It goes away in 1b (§6).
+Starts a reply job for the conversation's last message without saving a new one. Allowed only when the last message is the user's (the reply failed, came back empty, or was lost to a backend restart); otherwise **409**. Same response and 409 for a running job as `POST /api/chat`. Regenerating a reply that was saved (replacing it) is out of scope.
 
 ### `GET /api/conversations`
 
-A bare JSON array of the user's conversations, most recently active first (`updated_at DESC, id DESC`; `ix_conversations_user_id_updated_at`). Each item: `id`, `title`, `updated_at`. No pagination in 1a.
+A bare JSON array of the user's conversations, most recently active first (`updated_at DESC, id DESC`; `ix_conversations_user_id_updated_at`). Each item: `id`, `title`, `updated_at`. No pagination yet.
 
 ### `GET /api/conversations/{id}`
 
-`id`, `title`, and `messages` in order (`id`, `role`, `content`, `model`, `stopped`, `created_at`). 1b adds `active_job_id`.
+`id`, `title`, `active_job_id` (null when nothing is running; 1b), and `messages` in order (`id`, `role`, `content`, `model`, `stopped`, `truncated`, `created_at`).
 
-## 4. Send flow
+### Reply stream events
 
-### 4.1 Steps
+A chat job's stream (Job Execution §6) is NDJSON with these events, defined in `app/events.py`:
+
+| Event | When |
+|---|---|
+| `snapshot` | First, always: `status`, `seq`, `content` and `thinking` so far |
+| `thinking`, `token` | Chunks of reasoning and answer |
+| `status` | Transient progress worth showing, e.g. `{"type": "status", "message": "Summarizing conversation…"}` |
+| `done` | Reply finished: the stats it has today, plus `message_id`, `finish_reason` and `dropped_messages` (§4.4) |
+| `cancelled` | Stopped by the user; the partial reply (if any) is saved |
+| `error` | Terminal; `message` is safe to show the user |
+
+Exactly one of `done`, `cancelled` or `error` ends the reply. The stream can stay open briefly after it (the title, §3.3); clients treat the terminal event as the end of the reply and refetch the conversation list when the stream closes.
+
+## 3. Turn flow
+
+### 3.1 Steps
 
 ```
 POST /api/chat  { conversation_id?, content, think }
 
-1. Validate          content not empty after strip              → else 422
+── In the endpoint: errors are real HTTP statuses ──
+
+1. Validate          content not empty after strip                   → else 422
 
 2. Conversation      has id?
-                       yes → load it WHERE user_id = you          → not found: 404
-                       no  → create it, title = placeholder (§4.3)
+                       yes → load it WHERE user_id = you               → not found: 404
+                       no  → create it, title = placeholder (§3.3)
 
-3. Save question     insert user message, bump updated_at,
-                     load history ordered by id
-                     COMMIT — connection returned before anything slow
+3. Save + claim      one transaction:
+                       insert the jobs row, claim the conversation
+                       (active_job_id was NULL)                        → else roll back, 409
+                       insert the user message, bump updated_at
+                     COMMIT
 
-   ── HTTP response starts here: errors after this are `error` events, not status codes ──
+4. Start             spawn the job task; return {conversation_id, job_id}
 
-4. Tell the client   new conversation only: {"type":"conversation","id":…}
+── In the job task: errors are `error` events ──
 
-5. Stream            system prompt + history → llm.stream_chat
-                     relay thinking/token events, collect the answer text
+5. Prompt            load the summary and the messages after summarized_up_to_id
+                     pre-request check (§4.4): may summarize first (`status` event),
+                     or as a last resort drop the oldest messages from the prompt
 
-6. Finish            completed  → save reply, THEN send `done`
-                     cut short  → nothing saved; the question stays unanswered
-                                  (deferred: save the partial reply, stopped = true — §4.2)
+6. Stream            llm.stream_chat(prompt, think, max_tokens = reply reserve)
+                     publish thinking / token events
 
-7. Title             first saved reply in the conversation → generate title (§4.3)
-                     the stream closes after this
+7. Save              completed with answer text → save the reply (truncated if
+                                                  finish_reason = "length")
+                     completed, no answer text  → nothing saved; job `error`
+                     cut short with answer text → save it, stopped = true (shielded)
+
+8. After-reply check completed only: ctx_used over the trigger → `status` event,
+                     ensure_within_budget (§4.5)
+
+9. Finish            job done / cancelled / error, active_job_id cleared,
+                     then the terminal event (Job Execution §4)
+
+10. Title            first saved reply in the conversation → generate title (§3.3)
+                     the task ends and the stream closes
 ```
 
-Steps 1–3 run in the endpoint, so a 404 or 422 is a real HTTP status. Steps 4–7 are the body of the `StreamingResponse` — a separate generator function (`run_turn`), so it moves into the job task in 1b nearly unchanged:
+Regenerate is the same flow without inserting a user message in step 3.
 
-```python
-@router.post("/chat")
-async def chat(body: ChatRequest, user_id: CurrentUserId) -> StreamingResponse:
-    turn = await start_turn(body, user_id)            # steps 1–3
-    return StreamingResponse(_ndjson(turn), ...)       # steps 4–7: run_turn's events as NDJSON
-```
+Steps 1–4 are `start_turn`; steps 5–10 are `run_turn`, which yields event dicts and becomes the job body nearly unchanged. In 1a the endpoint also loads the history in step 3 and returns `run_turn`'s events as the NDJSON response; in 1b prompt assembly moves into the job (step 5), since it needs the summary and the budget check.
 
-Code: `app/api/chat.py` (HTTP only), `app/turns.py` (`start_turn`, `run_turn` — yields event dicts, not NDJSON, so the 1b job can publish them), `app/titles.py`.
+Code: `app/api/chat.py` (HTTP only), `app/turns.py` (`start_turn`, `run_turn`), `app/titles.py`; summarization in a new `app/context.py`.
 
-Each step opens its own short session with `get_sessionmaker()` — not the `get_session` dependency, whose cleanup timing around a streamed response isn't something to rely on. No connection is held while the model streams.
+Each step opens its own short session with `get_sessionmaker()`; no connection is held while the model streams or while summarizing.
 
-The system prompt stays server-side and is never stored. Thinking content isn't stored either (no column) — after a reload only the answer shows.
+The system prompt stays server-side and is never stored. Thinking content isn't stored either (no column): after a reload only the answer shows. Prior turns' thinking is never sent back as history.
 
-### 4.2 Saving the reply
+### 3.2 Saving the reply
 
-- **Save before `done`.** If `done` were sent first, a client that closes the connection on seeing it would cancel the generator before the save runs. Saving first also means a failed save can be reported: send `error` ("reply not saved") instead of `done`.
-- **Cut short = stop, disconnect, or model error. Deferred — not built yet.** When it is: on disconnect Starlette cancels the generator, and its cancellation is level-triggered: every `await` inside the cancelled scope is cancelled again, so a plain `await save()` in an `except` never completes. The partial save goes in a `finally`, inside `anyio.CancelScope(shield=True)`. `finally` covers both ways the generator can end (cancelled, or closed after a failed send).
-- **Empty answer.** If generation produced no answer text — stopped instantly, or `finish_reason: "length"` while still thinking — nothing is saved; a completed-but-empty reply sends `error` ("ran out of room before answering") instead of `done`.
-- **Truncated by length** with some answer text is saved as a normal reply. The live UI marks it from `done.finish_reason`; after a reload it looks complete (no column for it in 1a).
-- **Conversation deleted mid-reply.** The save hits a foreign-key error; catch it and log, don't surface it.
+- **Save before the terminal event.** The reply row exists by the time any client sees `done` and refetches. A failed save is reported: `error` ("The reply couldn't be saved.") instead of `done`.
+- **Cut short = stop, model error partway, or deadline.** The body's `finally` saves the answer text so far with `stopped = true`, inside `asyncio.shield` (Job Execution §7). Nothing is saved if there's no answer text yet (stopped while thinking).
+- **Empty answer.** A completed reply with no answer text (possible with thinking on: `finish_reason: "length"` while still thinking) saves nothing and ends `error` ("The model ran out of room before answering."). Regenerate is offered.
+- **Truncated by length.** A reply with answer text and `finish_reason: "length"` is saved with `truncated = true`, so the marker survives a reload.
+- **Deleted mid-reply.** `DELETE /api/conversations/{id}` cancels the running job first (and waits for it), then deletes. A save that still hits a foreign-key error is logged, not surfaced.
 
-When built, verify the cut-short path for real: start a long reply with curl, Ctrl-C partway, check the row exists with `stopped = true`.
+Verify the cut-short path for real: start a long reply with curl, cancel it partway, check the row has `stopped = true`.
 
-### 4.3 Titles
+### 3.3 Titles
 
 1. **On create:** `title` = first ~50 characters of the message, cut at a word boundary. The sidebar has something to show immediately.
-2. **After the first saved reply** (step 7): a short non-thinking call through `llm.complete()` — `max_tokens` 20, the question plus the first 1000 characters of the answer, "3–6 word title, no quotes". `clean_title` takes the first line and strips quotes, a `Title:` prefix and trailing punctuation.
-3. **"First saved reply", not "new conversation".** Decided from the history `start_turn` already loaded: no assistant message yet. If the first reply fails (model down), the next successful one still gets a title. No flag column needed.
-4. **On failure** (or if the client disconnects first): log and keep the placeholder. Never an `error` event.
+2. **After the first saved reply** (step 10): a short non-thinking call through `llm.complete()`: `max_tokens` 20, the question plus the first 1000 characters of the answer, "3–6 word title, no quotes". `clean_title` takes the first line and strips quotes, a `Title:` prefix and trailing punctuation.
+3. **"First saved reply", not "new conversation".** Decided from the history: no assistant message before this one. If the first reply fails (model down), the next successful one still gets a title. A stopped partial reply counts as saved. No flag column needed.
+4. **On failure:** log and keep the placeholder. Never an `error` event.
 5. **Not streamed.** It's ~10 tokens; streaming would only make the sidebar flicker through a half-written title.
 
-Why after the reply: llama-server has one slot (`-np 1`). Before the reply, it delays every new chat's first token; alongside it, the two calls queue behind each other. Afterwards nothing competes, and the title can use the answer too. Cost: the title call replaces the slot's cached prompt, so the second turn reprocesses the history — one short exchange, once per conversation.
+Why after the reply: llama-server has one slot (`-np 1`). Before the reply, the title would delay every new chat's first token; alongside it, the two calls queue behind each other. Afterwards nothing competes, and the title can use the answer too. Cost: the title call replaces the slot's cached prompt, so the second turn reprocesses the history: one short exchange, once per conversation.
 
-It runs after `done`, so the reply isn't held up: the client treats `done` as the end of the reply and unlocks the composer. The stream stays open until the title is saved (or has failed) — about half a second — then closes. **The frontend refetches the conversation list when the stream closes**, so the refetch always sees the final title: no timers, no extra event, and `done` stays the last event.
+It runs after the terminal event, so the reply isn't held up (Job Execution §4, step 7). The stream stays open until the title is saved or has failed, about half a second. **The frontend refetches the conversation list when the stream closes**, so it always sees the final title: no timers, no extra event.
 
-### 4.4 Edge cases
+## 4. Context budget
+
+Keeps `system + summary + history + message + reply` inside `n_ctx`. `n_ctx` comes from llama-server's `/props` at the moment it's needed, so it stays right when the server is restarted with a different `-c` (16k today, 32k planned: LLM Server Baseline).
+
+### 4.1 Storage
+
+```sql
+ALTER TABLE conversations ADD COLUMN summary TEXT;
+ALTER TABLE conversations ADD COLUMN summarized_up_to_id BIGINT;  -- last message folded into summary
+ALTER TABLE conversations ADD COLUMN last_summarized_at TIMESTAMPTZ;
+ALTER TABLE messages ADD COLUMN truncated BOOLEAN NOT NULL DEFAULT false;
+```
+
+`messages` is untouched by summarization: append-only, permanent, nothing deleted. A bad summary is recoverable by regenerating it from the raw messages, which a later recall/memory feature can also read.
+
+### 4.2 Prompt assembly
+
+```
+[system prompt + "Earlier in this conversation: <summary>"]   -- one system message
+[messages after summarized_up_to_id]                            -- verbatim
+[current user message]                                          -- already saved, so it's the last of these
+```
+
+The summary is appended to the single system message rather than sent as a second one; some Qwen chat templates only expect a system message at index 0.
+
+### 4.3 Reply reserve
+
+```
+prompt_tokens + reply_reserve ≤ n_ctx
+```
+
+`stream_chat` passes `max_tokens = reply_reserve`. The reserve is larger with thinking on, since reasoning spends the same budget before any visible answer appears: in llama-server `max_tokens` covers reasoning and content together, so `finish_reason: "length"` can land mid-thinking with no answer at all. The UI marks any `length` finish as truncated. A "continue" action is a follow-up; prefill continuation is non-trivial with thinking on.
+
+### 4.4 Pre-request check (every turn)
+
+Runs in the job, after prompt assembly, before the request:
+
+1. Render the full prompt through the chat template (`/apply-template`) and count it with `/tokenize`: exact, template overhead included, always matched to the loaded model's tokenizer. No token counts are stored.
+2. If `prompt_tokens + reply_reserve ≤ n_ctx`: send it. This is the steady state.
+3. Otherwise: publish `status` ("Summarizing conversation…"), run `ensure_within_budget` (§4.5), re-assemble and re-count.
+4. If summarizing failed (model error), or the prompt still doesn't fit: drop the oldest messages from the prompt (never from the database) until it fits. Only on this path are individual messages tokenized to find the cut point. `done.dropped_messages` reports how many, for the "earlier messages not included" marker.
+5. If even the current message alone doesn't fit: end the job with `error` ("This message is too long for the model's context window."). Oversized single messages are out of scope (§4.8).
+
+Step 3 is what catches turns the after-reply check missed: a stopped or failed reply, a thinking turn whose larger reserve tips it over, or a pasted message much longer than usual.
+
+### 4.5 `ensure_within_budget(conversation_id)`
+
+One function, used by both checks. It re-reads the conversation from the database itself and never trusts a passed-in snapshot. Two thresholds, as fractions of `n_ctx`:
+
+- **Trigger** (`summary_trigger`, start at 0.75): the after-reply check calls it above this.
+- **Target** (`summary_target`, start at 0.45): it summarizes down to this. Summarizing rarely, in large chunks, keeps the prompt's prefix (and llama-server's cache of it) stable for long stretches.
+
+What it does:
+
+1. Tokenize the summary and the unsummarized messages (`/tokenize`, on demand; `prompt_n` is unreliable per message because of cache reuse).
+2. Pick messages oldest-first until the projected prompt (system + new summary allowance + remaining messages) is at or under the target. Always leave the last `summary_keep_turns` exchanges (start at 2) verbatim, even if that misses the target.
+3. Fold the existing summary plus the picked messages into a new summary in **one** non-thinking `llm.complete()` call, capped at `summary_max_tokens` (start at 1024). The summarization prompt must fit too: if the picked messages are too large for one call, fold them in batches.
+4. One transaction: write `summary`, `summarized_up_to_id`, `last_summarized_at`.
+
+The summary prompt asks for the facts, decisions, open threads and user preferences needed to continue the conversation, written as notes, not a narrative.
+
+No locking: with one active job per conversation (Job Execution §4) and both checks running inside the job, every call for a conversation is already serialized.
+
+### 4.6 After-reply check (every completed turn)
+
+Step 8 of the turn flow. Free: it reads `ctx_used` from the `done` stats (`cache_n + prompt_n + predicted_n`). `ctx_used` overcounts on thinking turns (reasoning is in `predicted_n` but never sent back as history), so it fires early, never late; the target in §4.5 is always computed from freshly tokenized messages.
+
+It runs before the job is marked done, so a turn that crosses the trigger pays the summarizing time before the composer unlocks. The reply is already on screen; only the bookkeeping is delayed, and the `status` event says why. A summarizing failure here is logged and ignored: the pre-request check retries next turn.
+
+### 4.7 Config
+
+Starting values, in `Settings` so they can be tuned (and lowered to test summarizing without a 12k-token conversation):
+
+| Setting | Start | Note |
+|---|---|---|
+| `reply_reserve` | 2048 | Non-thinking replies |
+| `reply_reserve_thinking` | 8192 | Thinking replies; half of a 16k context, revisit at 32k |
+| `summary_trigger` | 0.75 | Fraction of `n_ctx` |
+| `summary_target` | 0.45 | Fraction of `n_ctx` |
+| `summary_keep_turns` | 2 | Exchanges always kept verbatim |
+| `summary_max_tokens` | 1024 | Cap on the summary itself |
+
+### 4.8 Out of scope
+
+- **Oversized single messages** (a pasted doc, code files, images that alone approach `n_ctx`). Needs detection and routing before budget logic runs, likely ephemeral ingestion (chunk + embed into a short-lived store, retrieved via RAG for that conversation) rather than sending the content inline. Tracked separately.
+- **Fitting tool evidence into the budget**: Phase 7, once tools produce evidence.
+- **Cross-conversation memory / recall**: later, gated on `decision_log`.
+
+## 5. Edge cases
 
 | Case | Saved | Result |
 |---|---|---|
 | Unknown / someone else's `conversation_id` | Nothing | 404; frontend shows "not found" with a New chat link |
-| Malformed id, empty content | Nothing | 422 |
+| Malformed id, empty content | Nothing | 404 / 422 |
+| Reply already running (second tab) | Nothing | 409; frontend says a reply is running and opens its stream |
 | Postgres down at step 3 | Nothing | 500; frontend puts the text back in the input |
-| Model unreachable | Question only | `error` event; on reload, question with no answer |
-| Stop / disconnect / model error partway | Question only (deferred: + partial reply, `stopped = true`) | On reload, question with no answer |
-| Reply with no answer text | Question only | `error` ("ran out of room before answering" / "empty reply") |
-| Disconnect before the `conversation` event | Conversation + question | URL stays `/c/new`; the chat appears in the sidebar |
-| Postgres fails saving the reply | Question only | `error` ("reply not saved") instead of `done` |
+| Model unreachable | Question only | `error`; Regenerate offered |
+| Closed tab or switched conversation mid-reply | Reply, when it finishes | Reopening shows it streaming, or finished |
+| Stop partway | Question + partial reply, `stopped` | `cancelled`; "stopped" marker |
+| Model error or deadline partway | Question + partial reply, `stopped` | `error`; "stopped" marker |
+| Reply with no answer text | Question only | `error` ("ran out of room before answering"); Regenerate offered |
+| Reply truncated by length | Question + reply, `truncated` | "truncated" marker, also after reload |
+| Backend restart mid-reply | Question (+ partial if shutdown was clean) | Job `error`; Regenerate offered |
+| Prompt over budget | Summary updated | `status` "Summarizing conversation…", then the reply |
+| Summarizing fails and the prompt is over budget | Nothing extra | Oldest messages left out of the prompt; "earlier messages not included" marker |
+| Postgres fails saving the reply | Question only | `error` ("reply not saved") |
 | Title call fails | — | Placeholder title stays |
 
-### 4.5 Accepted gaps in 1a
+### Accepted gaps after 1b
 
 | Case | Result | Fixed by |
 |---|---|---|
-| History grows past the context window | llama-server rejects every request with a 400 before generating; each failed send still saves its question, so the conversation can't recover. The `error` message says so and suggests a new chat | 1b pre-request guard (drop oldest from the prompt) |
-| Retry after a reply with no answer text | The question is saved twice in a row. Harmless to the model; shows twice in the UI | 1b regenerate |
-| Stop, closing the tab, or reloading mid-reply | Counts as a disconnect: generation stops and the partial reply is lost | Partial save (§4.2, deferred); 1b (disconnect no longer stops the job) |
-| Two sends to one conversation at once (two tabs) | Replies interleave; llama-server's single slot runs them one after another | 1b (one active job per conversation, 409) |
-| A reply truncated by length | Looks complete after reload | 1b truncated-reply marker |
+| Regenerate a saved reply (replace it) | Not offered | Later, if wanted |
+| Continue a truncated or stopped reply | Not offered | Later; prefill continuation with thinking on is non-trivial |
+| A single message larger than the context window | `error` | Oversized-message handling (§4.8) |
+| Thinking text after a reload | Gone; only the answer is stored | Revisit if it's missed |
 
-## 5. Frontend
+## 6. Frontend
 
 Code layering (`lib/api`, `hooks/`, components) and API conventions: [Frontend Architecture](Frontend%20Architecture.md).
 
@@ -176,57 +300,89 @@ Code layering (`lib/api`, `hooks/`, components) and API conventions: [Frontend A
 | `/c/new` | Blank chat. Reloading it is a blank chat again |
 | `/c/{id}` | Loads the conversation via `GET /api/conversations/{id}`; 404 → "not found" with a New chat link |
 
-### First send: changing the URL without losing the stream
+The chat lives in `app/c/layout.tsx`, not the page, so navigating between `/c/new` and `/c/{id}` doesn't unmount it; `app/c/[id]/page.tsx` renders nothing. In 1a this was required: the streaming request ran the model, so the URL change on the first send couldn't remount the component holding it. In 1b the id is known before anything streams (a plain `router.replace` after the POST), so the chat could move into the page; the layout keeps working either way.
 
-After the first send the URL must change from `/c/new` to `/c/{id}`, or a reload would show a blank chat. The reply is already streaming by the time the id is known, and in 1a the streaming request is what runs the model — so the change must not unmount the component holding it.
+`useChat` tells its own URL change from a switch by setting the shown conversation id before calling `router.replace`.
 
-- **Chosen: the chat lives in `app/c/layout.tsx`, not the page.** Next keeps a layout mounted while navigating between its pages, so on the `conversation` event `useChat` points the screen at the new id and then calls a plain `router.replace("/c/{id}")` — the stream continues. `app/c/[id]/page.tsx` renders nothing; it only makes the URL valid.
-- **`useChat` tells its own URL change from a switch** by setting the shown conversation id before calling `router.replace`. When the URL then points at a different conversation than the one on screen, it's a switch.
-- **Switching conversations cancels a reply in progress** (the request is aborted, llama-server stops, nothing is saved but the question). Accepted for 1a; in 1b disconnecting no longer stops the job.
-- **Rejected:** a single page keyed on the id with `window.history.replaceState` (whether Next 16 remounts the `[id]` segment wasn't verified), and a Zustand store holding replies in progress (a new dependency whose main benefit — a reply surviving a switch — 1b's jobs provide anyway).
-- **In 1b** the URL changes before anything streams (`POST /api/chat` returns `{conversation_id, job_id}` first), so the chat could move into the page; the layout keeps working either way.
+### Sending, following and stopping (1b)
 
-### Sending and stopping
+- **Send**: `POST /api/chat` → `{conversation_id, job_id}`; on a new chat, `router.replace("/c/{id}")`; then open `GET /api/jobs/{job_id}/stream`.
+- **Open a conversation**: render `messages`. If `active_job_id` is set, open its stream and render the snapshot as the in-progress reply, then apply live events.
+- **Switching away** closes the stream (a disconnect). The reply keeps running; switching back reconnects.
+- **A dropped stream** while the job is running: reconnect, since the snapshot makes it just "open it again". Show "Reconnecting…" after a short delay, give up after a few tries with a retry link.
+- **Send is disabled while a reply is running** in this conversation. On 409 (another tab), say a reply is already running and open its stream.
+- **Send unlocks at the terminal event** (`done`, `cancelled`, `error`), not when the stream closes; the stream can stay open briefly for the title.
+- **Stop**: `POST /api/jobs/{id}/cancel`, then refetch the conversation. The partial reply comes back with `stopped`.
+- **Status events** show as a quiet line under the reply in progress ("Summarizing conversation…").
+- **Markers**, from the message (so they survive a reload) or the `done` event:
+  - "stopped" when `stopped`;
+  - "truncated" when `truncated`;
+  - "earlier messages not included" when `done.dropped_messages > 0` (live only).
+- **Errors** show inline under the question, with **Regenerate** when the last message is the user's.
+- Thinking text and stats for replies streamed in this session are kept in `useChat`'s state; after a reload only answers show.
 
-- The frontend sends only `{conversation_id, content, think}`. When a conversation opens, its saved messages are loaded once (`GET /api/conversations/{id}`) into `useChat`'s state; replies streamed after that are appended there, with their thinking text and stats, which aren't stored — after a reload only the answers show.
-- **Send is disabled while a reply streams.** Prevents double-clicks and interleaved replies.
-- **Send unlocks at `done` or `error`**, not when the stream closes — the stream can stay open briefly for the title.
-- **Stop button** while streaming: `AbortController.abort()`. Today the partial reply stays on screen but isn't saved; once the partial save is built it gets a "stopped" marker — the same marker a reload shows from `stopped`.
+1a, as built: one streaming `POST /api/chat`; stop aborts the fetch; switching conversations cancels the reply.
 
 ### Sidebar
 
-- The list comes from `GET /api/conversations`. Refetch after the first send (the `conversation` event: the new conversation appears with its placeholder title) and when each chat stream closes (new ordering by `updated_at`, and the generated title on a first reply).
+- The list comes from `GET /api/conversations`. Refetch after the first send (the new conversation appears with its placeholder title) and when each reply stream closes (new ordering by `updated_at`, and the generated title).
 - "New chat" is a link to `/c/new`.
-
-## 6. What changes in 1b
-
-- `POST /api/chat` stops streaming: steps 1–3 stay in the endpoint, which starts a job running `run_turn` and returns `{job_id, conversation_id}` as JSON. The `conversation` event and `replaceState` go away — the id is known before anything streams, so a plain `router.replace` works.
-- The stream moves to `GET /api/jobs/{id}/stream`; the frontend subscribes there and reconnects on conversation open.
-- **Stop becomes explicit** (`POST /api/jobs/{id}/cancel`); disconnecting no longer stops generation. Saving a partial reply with `stopped = true` is unchanged — only what triggers it changes.
-- Title generation runs inside the job, after the reply is saved.
-- `GET /api/conversations/{id}` adds `active_job_id`; one active job per conversation (409 otherwise).
-- The gaps in §4.5 close.
 
 ## 7. Open questions
 
-None blocking 1a. Settled here:
+- Summary thresholds and reply reserves: starting values in §4.7, tune against real conversations.
+- Should the UI show where the summary boundary is (a divider: "earlier messages are summarized for the model")? Needs `summarized_up_to_id` in `GET /api/conversations/{id}`. Leaning no until it's missed.
+- Show the summary itself somewhere (debug view)? Useful for tuning the summary prompt.
 
-- New conversation id during the stream → first `conversation` event (§3).
-- Title → placeholder from the first ~50 characters, generated after the first saved reply, not streamed; the frontend refetches when the stream closes (§4.3).
-- Thinking content → not stored in 1a; revisit in 1b, where the job snapshot already tracks it.
-- `DELETE` → in 1a.
-- Context middleware → a `current_user_id` dependency for now (§2); `request_id` / origin middleware separately, not blocking these endpoints.
-- Repo layout → leave `app/` flat; `orchestrator/` and the rest arrive with 1c.
+Settled:
+- New conversation id → in the `POST /api/chat` response (1b); the `conversation` event goes away.
+- Title → placeholder from the first ~50 characters, generated after the first saved reply, not streamed (§3.3).
+- Thinking content → not stored.
+- Summarization → pulled forward from Phase 7 into 1b; checked before every request and after every completed reply (§4).
+- Truncated replies → `messages.truncated`, mirroring `stopped`.
+- Context middleware → Job Execution §9, built with the jobs.
+- Repo layout → `app/` stays flat; `orchestrator/` and the rest arrive with 1c.
 
 ## 8. Build steps
+
+### 1a (done)
 
 1. [x] Move all routers under `/api`; update the frontend's `/model` fetch, `HealthStatus.tsx`, and the `curl …/health` lines in `Dev Machine Setup.md`
 2. [x] Migration: `messages.stopped BOOLEAN NOT NULL DEFAULT false`; regenerate the schema doc
 3. [x] `current_user_id` dependency (`app/auth.py`)
-4. [x] `GET /api/conversations`, `GET /api/conversations/{id}`, `DELETE /api/conversations/{id}` — tested against seeded rows (`app/api/conversations.py`)
-5. [x] `POST /api/chat` per §4: `start_turn` / `run_turn` (`app/turns.py`), `conversation` event in `events.py`. Old request shape removed; `page.tsx` sends `{conversation_id, content, think}` and keeps the id from the `conversation` event so the current UI keeps working
-6. [x] `llm.complete()` and title generation (`app/titles.py`, §4.3)
-7. [x] Frontend ([Frontend Architecture](Frontend%20Architecture.md) §5): `/c/new` and `/c/{id}`, chat in `app/c/layout.tsx`, sidebar list, open saved conversations, refetch on stream close. Still to do: the "stopped" marker (with stop, step 8)
-8. [ ] Stop: partial save under a shielded cancel scope (§4.2) — deferred
+4. [x] `GET /api/conversations`, `GET /api/conversations/{id}`, `DELETE /api/conversations/{id}` (`app/api/conversations.py`)
+5. [x] `POST /api/chat`: `start_turn` / `run_turn` (`app/turns.py`), `conversation` event in `events.py`
+6. [x] `llm.complete()` and title generation (`app/titles.py`)
+7. [x] Frontend: `/c/new` and `/c/{id}`, chat in `app/c/layout.tsx`, sidebar list, open saved conversations, refetch on stream close
 
-**Exit check** (roadmap 1a): reload the page and the conversation is still there, loaded from Postgres. Once stop is built: stop a reply partway and reload — the partial reply is there, marked stopped.
+**Exit check** (roadmap 1a): reload the page and the conversation is still there, loaded from Postgres. Passed.
+
+### 1b
+
+Numbered by roadmap step. The generic job pieces are in Job Execution §12.
+
+1. **Request context**: nothing chat-specific.
+2. **Replies as jobs**:
+   - [ ] `start_turn` claims the conversation and saves the question in one transaction (409); `POST /api/chat` returns `{conversation_id, job_id}`; `run_turn` runs as the job body, title included
+   - [ ] `active_job_id` in `GET /api/conversations/{id}`; regenerate the OpenAPI types
+3. **Stream and reconnect**:
+   - [ ] `snapshot`, `status` and `cancelled` events in `events.py`; drop the `conversation` event
+   - [ ] Frontend: `useChat` sends with POST then follows the stream; reconnects on open and after a dropped stream; 409 handling
+4. **Stop, partial save, regenerate**:
+   - [ ] Shielded partial save with `stopped = true`; `DELETE` cancels a running job first
+   - [ ] `POST /api/conversations/{id}/regenerate`
+   - [ ] Frontend: Stop calls cancel; "stopped" marker; inline errors with Regenerate
+5. **Reply reserve**:
+   - [ ] Migration: `messages.truncated`; `max_tokens` from the reserve (§4.3)
+   - [ ] Frontend: "truncated" marker
+6. **Summarization**:
+   - [ ] Migration: `conversations.summary`, `summarized_up_to_id`, `last_summarized_at` (§4.1)
+   - [ ] Prompt assembly with the summary (§4.2); config values (§4.7)
+   - [ ] `ensure_within_budget` (§4.5); the pre-request check (§4.4) and after-reply check (§4.6)
+   - [ ] Frontend: status line, "earlier messages not included" marker
+
+**Exit check** (roadmap 1b):
+- Close the tab mid-reply and reopen: it's still streaming.
+- Stop partway and reload: the partial reply is there, marked stopped.
+- Restart the backend mid-reply: the conversation shows an error with Regenerate.
+- With the thresholds lowered, a long conversation summarizes (status line shows) and the next reply still knows what was said early on.

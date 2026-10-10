@@ -4,7 +4,7 @@ Oct 3, 2026 · @Matthew Herradura
 
 Status: Phase 1a tables live on central's Postgres (migrations `6268a37a4297`, `a720494dcd34`), dev user created; endpoints and frontend still to do
 Roadmap: Phase 1a — Persistence. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
-Related: [Job Execution and Context Budgeting](Job%20Execution%20and%20Context%20Budgeting.md) (adds the 1b and Phase 7 columns), [Conversations and Chat](Conversations%20and%20Chat.md) (the endpoints on top of these tables)
+Related: [Job Execution](Job%20Execution.md) (adds the `jobs` table), [Conversations and Chat](Conversations%20and%20Chat.md) §4.1 (adds the summary and `truncated` columns), [Conversations and Chat](Conversations%20and%20Chat.md) (the endpoints on top of these tables)
 
 How Virgil's Postgres schema is defined, how changes to it are applied, and how the backend talks to the database.
 
@@ -14,7 +14,7 @@ How Virgil's Postgres schema is defined, how changes to it are applied, and how 
 - **Alembic applies and tracks migrations.** Migrations are generated from the models (`--autogenerate`), reviewed by hand, then applied. Alembic records which ones a database has in its `alembic_version` table.
 - **asyncpg stays as the driver.** SQLAlchemy sits on top of it; nothing talks to Postgres except through SQLAlchemy's engine.
 - **Build for the current phase only.** Columns arrive in the phase that needs them, as their own migration (§4). Adding a column later is cheap; keys and data that were never captured are not.
-- **No stored token counts.** The 1b context guard tokenizes the assembled prompt each turn instead (see the jobs spec, §3.6).
+- **No stored token counts.** The 1b context guard tokenizes the assembled prompt each turn instead (Conversations and Chat §4.4).
 
 ### Why SQLAlchemy + Alembic over plain SQL
 
@@ -54,7 +54,7 @@ Defined in `backend/app/models.py`. The current tables (diagram, columns, DDL) a
 ### Design choices
 
 - **UUID keys for users and conversations.** The jobs spec references `conversations(id)` as a UUID.
-- **Auto-incrementing `BIGINT` for messages.** Doubles as message order (no relying on timestamps), and matches the Phase 7 `summarized_up_to_id BIGINT`.
+- **Auto-incrementing `BIGINT` for messages.** Doubles as message order (no relying on timestamps), and matches the 1b `summarized_up_to_id BIGINT`.
 - **One primary key per table.** athena had both a `SERIAL` id and a string id, with messages linked by the string; that's gone.
 - **`TIMESTAMPTZ` everywhere.** Set once via `type_annotation_map`, along with plain `str` → `TEXT`.
 - **Only `user` and `assistant` roles are stored.** The system prompt is the backend's and is never saved.
@@ -70,7 +70,7 @@ Defined in `backend/app/models.py`. The current tables (diagram, columns, DDL) a
 | Dropped | Why |
 |---|---|
 | `conversations.token_count`, `message_count` | No stored counts; the guard tokenizes per turn |
-| `summary`, `summarized_up_to_id`, `last_summarized_at`, `summary_embedded`, `last_embedded_at` | Phase 7 adds what it needs |
+| `summary`, `summarized_up_to_id`, `last_summarized_at`, `summary_embedded`, `last_embedded_at` | 1b adds the first three (Conversations and Chat §4.1) |
 | `knowledge_tier`, `mode` | Not on the roadmap |
 | `messages.rag_sources` | RAG is Phase 2 |
 | `users.hashed_password` | Auth is Phase 6 |
@@ -80,11 +80,11 @@ Defined in `backend/app/models.py`. The current tables (diagram, columns, DDL) a
 
 | Phase | Change | Cost |
 |---|---|---|
-| 1a | `messages.stopped BOOLEAN NOT NULL DEFAULT false` — moved up from 1b so a stopped reply is kept (Conversations and Chat §4.2) | Instant (constant default) |
+| 1a | `messages.stopped BOOLEAN NOT NULL DEFAULT false` — moved up from 1b so a stopped reply is kept (Conversations and Chat §3.2) | Instant (constant default) |
 | 1b | `jobs` table; `conversations.active_job_id UUID` (nullable FK) | New table; nullable column is instant |
+| 1b | `conversations.summary`, `summarized_up_to_id`, `last_summarized_at`; `messages.truncated BOOLEAN NOT NULL DEFAULT false` | Nullable columns and a constant default, instant |
 | 2 | Document tables, `pg_search` BM25 index | New tables; index SQL hand-written |
 | 6 | `devices`, `sessions`; row-level security policies | New tables; policies hand-written |
-| 7 | `conversations.summary`, `summarized_up_to_id`, `last_summarized_at` | Nullable columns, instant |
 
 Since Postgres 11, adding a nullable column or one with a constant default only updates the table definition — no rewrite, regardless of table size. The only multi-step case is a new `NOT NULL` column without a default: add it nullable, backfill, then set `NOT NULL`. Nothing planned needs that.
 
@@ -113,9 +113,9 @@ The chat endpoint opens short sessions itself rather than using the per-request 
 
 1. Open a session: create the conversation if this is the first message, save the user message, bump `conversations.updated_at`, load the history. Commit — connection returned.
 2. Stream the reply from llama-server. No connection held.
-3. Open a new session: save the assistant reply with `model`. Commit — connection returned. (Saving a partial reply with `stopped = true` when it's cut short is designed but deferred.)
+3. Open a new session: save the assistant reply with `model`. Commit — connection returned. (Saving a partial reply with `stopped = true` when it's cut short comes in 1b.)
 
-Full flow, including the cut-short case and why the save needs a shielded cancel scope: [Conversations and Chat](Conversations%20and%20Chat.md) §4. In 1b steps 2–3 move into the job task.
+Full flow, including the cut-short case and why the save is shielded: [Conversations and Chat](Conversations%20and%20Chat.md) §3. In 1b steps 2–3 move into the job task.
 
 ### Health check
 
