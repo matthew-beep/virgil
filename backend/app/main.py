@@ -46,6 +46,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Virgil", lifespan=lifespan)
 
+# Added before CORS, so CORS wraps it and adds its headers to the middleware's own
+# 500 too. Preflights, which CORS answers itself, get no id or access line.
+app.add_middleware(RequestContextMiddleware)
 # The Next.js dev server runs on a different origin (port 3000), so the browser
 # needs CORS permission to call this API.
 app.add_middleware(
@@ -56,8 +59,6 @@ app.add_middleware(
     # Lets the frontend read the id, e.g. to show it next to an error.
     expose_headers=["X-Request-ID"],
 )
-# Added after CORS, so it wraps it: preflight requests get an id and an access line too.
-app.add_middleware(RequestContextMiddleware)
 
 # Every route lives under /api. Once deployed, one reverse proxy serves both apps
 # from the same origin (/ → Next, /api → FastAPI), so anything outside /api would

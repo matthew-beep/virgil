@@ -63,6 +63,8 @@ class RequestContextMiddleware:
             # this a crash would get no X-Request-ID and an untagged traceback.
             if status is not None:
                 # Mid-stream: the status is already sent; let uvicorn close it.
+                # Logged here too, since uvicorn's traceback has no request tag.
+                logger.exception("error after response started")
                 raise
             logger.exception("unhandled error")
             await _send_500(send_with_id, rid)
@@ -84,7 +86,8 @@ async def _send_500(send: Send, rid: str) -> None:
 
 def _log_access(scope: Scope, status: int | None, start: float) -> None:
     # Runs once the response is finished, so a stream's line shows its full duration.
-    # status is None if the client went away before any response was sent.
+    # status is None if the client went away before any response was sent. A stream
+    # that fails partway still logs the 200 it started with.
     level = logging.DEBUG if scope["path"] in QUIET_PATHS else logging.INFO
     ms = int((time.perf_counter() - start) * 1000)
     logger.log(
