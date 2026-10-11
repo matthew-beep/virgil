@@ -363,9 +363,10 @@ Numbered by roadmap step. The generic job pieces are in Job Execution §12.
 
 1. **Request context**: nothing chat-specific.
 2. **Replies as jobs**:
-   - [ ] `start_turn` claims the conversation and saves the question in one transaction (409); `POST /api/chat` returns `{conversation_id, job_id}`; `run_turn` runs as the job body, title included
+   - [ ] `start_turn` claims the conversation and saves the question in one transaction (409); `run_turn` runs as the job body, title included; `POST /api/chat` still streams for now by subscribing to the job and relaying its events (the frontend is unchanged)
    - [ ] `active_job_id` in `GET /api/conversations/{id}`; regenerate the OpenAPI types
 3. **Stream and reconnect**:
+   - [ ] `POST /api/chat` returns `{conversation_id, job_id}` instead of streaming
    - [ ] `snapshot`, `status` and `cancelled` events in `events.py`; drop the `conversation` event
    - [ ] Frontend: `useChat` sends with POST then follows the stream; reconnects on open and after a dropped stream; 409 handling
 4. **Stop, partial save, regenerate**:

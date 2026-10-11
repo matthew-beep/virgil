@@ -22,6 +22,8 @@ A **job** is any unit of work the user fires off and may want to check on indepe
 
 Test for "should this be a job": (a) does it produce output incrementally over a meaningful span of time, and (b) would the user plausibly want to walk away and come back? A chat reply and a research run pass both. A title-generation call or a classifier call passes neither; those stay plain awaited function calls inside whatever job (or request) invokes them.
 
+A job has three layers: the **trigger** that starts it (an HTTP request now; a schedule or a button later), the **job** itself (the `jobs` row, status, body, published progress), and the **runner** that executes it (an asyncio task in the backend now; possibly a separate worker later). `app/jobs.py` holds no HTTP or chat code, so any trigger calls the same `start_job`.
+
 Chat replies are the first job type (`chat_reply`). A chat job is one **turn**: in Phase 4 all of a turn's planner rounds run inside the same job, and `decision_log.turn_id` is the `job_id`.
 
 ## 3. Schema
@@ -139,11 +141,18 @@ Middleware gives every request a context that its log lines, and any job it star
 - **Log filter.** A `logging.Filter` on the root *handler* (a logger's filters skip records from its child loggers) adds `request_id` and `job_id`, first 8 characters each, to every line: `INFO virgil.turns [req=3f2a91c0 job=9c1e44b2]  chat done: …`. Lines outside any request (startup, shutdown) have no tag.
 - **Later readers.** `decision_log` (1c) stores the full `request_id`; the `audit` rows (Phase 6) store `request_id` and `client_ip`. Both read the same contextvars. `user_id` stays a dependency (`current_user_id`), not a contextvar.
 
-## 10. Where Celery does and doesn't fit
+## 10. Why asyncio, and where Celery does and doesn't fit
 
-Chat generation: **not** Celery. Token-level streaming with per-event overhead is a poor fit for Celery's task machinery. Plain `asyncio.create_task` in the backend process is lighter, at the cost of not surviving a backend restart mid-reply, which is acceptable at this scale.
+Jobs are I/O-bound: a reply spends nearly all its time awaiting llama-server, and a research agent awaits the model and HTTP calls. asyncio interleaves those waits in one process, so a 30-minute job doesn't block other requests as long as it never does slow work without an `await` (CPU-heavy steps go through `asyncio.to_thread`). Running in the API process also makes live streaming trivial: the job and its subscribers share memory. The real contention is downstream: one GPU, so concurrent jobs queue at llama-server, whatever the runner.
 
-Research-style multi-stage jobs: start on the same asyncio registry. A Celery worker can't publish into the API process's memory, so moving research to Celery also means adding Redis pub/sub (or DB polling) for progress. Do that only once surviving worker restarts actually matters.
+The cost is that jobs die with the process: every `fastapi dev` reload in dev, every deploy in production (§8 marks them `error`).
+
+Chat generation: **not** Celery. Token-level streaming with per-event overhead is a poor fit for Celery's task machinery, and a lost reply is one Regenerate away.
+
+Research-style and scheduled jobs: start on the same asyncio registry. When restart survival starts to matter, in order of preference:
+1. **Resume on startup**: re-run unfinished jobs from their `jobs` rows instead of marking them `error`. Needs bodies that are safe to restart (or checkpoint).
+2. **A separate worker process** running the same code, taking `queued` jobs from the `jobs` table (Postgres as the queue). API reloads no longer touch long jobs. Progress then needs DB polling or Postgres `LISTEN/NOTIFY` to reach subscribers.
+3. **Celery + Redis**: built for many workers across machines and high volume. Unlikely to be needed at single-user scale.
 
 ## 11. Failure modes
 
@@ -167,6 +176,9 @@ Generic job behavior. What each case means for a chat reply is in Conversations 
 Roadmap 1b, steps 1–4 (the chat side of each step is in Conversations and Chat §8):
 
 1. [x] Request-context middleware, contextvars and log filter (§9)
+
+Steps 2–3 land as roadmap step 2. Until roadmap step 3 adds the stream endpoint, `POST /api/chat` subscribes to the job it just started and relays its events (same subscribe code §6 uses), so the frontend keeps working unchanged.
+
 2. [ ] Migration: `jobs`, `conversations.active_job_id` (§3); regenerate the schema doc
 3. [ ] Registry, `start_job` with the atomic claim, the task wrapper (deadline, catch-all, `job_id`), shutdown and startup cleanup (§4, §8)
 4. [ ] `GET /api/jobs/{id}/stream`, snapshot first (§5–6)
