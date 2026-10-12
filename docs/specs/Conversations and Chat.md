@@ -79,7 +79,7 @@ A bare JSON array of the user's conversations, most recently active first (`upda
 
 ### Reply stream events
 
-A chat job's stream (Job Execution §6) is NDJSON with these events, defined in `app/events.py`:
+A chat job's stream (Job Execution §6) is NDJSON with these events, defined in `app/events.py`. An alternative under consideration streams them as SSE from an append-only log, with no `snapshot` event, `error` renamed `failed`, and an `end` event: Job Execution §14.
 
 | Event | When |
 |---|---|
@@ -309,7 +309,7 @@ The chat lives in `app/c/layout.tsx`, not the page, so navigating between `/c/ne
 - **Send**: `POST /api/chat` → `{conversation_id, job_id}`; on a new chat, `router.replace("/c/{id}")`; then open `GET /api/jobs/{job_id}/stream`.
 - **Open a conversation**: render `messages`. If `active_job_id` is set, open its stream and render the snapshot as the in-progress reply, then apply live events.
 - **Switching away** closes the stream (a disconnect). The reply keeps running; switching back reconnects.
-- **A dropped stream** while the job is running: reconnect, since the snapshot makes it just "open it again". Show "Reconnecting…" after a short delay, give up after a few tries with a retry link.
+- **A dropped stream** while the job is running: reconnect, since the snapshot makes it just "open it again". Show "Reconnecting…" after a short delay, give up after a few tries with a retry link. With the SSE alternative (Job Execution §14) the browser reconnects on its own and this logic goes away.
 - **Send is disabled while a reply is running** in this conversation. On 409 (another tab), say a reply is already running and open its stream.
 - **Send unlocks at the terminal event** (`done`, `cancelled`, `error`), not when the stream closes; the stream can stay open briefly for the title.
 - **Stop**: `POST /api/jobs/{id}/cancel`, then refetch the conversation. The partial reply comes back with `stopped`.
@@ -333,6 +333,7 @@ The chat lives in `app/c/layout.tsx`, not the page, so navigating between `/c/ne
 - Summary thresholds and reply reserves: starting values in §4.7, tune against real conversations.
 - Should the UI show where the summary boundary is (a divider: "earlier messages are summarized for the model")? Needs `summarized_up_to_id` in `GET /api/conversations/{id}`. Leaning no until it's missed.
 - Show the summary itself somewhere (debug view)? Useful for tuning the summary prompt.
+- Stream transport: NDJSON with snapshot + queues, or SSE from a log with cursors (Job Execution §14). Changes the event list in §2 and the reconnect handling in §6.
 
 Settled:
 - New conversation id → in the `POST /api/chat` response (1b); the `conversation` event goes away.

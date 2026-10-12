@@ -68,6 +68,8 @@ ALTER TABLE conversations ADD COLUMN active_job_id UUID REFERENCES jobs(id) ON D
 
 ## 5. Snapshot, not event replay
 
+An alternative to §5–6, an append-only log read through per-watcher cursors and streamed as SSE, is written up in §14. Undecided; settle it before 2b is built.
+
 Rather than logging every event and replaying the log on reconnect, each running job keeps a **live snapshot**: the reduction of all events so far into current state.
 
 ```python
@@ -190,8 +192,111 @@ Steps 2–3 land as roadmap step 2. Until roadmap step 3 adds the stream endpoin
 
 - Grace period for finished jobs in the registry: ~30 s is a guess.
 - Deadline length: ~600 s to start; revisit once thinking-mode reply lengths are measured.
+- Delivery to watchers: snapshot + per-subscriber queues over NDJSON (§5–6), or an append-only log + cursors over SSE (§14). Leaning §14. Decide before 2b.
+- If §14: rename the `error` event to `failed`, since `EventSource` also fires `error` for network drops.
 
 Settled:
 - `job_events`: dropped; the `jobs` table and logs cover observability (§3).
 - Research jobs: same registry and publish mechanism with a type-specific snapshot; Celery + Redis only once restart survival matters (§10).
 - Context middleware: lands with the jobs, since a detached job's log lines are otherwise untraceable (§9).
+
+## 14. Alternative: append-only log, cursors and SSE
+
+Status: proposed Oct 11, 2026, not adopted. Replaces §5–6 if chosen; everything else (lifecycle, cancel, the wrapper, cleanup) is unchanged.
+
+### Why consider it
+
+§5–6 keep the same text in two places: the snapshot, and a copy of each event in every subscriber's queue. Keeping them consistent needs the "no `await` between reading the snapshot and registering the queue" rule, the job has to track its subscribers, and every disconnect has to remove a queue. Reconnecting always starts over with a full snapshot, and the frontend owns the reconnect logic.
+
+The snapshot has to exist anyway for late joiners. If watchers read it directly, the queues aren't needed.
+
+### Queue vs cursor
+
+- **Queue (mailboxes)**: `publish` copies each event into every watcher's buffer; a watcher takes items out. What's left in its buffer is what it hasn't seen. The job must know its watchers, and a late joiner needs a separate snapshot.
+- **Cursor (one book, many bookmarks)**: `publish` appends to one list and signals "something changed". Each watcher holds an integer, its position in that list, and on waking sends everything from its position to the end. The job doesn't know who's reading; a late joiner starts at 0, which *is* the snapshot.
+
+| | Queue (§5–6) | Cursor (this section) |
+|---|---|---|
+| A watcher owns | A buffer of unread events | One integer |
+| `publish` | Updates the snapshot and copies into each queue | Appends to the log, `notify_all()` |
+| Late join | Snapshot event, then live | Same loop, starting at 0 |
+| Disconnect | Remove the queue from `subscribers` | Nothing: the integer goes with the coroutine |
+| Slow or half-dead watcher | Its queue grows | Nothing grows; it gets one larger chunk later |
+| Reconnect | Fresh snapshot | Resume at the old position |
+
+### The job
+
+```python
+@dataclass
+class Job:
+    id: UUID
+    user_id: UUID
+    conversation_id: UUID | None
+    status: str = "running"
+    log: list[tuple[str, str]]          # [("thinking", "..."), ("token", "Imm"), ...], append-only
+    terminal: dict | None = None        # done / failed / cancelled, set once
+    ended: bool = False                 # task fully finished, follow-up work included
+    changed: asyncio.Condition          # wakes watchers
+    task: asyncio.Task | None = None
+```
+
+No `snapshot`, reducer, `seq` or `subscribers`. `publish(kind, text)` appends one entry and notifies. `watch(after=0)` is an async generator: send everything from `after` to the end of the log, coalesced into one event per run of the same kind; then the terminal event once it's set; then `end` once `ended`; otherwise wait on `changed`. The cursor is the log index, sent as the event id.
+
+It's the same loop for the first connection, a reconnect and a tab opened mid-job. A watcher that wakes after a burst sends "Immich is slow because" as one event, not four.
+
+### Stream protocol
+
+`GET /api/jobs/{job_id}/stream` returns `text/event-stream`:
+
+```
+id: 147
+event: token
+data: {"content": "Immich is slow"}
+
+id: 152
+event: done
+data: {"finish_reason": "stop", "ctx_used": 5120, ...}
+
+event: end
+data: {}
+```
+
+- **In the registry**: start at `Last-Event-ID` (0 when absent) and relay `job.watch(after=...)`.
+- **Evicted**: the terminal event built from the `jobs` row, then `end`.
+- **Not found, or not the user's**: 404. `EventSource` doesn't retry on a non-200.
+- **A reconnect after `end`** (the client didn't close): 204, which tells `EventSource` to stop for good.
+- **Keepalive**: a `: ping` comment every 15 s, so proxies don't drop a stream while the model thinks, and a half-dead connection fails on write sooner.
+
+Events: `thinking` and `token` (text chunks, possibly several tokens each), `status`, then exactly one of `done` / `failed` / `cancelled`, then `end`. `end` is needed because `EventSource` can't tell a clean close from a dropped connection; it reconnects after both. It replaces "refetch when the stream closes": `done` means the reply is complete (unlock send, refetch messages); `end` means follow-up work is done too (refetch the conversation list, `es.close()`).
+
+`job.watch()` yields plain dicts; the endpoint picks the format. In step 2, `POST /api/chat` relays the same generator as NDJSON without ids, so the frontend is unchanged until step 3.
+
+### Frontend
+
+```ts
+const es = new EventSource(`${API}/api/jobs/${jobId}/stream`, { withCredentials: true });
+es.addEventListener("thinking", e => appendThinking(data(e).content));
+es.addEventListener("token",    e => append(data(e).content));
+es.addEventListener("done",     e => { finishReply(data(e)); refetchMessages(); });
+es.addEventListener("failed",   e => showError(data(e).message));
+es.addEventListener("end",      () => { es.close(); refetchConversations(); });
+```
+
+- **Reconnecting is the browser's job**: after a drop it reconnects in ~3 s (the server can set `retry:`) and sends `Last-Event-ID`. No reconnect code in `useChat`.
+- **Opening a conversation** with `active_job_id` set opens its stream; leaving calls `es.close()`. Forgetting to close wastes a connection until `end`; it can't break anything.
+- The backend's CORS needs `allow_credentials=True` (the origin is already explicit).
+
+### Costs
+
+- **Only state goes through the log.** Fine for chat (text plus a final status) and research jobs (the current stage is state). A one-off event that isn't part of the job's state has no place in it.
+- **Memory**: one small tuple per chunk, ~100 bytes of overhead per token; a 4,000-token reply is ~0.5 MB, held until eviction. If that ever matters, the body can merge tokens every ~50 ms before publishing.
+- **`EventSource` is GET-only and can't set headers.** The stream is already a GET; auth has to be cookie-based (Phase 6), the natural fit for a browser app.
+- **~6 connections per host over HTTP/1.1**, the dev setup; each open stream holds one. Gone behind the HTTP/2 reverse proxy.
+- **Our `error` event clashes with `EventSource`'s own `error`** (network drops), hence `failed`.
+
+### What it changes
+
+- §5–6: replaced by this section.
+- §11: the reconnect rows simplify (resume from `Last-Event-ID`; no snapshot).
+- Conversations and Chat §2 (stream events) and §6 (reconnect logic, refetch on close).
+- Build: 2b builds the log, `Condition` and `watch()`; 3a speaks SSE; 3c shrinks to opening the stream on `active_job_id` and attaching on 409.
