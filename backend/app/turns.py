@@ -4,7 +4,7 @@ Kept apart from the HTTP endpoint on purpose. `start_turn` does the quick
 database work up front (where a 404 can still be a real HTTP status);
 `run_turn` yields event dicts, not NDJSON — the endpoint serializes them today,
 and in Phase 1b the job task runs the same generator and publishes the events
-to subscribers instead. See docs/specs/"Conversations and Chat.md" §4.
+to the job's log instead. See docs/specs/"Conversations and Chat.md" §4.
 
 Not yet: stop. A reply cut short (disconnect, model error) is lost and only the
 question remains — `messages.stopped` stays false until stop is built.

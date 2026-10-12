@@ -69,6 +69,8 @@ frontend/
     system.ts              getHealth (a 503 still returns its body), getModel
     conversations.ts       listConversations, getConversation, deleteConversation
     chat.ts                streamChat(api, body, signal): AsyncGenerator<ChatEvent> — NDJSON parsing
+                           (1b: sendMessage → {conversation_id, job_id}; jobs.ts streamJob(api, jobId, signal)
+                           parses SSE and reconnects from the last event id)
   hooks/                   React state — no fetch, no URLs
     ApiProvider.tsx        the client, from context: useApi()
     queryKeys.ts           every TanStack Query key, in one place
@@ -97,7 +99,7 @@ frontend/
 
 - **Configuration is injected.** The base URL and the `fetch` implementation are passed to `createApiClient`; the Next app reads `NEXT_PUBLIC_BACKEND_URL` once, in `app/providers.tsx`, and hands the client down through `ApiProvider`. A React Native app wraps its tree in the same provider with its own client.
 - **Timeouts don't use `AbortSignal.timeout`**, which React Native lacks; `client.ts` implements them with a timer.
-- **Streaming is the one platform difference.** React Native's built-in `fetch` can't read a response body as a stream; Expo provides one that can (`expo/fetch`). Because `fetch` is injected, `streamChat` and its NDJSON parsing are shared — only the `fetch` passed in differs.
+- **Streaming is the one platform difference.** React Native's built-in `fetch` can't read a response body as a stream; Expo provides one that can (`expo/fetch`). Because `fetch` is injected, `streamChat` and its NDJSON parsing are shared — only the `fetch` passed in differs. The same goes for 1b's `streamJob`, which is why it parses SSE itself instead of using the browser's `EventSource` (Job Execution §6).
 - **Navigation stays in components.** A new conversation's id reaches the screen (callback or store, see §6); the Next page updates the URL, a React Native screen would navigate its own way.
 - **TanStack Query** works the same in React Native; there its focus manager is wired to `AppState` instead of window focus.
 

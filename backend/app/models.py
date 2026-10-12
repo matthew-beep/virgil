@@ -111,7 +111,7 @@ class Job(Base):
     """Work that runs independently of the request that started it.
 
     See docs/specs/"Job Execution.md" §3. Progress lives in memory (the
-    registry's snapshot), not here; this row is the job's final record.
+    job's log in the registry), not here; this row is the job's final record.
     """
 
     __tablename__ = "jobs"

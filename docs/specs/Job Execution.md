@@ -18,11 +18,11 @@ The desired behavior is to fire a request, leave, and come back later to see eit
 
 ## 2. Core concept
 
-A **job** is any unit of work the user fires off and may want to check on independently of whether they're connected: a chat reply, a research run, a codebase search, a generated document. The frontend is a **subscriber** to a job's output, not the thing driving it.
+A **job** is any unit of work the user fires off and may want to check on independently of whether they're connected: a chat reply, a research run, a codebase search, a generated document. The frontend is a **watcher** of a job's output, not the thing driving it.
 
 Test for "should this be a job": (a) does it produce output incrementally over a meaningful span of time, and (b) would the user plausibly want to walk away and come back? A chat reply and a research run pass both. A title-generation call or a classifier call passes neither; those stay plain awaited function calls inside whatever job (or request) invokes them.
 
-A job has three layers: the **trigger** that starts it (an HTTP request now; a schedule or a button later), the **job** itself (the `jobs` row, status, body, published progress), and the **runner** that executes it (an asyncio task in the backend now; possibly a separate worker later). `app/jobs.py` holds no HTTP or chat code, so any trigger calls the same `start_job`.
+A job has three layers: the **trigger** that starts it (an HTTP request now; a schedule or a button later), the **job** itself (the `jobs` row, status, body, the log of its progress), and the **runner** that executes it (an asyncio task in the backend now; possibly a separate worker later). `app/jobs.py` holds no HTTP or chat code, so any trigger calls the same `start_job`.
 
 Chat replies are the first job type (`chat_reply`). A chat job is one **turn**: in Phase 4 all of a turn's planner rounds run inside the same job, and `decision_log.turn_id` is the `job_id`.
 
@@ -48,7 +48,7 @@ ALTER TABLE conversations ADD COLUMN active_job_id UUID REFERENCES jobs(id) ON D
 - `status` has a CHECK constraint; `type` doesn't, so a new job type needs no migration.
 - Index on `jobs.conversation_id`: Postgres doesn't index foreign keys, and without it every conversation delete scans `jobs` to null it out.
 - `error` holds the message shown when someone opens the stream after the job was evicted from the registry (§6).
-- No `job_events` table. The `jobs` table plus structured logs (§9) cover observability; the snapshot (§5) is the reconnect mechanism.
+- No `job_events` table. The `jobs` table plus structured logs (§9) cover observability; the in-memory log (§5) is the reconnect mechanism.
 
 ## 4. Lifecycle
 
@@ -60,53 +60,103 @@ ALTER TABLE conversations ADD COLUMN active_job_id UUID REFERENCES jobs(id) ON D
 6. **Finish, in this order:**
    1. The body writes its result (for chat: the reply message).
    2. One transaction: set `jobs.status` and `finished_at`, and clear `conversations.active_job_id` (`WHERE active_job_id = :job`).
-   3. Publish the terminal event (`done`, `error`, or `cancelled`) to subscribers.
+   3. Set the terminal event (`done`, `error`, or `cancelled`); watchers send it (§5).
 
-   Clearing `active_job_id` before publishing means a client that sends again on seeing `done` never gets a 409.
-7. **Optional follow-up work after the terminal event.** A job type may do non-essential work after finishing (chat: the title). The job is already `done`; the stream stays open until the task ends, so a client that refetches on stream close sees the result. Failures here are logged, never reported.
+   Clearing `active_job_id` before the terminal event means a client that sends again on seeing `done` never gets a 409.
+7. **Optional follow-up work after the terminal event.** A job type may do non-essential work after finishing (chat: the title). The job is already `done` and publishes nothing more. When the task ends, the job is marked `ended` and watchers send `end` (§6), so a client that refetches on `end` sees the result. Failures here are logged, never reported.
 8. **Grace period.** The finished job stays in the registry for ~30 s after the task ends, then is evicted.
 
-## 5. Snapshot, not event replay
+## 5. The log and its watchers
 
-An alternative to §5–6, an append-only log read through per-watcher cursors and streamed as SSE, is written up in §14. Undecided; settle it before 2b is built.
-
-Rather than logging every event and replaying the log on reconnect, each running job keeps a **live snapshot**: the reduction of all events so far into current state.
+Each job in the registry keeps one append-only **log** of everything it has published. A **watcher** (one open stream) holds only its position in that log, an integer. When the log grows, each watcher sends everything from its position to the end and moves its position forward.
 
 ```python
-{
-    "type": "snapshot",
-    "job_id": "...",
-    "status": "running",
-    "seq": 147,          # monotonically increasing, one per published event
-    # job-type fields, e.g. for chat:
-    "content": "accumulated answer so far",
-    "thinking": "accumulated reasoning so far",
-}
+@dataclass
+class Job:
+    id: UUID
+    user_id: UUID
+    conversation_id: UUID | None
+    log: list[dict] = field(default_factory=list)  # published events, append-only
+    terminal: dict | None = None                    # done / error / cancelled, set once
+    ended: bool = False                             # task fully finished, follow-up work included
+    changed: asyncio.Event = field(default_factory=asyncio.Event)
+    task: asyncio.Task | None = None
 ```
 
-`job.publish(event)` applies the event to the snapshot, increments `seq`, and puts the event on every subscriber's queue. The snapshot shape is per job type (chat has `content`/`thinking`; a research job would have per-stage status); the registry and publish mechanism are shared.
+- **`publish(event)`** appends one event dict (what the body yields, e.g. `{"type": "token", "content": "Imm"}`) and wakes watchers: set `changed`, then replace it with a fresh `asyncio.Event`. It's synchronous, and needs no lock in a single event loop. Publishing after `terminal` is set is a bug and raises.
+- **`watch(after=0)`** is an async generator, the same loop for a first connection, a reconnect and a viewer that joins mid-job:
+  1. Take the current `changed` event.
+  2. Send `log[after:]`, then set `after = len(log)`.
+  3. If `terminal` is set and not yet sent (`after <= len(log)`), send it.
+  4. If `ended`, send `end` and stop.
+  5. Wait on the event taken in step 1, at most 15 s; on timeout, yield a keepalive (§6). Repeat.
 
-In-process (single backend, single GPU) is enough at this scale; no Redis unless backend-restart survival becomes a real need. If the backend restarts mid-job, the job is marked `error` and the user can retry (§8).
+  Taking the event before reading the log means a publish in between still wakes the watcher: nothing awaits between steps 1 and 2, and the publish sets the very event the watcher holds.
+- **Joining.** Consecutive `thinking` entries are sent as one event, and so are consecutive `token` entries, their `content` concatenated. Everything else (`status`, and later a research job's stages or an agent's tool calls) is sent one entry per event, since dicts don't concatenate. A viewer that joins mid-reply gets the reply so far as one event; one that joins a research job gets its steps as a quick burst, then live.
+- **Positions.** Every event carries an id. For log entries it's the log length after the entries it covers, so resuming at `after = id` sends exactly what came next. The terminal event's id is `len(log) + 1` (the log is frozen by then), so a watcher resuming from it skips straight to waiting for `end`. `end` and keepalives carry no id.
 
-## 6. Subscribing and reconnecting
+A watcher's position is a local variable in its `watch()` call. The job never knows who is watching: a disconnect just ends the call, and there's nothing to clean up.
+
+| Case | Starts at | First thing sent |
+|---|---|---|
+| First connection, new tab, other device | 0 | Everything so far, joined |
+| Reconnect after a drop | Its last id | Only what it missed |
+| Reconnect between the terminal event and `end` | The terminal's id | Nothing until `end` |
+| Job finished, still in the registry | 0 or its last id | The rest of the log, the terminal event, `end` |
+
+Every job type shares the log and watchers; the event kinds are per type (chat: `thinking`, `token`, `status`, Conversations and Chat §2).
+
+In-process (single backend, single GPU) is enough at this scale; no Redis unless backend-restart survival becomes a real need (§10). If the backend restarts mid-job, the log is lost and the job is marked `error` (§8).
+
+**Memory**: one dict per published chunk, a few hundred bytes each. A 4,000-token reply is ~1 MB, held until eviction. If that ever matters, the body can merge tokens every ~50 ms before publishing.
+
+### Alternative considered: snapshot + per-watcher queues
+
+Each job would keep a live snapshot (all events so far reduced to current state) plus one queue per watcher; `publish` updates the snapshot and copies the event into every queue, and a new connection reads the snapshot and registers its queue with no `await` in between. Rejected: the same text is kept twice and has to stay consistent, the job has to track and clean up its watchers, a slow watcher's queue grows without bound, and every reconnect starts over from a full snapshot. For agent jobs a snapshot also shows only the current state, where the log shows the steps that led to it.
+
+## 6. Streaming and reconnecting
+
+`GET /api/jobs/{job_id}/stream` returns `text/event-stream` (SSE):
 
 ```
-GET /api/jobs/{job_id}/stream   → NDJSON: one `snapshot` event, then live events
+id: 147
+event: token
+data: {"content": "Immich is slow"}
+
+id: 153
+event: done
+data: {"finish_reason": "stop", "ctx_used": 5120, ...}
+
+event: end
+data: {}
 ```
 
 - **404** if the job doesn't exist or isn't the user's.
-- **In the registry**: the endpoint reads the snapshot and registers the subscriber's queue in the same synchronous block, with no `await` between them. In a single asyncio process nothing can run in between, so there's no snapshot/subscribe race to handle client-side, and no need to keep past events to serve "everything after seq N." If the task has already ended, the snapshot is followed by the terminal event and the stream closes.
-- **Evicted**: the endpoint builds the terminal event from the `jobs` row (`done`, `error` with `jobs.error`, or `cancelled`) and closes. It carries no stats; the client refetches whatever the job produced.
+- **In the registry**: start at the `Last-Event-ID` header (0 when absent) and relay `job.watch(after=...)`.
+- **Evicted**: the terminal event built from the `jobs` row (`done`, `error` with `jobs.error`, or `cancelled`), then `end`. It carries no stats; the client refetches whatever the job produced. A client that had already seen the terminal event gets it again here, so its handler must be safe to repeat (refetching is).
+- **Keepalive**: an SSE comment (`: ping`) when nothing has been sent for 15 s, so proxies don't drop a stream while the model thinks or an agent waits on a tool, and a half-dead connection fails on write sooner.
 
-The snapshot is rendered as current state, not replayed (no typing animation). Because every connection starts with a fresh snapshot, reconnecting after a dropped connection is just "open the stream again"; NDJSON over `fetch` (the existing protocol) is enough, no `EventSource`.
+Events: the job type's entries (chat: `thinking`, `token`, `status`), then exactly one terminal event (`done`, `error` or `cancelled`), then `end`. `done` means the result is complete (unlock send, refetch it); `end` means follow-up work is done too (refetch lists, stop reading). `end` makes a finished stream explicit, so the client never has to guess whether a closed connection was the end or a drop.
 
-A disconnect only removes the subscriber's queue. Nothing about the job changes.
+`job.watch()` yields plain dicts; the endpoint picks the format. In roadmap step 2, `POST /api/chat` relays the same generator as NDJSON, without ids or `end` (it closes instead), so the frontend is unchanged until step 3.
+
+### Client
+
+The frontend reads the stream through the injected `fetch`, not `EventSource`: `lib/api` stays free of browser globals so a React Native app can share it (Frontend Architecture §3). `streamJob(api, jobId, signal)` parses SSE and reconnects itself:
+
+- It remembers the last `id` it received. If the connection fails, or closes before `end`, it reconnects with `Last-Event-ID` set to that id: after ~1 s, backing off to ~10 s.
+- It reports a reconnecting state so the UI can show "Reconnecting…", and gives up after ~30 s of failed attempts (the UI offers a retry). A 404 stops it at once.
+- It stops after `end`, or when `signal` aborts (switching away).
+
+The server doesn't depend on this client: any SSE client, `EventSource` and `curl -N` included, gets the same resume behavior. Auth can be a cookie or a header, since `fetch` can send either (Phase 6 decides).
+
+Over HTTP/1.1 (the dev setup) a browser allows ~6 connections per host, shared across tabs, and each open stream holds one. Gone behind the HTTP/2 reverse proxy.
 
 ## 7. Cancel vs. disconnect
 
 These are distinct signals:
 
-- **Disconnect** (closed tab, dropped connection): the subscriber is removed; the task keeps running. For a single-user homelab, "close the tab, lose the reply" is worse than occasionally generating a reply nobody watches live.
+- **Disconnect** (closed tab, dropped connection): that watcher's `watch()` call ends; the task keeps running. For a single-user homelab, "close the tab, lose the reply" is worse than occasionally generating a reply nobody watches live.
 - **Explicit cancel**: `POST /api/jobs/{job_id}/cancel` calls `task.cancel()`, then waits (bounded, a few seconds) until the job reaches a final status, and returns **204**. Waiting means the client's refetch after cancel already sees what the job saved. Cancelling a job that has already finished is a no-op 204.
 
 How cancellation reaches the body: `task.cancel()` raises one `CancelledError` at the task's current `await`. Unlike the Starlette cancellation 1a would have relied on (anyio's, which re-cancels every later `await` in the scope), asyncio's is delivered once. Even so, cleanup that must finish (chat: saving the partial reply) runs inside `asyncio.shield(...)`, so a second cancel or the deadline can't interrupt it. If the outer task is cancelled again, `await shield(...)` raises immediately while the inner work continues, so every status change happens *inside* the shielded coroutine; nothing after the `await` is guaranteed to run.
@@ -124,11 +174,11 @@ The wrapper is the top of the task, so it catches `CancelledError` and doesn't r
 ## 8. Operational constraints
 
 - **Hold strong references.** The event loop keeps only weak references to tasks; the registry dict is the strong reference.
-- **Catch everything.** Any exception from the body marks the job `error` with a user-safe message, publishes an `error` event, and clears `active_job_id`. The detail goes to the log.
-- **Deadline.** The body runs under `asyncio.timeout` (`job_deadline_s`, ~600 s to start; long enough for a thinking-mode reply at full `max_tokens`). The chunk read timeout, `max_tokens` and startup cleanup don't cover an `await` that never returns and never raises; without a deadline that job stays `running` and its conversation returns 409 until a restart.
+- **Catch everything.** Any exception from the body marks the job `error` with a user-safe message, clears `active_job_id`, and sets the terminal `error` event. The detail goes to the log.
+- **Deadline.** The body runs under `asyncio.timeout`, set per job type (`chat_reply`: `job_deadline_s`, ~600 s to start, long enough for a thinking-mode reply at full `max_tokens`; an agent turn with several planner and tool rounds will need more). The chunk read timeout, `max_tokens` and startup cleanup don't cover an `await` that never returns and never raises; without a deadline that job stays `running` and its conversation returns 409 until a restart.
 - **Graceful shutdown.** The lifespan's shutdown cancels every running job and waits briefly, so partial work is saved and the jobs end `error` ("the backend restarted"). This matters in dev, where `fastapi dev` restarts on every code change.
 - **Startup cleanup.** On boot, mark every remaining `running` job `error` and clear its `active_job_id`. This covers hard kills where shutdown never ran. No "detect on next check" logic.
-- **Single worker.** The registry is in-process, so the backend runs with one worker (`fastapi dev` already does). More workers would split jobs from their subscribers.
+- **Single worker.** The registry is in-process, so the backend runs with one worker (`fastapi dev` already does). More workers would split jobs from their watchers.
 
 ## 9. Request context and logging
 
@@ -147,7 +197,7 @@ Middleware gives every request a context that its log lines, and any job it star
 
 ## 10. Why asyncio, and where Celery does and doesn't fit
 
-Jobs are I/O-bound: a reply spends nearly all its time awaiting llama-server, and a research agent awaits the model and HTTP calls. asyncio interleaves those waits in one process, so a 30-minute job doesn't block other requests as long as it never does slow work without an `await` (CPU-heavy steps go through `asyncio.to_thread`). Running in the API process also makes live streaming trivial: the job and its subscribers share memory. The real contention is downstream: one GPU, so concurrent jobs queue at llama-server, whatever the runner.
+Jobs are I/O-bound: a reply spends nearly all its time awaiting llama-server, and a research agent awaits the model and HTTP calls. asyncio interleaves those waits in one process, so a 30-minute job doesn't block other requests as long as it never does slow work without an `await` (CPU-heavy steps go through `asyncio.to_thread`). Running in the API process also makes live streaming trivial: the job and its watchers share memory. The real contention is downstream: one GPU, so concurrent jobs queue at llama-server, whatever the runner.
 
 The cost is that jobs die with the process: every `fastapi dev` reload in dev, every deploy in production (§8 marks them `error`).
 
@@ -155,7 +205,7 @@ Chat generation: **not** Celery. Token-level streaming with per-event overhead i
 
 Research-style and scheduled jobs: start on the same asyncio registry. When restart survival starts to matter, in order of preference:
 1. **Resume on startup**: re-run unfinished jobs from their `jobs` rows instead of marking them `error`. Needs bodies that are safe to restart (or checkpoint).
-2. **A separate worker process** running the same code, taking `queued` jobs from the `jobs` table (Postgres as the queue). API reloads no longer touch long jobs. Progress then needs DB polling or Postgres `LISTEN/NOTIFY` to reach subscribers.
+2. **A separate worker process** running the same code, taking `queued` jobs from the `jobs` table (Postgres as the queue). API reloads no longer touch long jobs. The log then moves to a table: watchers read rows after their position, woken by Postgres `LISTEN/NOTIFY` instead of an `asyncio.Event`. The position model (§5) carries over unchanged.
 3. **Celery + Redis**: built for many workers across machines and high volume. Unlikely to be needed at single-user scale.
 
 ## 11. Failure modes
@@ -164,16 +214,17 @@ Generic job behavior. What each case means for a chat reply is in Conversations 
 
 | Scenario | Behavior |
 |---|---|
-| Client disconnects while the job runs | Subscriber removed; the task keeps running and the snapshot keeps updating (§7) |
+| Client disconnects while the job runs | Its watcher ends; the task keeps running and the log keeps growing (§7) |
+| Client reconnects | Resumes from `Last-Event-ID`, sent only what it missed (§5–6) |
 | Explicit cancel | Body cleanup runs shielded; job `cancelled` (§7) |
 | Cancel arrives during the body's finishing writes | Those writes are shielded and complete; the job ends with whatever status it reached |
-| Body raises | Caught; job `error`, `error` event published, `active_job_id` cleared (§8) |
+| Body raises | Caught; job `error`, `active_job_id` cleared, terminal `error` event (§8) |
 | Body hangs without raising | Deadline expires; cleanup runs, job `error` (§8) |
 | Backend shuts down cleanly | Running jobs cancelled, cleanup runs, jobs `error` (§8) |
-| Backend killed | Snapshot lost; startup cleanup marks the job `error` (§8) |
+| Backend killed | Log lost; startup cleanup marks the job `error` (§8) |
 | Second job for a busy conversation | 409, nothing written (§4) |
-| Stream opened after the task ended, still in the registry | Snapshot, then the terminal event (§6) |
-| Stream opened after eviction | Terminal event built from the `jobs` row (§6) |
+| Stream opened after the task ended, still in the registry | The log, the terminal event, `end` (§5) |
+| Stream opened after eviction | Terminal event built from the `jobs` row, then `end` (§6) |
 
 ## 12. Build steps
 
@@ -181,122 +232,21 @@ Roadmap 1b, steps 1–4 (the chat side of each step is in Conversations and Chat
 
 1. [x] Request-context middleware, contextvars and log filter (§9)
 
-Steps 2–3 land as roadmap step 2. Until roadmap step 3 adds the stream endpoint, `POST /api/chat` subscribes to the job it just started and relays its events (same subscribe code §6 uses), so the frontend keeps working unchanged.
+Steps 2–3 land as roadmap step 2. Until roadmap step 3 adds the stream endpoint, `POST /api/chat` watches the job it just started and relays `job.watch()` as NDJSON (§6), so the frontend keeps working unchanged.
 
 2. [x] Migration `c150f719b7bc`: `jobs`, `conversations.active_job_id` (§3); schema doc regenerated
-3. [ ] Registry, `start_job` with the atomic claim, the task wrapper (deadline, catch-all, `job_id`), shutdown and startup cleanup (§4, §8)
-4. [ ] `GET /api/jobs/{id}/stream`, snapshot first (§5–6)
+3. [ ] Registry, `start_job` with the atomic claim, the task wrapper (deadline, catch-all, `job_id`), shutdown and startup cleanup (§4, §8); the log, `publish` and `watch()` with joining and positions (§5)
+4. [ ] `GET /api/jobs/{id}/stream` as SSE: `Last-Event-ID`, the eviction fallback, keepalive (§6)
 5. [ ] `POST /api/jobs/{id}/cancel` (§7)
 
 ## 13. Open questions
 
 - Grace period for finished jobs in the registry: ~30 s is a guess.
 - Deadline length: ~600 s to start; revisit once thinking-mode reply lengths are measured.
-- Delivery to watchers: snapshot + per-subscriber queues over NDJSON (§5–6), or an append-only log + cursors over SSE (§14). Leaning §14. Decide before 2b.
-- If §14: rename the `error` event to `failed`, since `EventSource` also fires `error` for network drops.
 
 Settled:
 - `job_events`: dropped; the `jobs` table and logs cover observability (§3).
-- Research jobs: same registry and publish mechanism with a type-specific snapshot; Celery + Redis only once restart survival matters (§10).
+- Delivery to watchers (Oct 11, 2026): an append-only log read by per-watcher positions, streamed as SSE with the position as the event id (§5–6). Snapshot + per-watcher queues over NDJSON was the earlier design (§5, alternative considered).
+- Stream client: SSE parsed in `lib/api` over the injected `fetch`, with its own reconnect, not `EventSource`, so the code is shared with React Native (§6). The terminal error event stays `error`: with no `EventSource`, nothing clashes with the name.
+- Research jobs: same registry, log and watchers, with their own event kinds; Celery + Redis only once restart survival matters (§10).
 - Context middleware: lands with the jobs, since a detached job's log lines are otherwise untraceable (§9).
-
-## 14. Alternative: append-only log, cursors and SSE
-
-Status: proposed Oct 11, 2026, not adopted. Replaces §5–6 if chosen; everything else (lifecycle, cancel, the wrapper, cleanup) is unchanged.
-
-### Why consider it
-
-§5–6 keep the same text in two places: the snapshot, and a copy of each event in every subscriber's queue. Keeping them consistent needs the "no `await` between reading the snapshot and registering the queue" rule, the job has to track its subscribers, and every disconnect has to remove a queue. Reconnecting always starts over with a full snapshot, and the frontend owns the reconnect logic.
-
-The snapshot has to exist anyway for late joiners. If watchers read it directly, the queues aren't needed.
-
-### Queue vs cursor
-
-- **Queue (mailboxes)**: `publish` copies each event into every watcher's buffer; a watcher takes items out. What's left in its buffer is what it hasn't seen. The job must know its watchers, and a late joiner needs a separate snapshot.
-- **Cursor (one book, many bookmarks)**: `publish` appends to one list and signals "something changed". Each watcher holds an integer, its position in that list, and on waking sends everything from its position to the end. The job doesn't know who's reading; a late joiner starts at 0, which *is* the snapshot.
-
-| | Queue (§5–6) | Cursor (this section) |
-|---|---|---|
-| A watcher owns | A buffer of unread events | One integer |
-| `publish` | Updates the snapshot and copies into each queue | Appends to the log, `notify_all()` |
-| Late join | Snapshot event, then live | Same loop, starting at 0 |
-| Disconnect | Remove the queue from `subscribers` | Nothing: the integer goes with the coroutine |
-| Slow or half-dead watcher | Its queue grows | Nothing grows; it gets one larger chunk later |
-| Reconnect | Fresh snapshot | Resume at the old position |
-
-### The job
-
-```python
-@dataclass
-class Job:
-    id: UUID
-    user_id: UUID
-    conversation_id: UUID | None
-    status: str = "running"
-    log: list[tuple[str, str]]          # [("thinking", "..."), ("token", "Imm"), ...], append-only
-    terminal: dict | None = None        # done / failed / cancelled, set once
-    ended: bool = False                 # task fully finished, follow-up work included
-    changed: asyncio.Condition          # wakes watchers
-    task: asyncio.Task | None = None
-```
-
-No `snapshot`, reducer, `seq` or `subscribers`. `publish(kind, text)` appends one entry and notifies. `watch(after=0)` is an async generator: send everything from `after` to the end of the log, coalesced into one event per run of the same kind; then the terminal event once it's set; then `end` once `ended`; otherwise wait on `changed`. The cursor is the log index, sent as the event id.
-
-It's the same loop for the first connection, a reconnect and a tab opened mid-job. A watcher that wakes after a burst sends "Immich is slow because" as one event, not four.
-
-### Stream protocol
-
-`GET /api/jobs/{job_id}/stream` returns `text/event-stream`:
-
-```
-id: 147
-event: token
-data: {"content": "Immich is slow"}
-
-id: 152
-event: done
-data: {"finish_reason": "stop", "ctx_used": 5120, ...}
-
-event: end
-data: {}
-```
-
-- **In the registry**: start at `Last-Event-ID` (0 when absent) and relay `job.watch(after=...)`.
-- **Evicted**: the terminal event built from the `jobs` row, then `end`.
-- **Not found, or not the user's**: 404. `EventSource` doesn't retry on a non-200.
-- **A reconnect after `end`** (the client didn't close): 204, which tells `EventSource` to stop for good.
-- **Keepalive**: a `: ping` comment every 15 s, so proxies don't drop a stream while the model thinks, and a half-dead connection fails on write sooner.
-
-Events: `thinking` and `token` (text chunks, possibly several tokens each), `status`, then exactly one of `done` / `failed` / `cancelled`, then `end`. `end` is needed because `EventSource` can't tell a clean close from a dropped connection; it reconnects after both. It replaces "refetch when the stream closes": `done` means the reply is complete (unlock send, refetch messages); `end` means follow-up work is done too (refetch the conversation list, `es.close()`).
-
-`job.watch()` yields plain dicts; the endpoint picks the format. In step 2, `POST /api/chat` relays the same generator as NDJSON without ids, so the frontend is unchanged until step 3.
-
-### Frontend
-
-```ts
-const es = new EventSource(`${API}/api/jobs/${jobId}/stream`, { withCredentials: true });
-es.addEventListener("thinking", e => appendThinking(data(e).content));
-es.addEventListener("token",    e => append(data(e).content));
-es.addEventListener("done",     e => { finishReply(data(e)); refetchMessages(); });
-es.addEventListener("failed",   e => showError(data(e).message));
-es.addEventListener("end",      () => { es.close(); refetchConversations(); });
-```
-
-- **Reconnecting is the browser's job**: after a drop it reconnects in ~3 s (the server can set `retry:`) and sends `Last-Event-ID`. No reconnect code in `useChat`.
-- **Opening a conversation** with `active_job_id` set opens its stream; leaving calls `es.close()`. Forgetting to close wastes a connection until `end`; it can't break anything.
-- The backend's CORS needs `allow_credentials=True` (the origin is already explicit).
-
-### Costs
-
-- **Only state goes through the log.** Fine for chat (text plus a final status) and research jobs (the current stage is state). A one-off event that isn't part of the job's state has no place in it.
-- **Memory**: one small tuple per chunk, ~100 bytes of overhead per token; a 4,000-token reply is ~0.5 MB, held until eviction. If that ever matters, the body can merge tokens every ~50 ms before publishing.
-- **`EventSource` is GET-only and can't set headers.** The stream is already a GET; auth has to be cookie-based (Phase 6), the natural fit for a browser app.
-- **~6 connections per host over HTTP/1.1**, the dev setup; each open stream holds one. Gone behind the HTTP/2 reverse proxy.
-- **Our `error` event clashes with `EventSource`'s own `error`** (network drops), hence `failed`.
-
-### What it changes
-
-- §5–6: replaced by this section.
-- §11: the reconnect rows simplify (resume from `Last-Event-ID`; no snapshot).
-- Conversations and Chat §2 (stream events) and §6 (reconnect logic, refetch on close).
-- Build: 2b builds the log, `Condition` and `watch()`; 3a speaks SSE; 3c shrinks to opening the stream on `active_job_id` and attaching on 409.

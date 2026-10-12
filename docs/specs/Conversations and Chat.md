@@ -79,18 +79,18 @@ A bare JSON array of the user's conversations, most recently active first (`upda
 
 ### Reply stream events
 
-A chat job's stream (Job Execution §6) is NDJSON with these events, defined in `app/events.py`. An alternative under consideration streams them as SSE from an append-only log, with no `snapshot` event, `error` renamed `failed`, and an `end` event: Job Execution §14.
+A chat job's stream (Job Execution §5–6) is SSE with these events, defined in `app/events.py`. A viewer that joins mid-reply, or reconnects, first gets what it missed (the reply so far, as one `thinking` and one `token` event), then live events.
 
 | Event | When |
 |---|---|
-| `snapshot` | First, always: `status`, `seq`, `content` and `thinking` so far |
-| `thinking`, `token` | Chunks of reasoning and answer |
-| `status` | Transient progress worth showing, e.g. `{"type": "status", "message": "Summarizing conversation…"}` |
+| `thinking`, `token` | Chunks of reasoning and answer; append each to what's shown |
+| `status` | Progress worth showing, e.g. `{"message": "Summarizing conversation…"}`; the latest one replaces the last |
 | `done` | Reply finished: the stats it has today, plus `message_id`, `finish_reason` and `dropped_messages` (§4.4) |
 | `cancelled` | Stopped by the user; the partial reply (if any) is saved |
 | `error` | Terminal; `message` is safe to show the user |
+| `end` | Follow-up work (the title, §3.3) is done too; the stream is finished |
 
-Exactly one of `done`, `cancelled` or `error` ends the reply. The stream can stay open briefly after it (the title, §3.3); clients treat the terminal event as the end of the reply and refetch the conversation list when the stream closes.
+Exactly one of `done`, `cancelled` or `error` ends the reply, and `end` always comes last. Clients treat the terminal event as the end of the reply and refetch the conversation list on `end`.
 
 ## 3. Turn flow
 
@@ -136,7 +136,7 @@ POST /api/chat  { conversation_id?, content, think }
                      then the terminal event (Job Execution §4)
 
 10. Title            first saved reply in the conversation → generate title (§3.3)
-                     the task ends and the stream closes
+                     the task ends; the stream sends `end`
 ```
 
 Regenerate is the same flow without inserting a user message in step 3.
@@ -169,7 +169,7 @@ Verify the cut-short path for real: start a long reply with curl, cancel it part
 
 Why after the reply: llama-server has one slot (`-np 1`). Before the reply, the title would delay every new chat's first token; alongside it, the two calls queue behind each other. Afterwards nothing competes, and the title can use the answer too. Cost: the title call replaces the slot's cached prompt, so the second turn reprocesses the history: one short exchange, once per conversation.
 
-It runs after the terminal event, so the reply isn't held up (Job Execution §4, step 7). The stream stays open until the title is saved or has failed, about half a second. **The frontend refetches the conversation list when the stream closes**, so it always sees the final title: no timers, no extra event.
+It runs after the terminal event, so the reply isn't held up (Job Execution §4, step 7). The stream sends `end` once the title is saved or has failed, about half a second later. **The frontend refetches the conversation list on `end`**, so it always sees the final title: no timers, no title event.
 
 ## 4. Context budget
 
@@ -307,11 +307,11 @@ The chat lives in `app/c/layout.tsx`, not the page, so navigating between `/c/ne
 ### Sending, following and stopping (1b)
 
 - **Send**: `POST /api/chat` → `{conversation_id, job_id}`; on a new chat, `router.replace("/c/{id}")`; then open `GET /api/jobs/{job_id}/stream`.
-- **Open a conversation**: render `messages`. If `active_job_id` is set, open its stream and render the snapshot as the in-progress reply, then apply live events.
-- **Switching away** closes the stream (a disconnect). The reply keeps running; switching back reconnects.
-- **A dropped stream** while the job is running: reconnect, since the snapshot makes it just "open it again". Show "Reconnecting…" after a short delay, give up after a few tries with a retry link. With the SSE alternative (Job Execution §14) the browser reconnects on its own and this logic goes away.
+- **Open a conversation**: render `messages`. If `active_job_id` is set, open its stream: the first events carry the reply so far, then live events follow.
+- **Switching away** aborts the stream (a disconnect). The reply keeps running; switching back opens it again from the start.
+- **A dropped stream** while the job is running: `streamJob` reconnects from the last event id on its own (Job Execution §6). Show "Reconnecting…" while it does, and a retry link if it gives up.
 - **Send is disabled while a reply is running** in this conversation. On 409 (another tab), say a reply is already running and open its stream.
-- **Send unlocks at the terminal event** (`done`, `cancelled`, `error`), not when the stream closes; the stream can stay open briefly for the title.
+- **Send unlocks at the terminal event** (`done`, `cancelled`, `error`), not at `end`; the stream stays open briefly for the title.
 - **Stop**: `POST /api/jobs/{id}/cancel`, then refetch the conversation. The partial reply comes back with `stopped`.
 - **Status events** show as a quiet line under the reply in progress ("Summarizing conversation…").
 - **Markers**, from the message (so they survive a reload) or the `done` event:
@@ -325,7 +325,7 @@ The chat lives in `app/c/layout.tsx`, not the page, so navigating between `/c/ne
 
 ### Sidebar
 
-- The list comes from `GET /api/conversations`. Refetch after the first send (the new conversation appears with its placeholder title) and when each reply stream closes (new ordering by `updated_at`, and the generated title).
+- The list comes from `GET /api/conversations`. Refetch after the first send (the new conversation appears with its placeholder title) and on each reply stream's `end` (new ordering by `updated_at`, and the generated title).
 - "New chat" is a link to `/c/new`.
 
 ## 7. Open questions
@@ -333,7 +333,6 @@ The chat lives in `app/c/layout.tsx`, not the page, so navigating between `/c/ne
 - Summary thresholds and reply reserves: starting values in §4.7, tune against real conversations.
 - Should the UI show where the summary boundary is (a divider: "earlier messages are summarized for the model")? Needs `summarized_up_to_id` in `GET /api/conversations/{id}`. Leaning no until it's missed.
 - Show the summary itself somewhere (debug view)? Useful for tuning the summary prompt.
-- Stream transport: NDJSON with snapshot + queues, or SSE from a log with cursors (Job Execution §14). Changes the event list in §2 and the reconnect handling in §6.
 
 Settled:
 - New conversation id → in the `POST /api/chat` response (1b); the `conversation` event goes away.
@@ -342,6 +341,7 @@ Settled:
 - Summarization → pulled forward from Phase 7 into 1b; checked before every request and after every completed reply (§4).
 - Truncated replies → `messages.truncated`, mirroring `stopped`.
 - Context middleware → Job Execution §9, built with the jobs.
+- Stream transport → SSE from the job's log, resumed by event id, read with `streamJob` in `lib/api` (Job Execution §5–6). No `snapshot` event; `end` added.
 - Repo layout → `app/` stays flat; `orchestrator/` and the rest arrive with 1c.
 
 ## 8. Build steps
@@ -364,12 +364,12 @@ Numbered by roadmap step. The generic job pieces are in Job Execution §12.
 
 1. **Request context**: nothing chat-specific.
 2. **Replies as jobs**:
-   - [ ] `start_turn` claims the conversation and saves the question in one transaction (409); `run_turn` runs as the job body, title included; `POST /api/chat` still streams for now by subscribing to the job and relaying its events (the frontend is unchanged)
+   - [ ] `start_turn` claims the conversation and saves the question in one transaction (409); `run_turn` runs as the job body, title included; `POST /api/chat` still streams for now by relaying `job.watch()` as NDJSON (the frontend is unchanged)
    - [ ] `active_job_id` in `GET /api/conversations/{id}`; regenerate the OpenAPI types
 3. **Stream and reconnect**:
    - [ ] `POST /api/chat` returns `{conversation_id, job_id}` instead of streaming
-   - [ ] `snapshot`, `status` and `cancelled` events in `events.py`; drop the `conversation` event
-   - [ ] Frontend: `useChat` sends with POST then follows the stream; reconnects on open and after a dropped stream; 409 handling
+   - [ ] `status`, `cancelled` and `end` events in `events.py`; drop the `conversation` event
+   - [ ] Frontend: `streamJob` in `lib/api` (SSE parsing, reconnect from the last id); `useChat` sends with POST then follows the stream; opens it on conversation open when `active_job_id` is set; 409 handling
 4. **Stop, partial save, regenerate**:
    - [ ] Shielded partial save with `stopped = true`; `DELETE` cancels a running job first
    - [ ] `POST /api/conversations/{id}/regenerate`
