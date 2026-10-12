@@ -9,6 +9,9 @@ Generated from [`backend/app/models.py`](../../backend/app/models.py). For why t
 ```mermaid
 erDiagram
     users ||--o{ conversations : user_id
+    jobs |o--o{ conversations : active_job_id
+    users ||--o{ jobs : user_id
+    conversations |o--o{ jobs : conversation_id
     conversations ||--o{ messages : conversation_id
     users {
         uuid id PK
@@ -21,6 +24,17 @@ erDiagram
         text title
         timestamptz created_at
         timestamptz updated_at
+        uuid active_job_id FK
+    }
+    jobs {
+        uuid id PK
+        uuid user_id FK
+        text type
+        uuid conversation_id FK
+        text status
+        text error
+        timestamptz created_at
+        timestamptz finished_at
     }
     messages {
         bigint id PK
@@ -66,6 +80,7 @@ CREATE TABLE users (
 | `title` | TEXT | yes |  |  |
 | `created_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
 | `updated_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
+| `active_job_id` | UUID | yes |  | FK → `jobs.id` on delete set null |
 
 Indexes:
 - `ix_conversations_user_id_updated_at` on (user_id, updated_at)
@@ -79,10 +94,52 @@ CREATE TABLE conversations (
 	title TEXT,
 	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
 	updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	active_job_id UUID,
 	CONSTRAINT pk_conversations PRIMARY KEY (id),
 	CONSTRAINT fk_conversations_user_id_users FOREIGN KEY(user_id) REFERENCES users (id)
 );
 CREATE INDEX ix_conversations_user_id_updated_at ON conversations (user_id, updated_at);
+```
+
+</details>
+
+### `jobs`
+
+| Column | Type | Null | Default | Keys |
+|---|---|---|---|---|
+| `id` | UUID |  | `gen_random_uuid()` | PK |
+| `user_id` | UUID |  |  | FK → `users.id` |
+| `type` | TEXT |  |  |  |
+| `conversation_id` | UUID | yes |  | FK → `conversations.id` on delete set null |
+| `status` | TEXT |  | `'running'` |  |
+| `error` | TEXT | yes |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
+| `finished_at` | TIMESTAMP WITH TIME ZONE | yes |  |  |
+
+Checks:
+- `ck_jobs_status`: `status IN ('running', 'done', 'error', 'cancelled')`
+
+Indexes:
+- `ix_jobs_conversation_id` on (conversation_id)
+
+<details><summary>DDL</summary>
+
+```sql
+CREATE TABLE jobs (
+	id UUID DEFAULT gen_random_uuid() NOT NULL,
+	user_id UUID NOT NULL,
+	type TEXT NOT NULL,
+	conversation_id UUID,
+	status TEXT DEFAULT 'running' NOT NULL,
+	error TEXT,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	finished_at TIMESTAMP WITH TIME ZONE,
+	CONSTRAINT pk_jobs PRIMARY KEY (id),
+	CONSTRAINT ck_jobs_status CHECK (status IN ('running', 'done', 'error', 'cancelled')),
+	CONSTRAINT fk_jobs_user_id_users FOREIGN KEY(user_id) REFERENCES users (id),
+	CONSTRAINT fk_jobs_conversation_id_conversations FOREIGN KEY(conversation_id) REFERENCES conversations (id) ON DELETE SET NULL
+);
+CREATE INDEX ix_jobs_conversation_id ON jobs (conversation_id);
 ```
 
 </details>

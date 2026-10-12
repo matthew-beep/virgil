@@ -45,6 +45,8 @@ ALTER TABLE conversations ADD COLUMN active_job_id UUID REFERENCES jobs(id) ON D
 
 - `user_id` because every query filters by user (Conversations and Chat §1), and not every job has a conversation.
 - `ON DELETE SET NULL` on `conversation_id`: deleting a conversation keeps its job rows as history. In 1c `decision_log` points at them.
+- `status` has a CHECK constraint; `type` doesn't, so a new job type needs no migration.
+- Index on `jobs.conversation_id`: Postgres doesn't index foreign keys, and without it every conversation delete scans `jobs` to null it out.
 - `error` holds the message shown when someone opens the stream after the job was evicted from the registry (§6).
 - No `job_events` table. The `jobs` table plus structured logs (§9) cover observability; the snapshot (§5) is the reconnect mechanism.
 
@@ -179,7 +181,7 @@ Roadmap 1b, steps 1–4 (the chat side of each step is in Conversations and Chat
 
 Steps 2–3 land as roadmap step 2. Until roadmap step 3 adds the stream endpoint, `POST /api/chat` subscribes to the job it just started and relays its events (same subscribe code §6 uses), so the frontend keeps working unchanged.
 
-2. [ ] Migration: `jobs`, `conversations.active_job_id` (§3); regenerate the schema doc
+2. [x] Migration `c150f719b7bc`: `jobs`, `conversations.active_job_id` (§3); schema doc regenerated
 3. [ ] Registry, `start_job` with the atomic claim, the task wrapper (deadline, catch-all, `job_id`), shutdown and startup cleanup (§4, §8)
 4. [ ] `GET /api/jobs/{id}/stream`, snapshot first (§5–6)
 5. [ ] `POST /api/jobs/{id}/cancel` (§7)

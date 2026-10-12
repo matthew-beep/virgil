@@ -3,8 +3,8 @@
 Alembic diffs these classes against the live database to generate migrations,
 so a change here only reaches Postgres once a migration is generated and applied.
 
-Phase 1a scope only: later phases add their own columns (jobs in 1b, summaries
-in Phase 7, auth in Phase 6) as separate migrations.
+Each phase adds its own tables and columns as a separate migration (jobs in 1b,
+summaries later in 1b, auth in Phase 6).
 """
 
 import uuid
@@ -65,6 +65,12 @@ class Conversation(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     # Not automatic: whatever saves a message bumps this in the same transaction.
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # The job writing this conversation's next reply, null when idle. Set and
+    # cleared atomically by app/jobs.py, so at most one runs per conversation.
+    # use_alter: jobs also points back here, so this FK is added after both tables exist.
+    active_job_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("jobs.id", ondelete="SET NULL", use_alter=True)
+    )
 
     # lazy="raise": async code can't load this implicitly on attribute access, so
     # fail loudly instead — load it explicitly with selectinload() when needed.
@@ -99,3 +105,32 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     conversation: Mapped[Conversation] = relationship(back_populates="messages", lazy="raise")
+
+
+class Job(Base):
+    """Work that runs independently of the request that started it.
+
+    See docs/specs/"Job Execution.md" §3. Progress lives in memory (the
+    registry's snapshot), not here; this row is the job's final record.
+    """
+
+    __tablename__ = "jobs"
+    __table_args__ = (
+        CheckConstraint("status IN ('running', 'done', 'error', 'cancelled')", name="status"),
+        # Deleting a conversation nulls its jobs' conversation_id; Postgres doesn't
+        # index foreign keys on its own, so without this every delete scans jobs.
+        Index(None, "conversation_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    # Every query filters by user, and not every job has a conversation.
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    # 'chat_reply' for now. Unconstrained, so a new job type needs no migration.
+    type: Mapped[str]
+    # SET NULL, not CASCADE: a deleted conversation's jobs stay as history.
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("conversations.id", ondelete="SET NULL"))
+    status: Mapped[str] = mapped_column(server_default=text("'running'"))
+    # Safe to show the user; set when status = 'error'. Detail goes to the log.
+    error: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    finished_at: Mapped[datetime | None]
