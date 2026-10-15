@@ -123,6 +123,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Active Job Id */
+            active_job_id: string | null;
             /** Messages */
             messages: components["schemas"]["MessageOut"][];
         };
@@ -305,6 +307,13 @@ export interface operations {
             };
             /** @description conversation_id not found, or not yours */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description This conversation already has a reply running */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

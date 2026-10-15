@@ -74,4 +74,6 @@ class ConversationSummary(BaseModel):
 
 
 class ConversationDetail(ConversationSummary):
+    # The reply job running in this conversation, null when idle.
+    active_job_id: UUID | None
     messages: list[MessageOut]

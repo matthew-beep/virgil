@@ -1,13 +1,13 @@
 """One chat turn: save the question, stream the reply, save the reply, title.
 
 Kept apart from the HTTP endpoint on purpose. `start_turn` does the quick
-database work up front (where a 404 can still be a real HTTP status);
-`run_turn` yields event dicts, not NDJSON — the endpoint serializes them today,
-and in Phase 1b the job task runs the same generator and publishes the events
-to the job's log instead. See docs/specs/"Conversations and Chat.md" §4.
+database work up front (where a 404 or 409 can still be a real HTTP status) and
+claims the conversation for a job; `run_turn` is that job's body, yielding
+event dicts into the job's log. See docs/specs/"Conversations and Chat.md" §4.
 
-Not yet: stop. A reply cut short (disconnect, model error) is lost and only the
-question remains — `messages.stopped` stays false until stop is built.
+Not yet: stop. A reply cut short (model error, deadline, backend restart) is
+lost and only the question remains — `messages.stopped` stays false until stop
+is built. Closing the tab no longer cuts it short: the job runs on.
 """
 
 import logging
@@ -19,7 +19,7 @@ import openai
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
-from app import llm
+from app import jobs, llm
 from app.api.conversations import get_owned_conversation
 from app.db import get_sessionmaker
 from app.events import Event, conversation_event, error_event
@@ -32,9 +32,14 @@ logger = logging.getLogger("virgil.turns")
 # Lives server-side so behavior isn't set by whatever the client sends.
 SYSTEM_PROMPT = "You are Virgil, a helpful assistant for a homelab. Be concise and direct."
 
+# The jobs row's `type` for a chat reply.
+JOB_TYPE = "chat_reply"
+
 
 @dataclass
 class Turn:
+    # The claimed job this turn runs as; the endpoint starts it.
+    job_id: UUID
     conversation_id: UUID
     # This request created the conversation: the client needs the id.
     is_new: bool
@@ -47,9 +52,12 @@ class Turn:
 
 
 async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
-    """Find or create the conversation, save the question, load the history.
+    """Find or create the conversation, claim it for a job, save the question,
+    load the history.
 
-    Commits before returning, so no connection is held while the reply streams.
+    The claim and the question commit together, before returning, so no
+    connection is held while the reply streams. Raises jobs.ConversationBusy if
+    a reply is already running; the session then rolls back and nothing is saved.
     """
     async with get_sessionmaker()() as session:
         if body.conversation_id is not None:
@@ -60,6 +68,7 @@ async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
             # INSERT now, so the database-generated id is available below.
             await session.flush()
 
+        job_id = await jobs.create_job(session, user_id=user_id, type=JOB_TYPE, conversation_id=conversation.id)
         session.add(Message(conversation_id=conversation.id, role="user", content=body.content))
         conversation.updated_at = func.now()
         # The query flushes the pending insert first, so the new question is included.
@@ -71,6 +80,7 @@ async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
         await session.commit()
 
     return Turn(
+        job_id=job_id,
         conversation_id=conversation.id,
         is_new=body.conversation_id is None,
         is_first_reply=not any(m.role == "assistant" for m in history),
@@ -84,10 +94,11 @@ async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
 
 
 async def run_turn(turn: Turn) -> AsyncIterator[Event]:
-    """Stream the reply, save it, then title a conversation's first reply.
+    """The reply job's body: stream the reply, save it, then title a
+    conversation's first reply.
 
-    The HTTP status is already 200 once this runs, so failures travel as a
-    final `error` event — the client treats it as terminal, like `done`.
+    Runs detached from any request, so failures travel as a final `error`
+    event — terminal, like `done`. The title runs after it as follow-up work.
     """
     if turn.is_new:
         yield conversation_event(turn.conversation_id)
@@ -111,8 +122,8 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
                     else "The model returned an empty reply."
                 )
                 return
-            # Save before sending `done`: a client may close the connection as soon
-            # as it sees `done`, which would cancel a save scheduled after it.
+            # Save before sending `done`: a client that sees `done` refetches the
+            # conversation and expects the reply in it.
             try:
                 await _save_reply(turn.conversation_id, reply)
             except SQLAlchemyError:
@@ -124,8 +135,8 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
         yield error_event(_describe_llm_error(exc))
         return
 
-    # After `done`: the stream stays open until this finishes, so the client's
-    # refetch on stream close sees the new title.
+    # After `done`: the job's `end` (and the stream's close) waits for this, so
+    # the client's refetch on stream close sees the new title.
     if turn.is_first_reply:
         await generate_title(turn.conversation_id, turn.question, "".join(answer))
 

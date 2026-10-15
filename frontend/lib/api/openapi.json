@@ -34,6 +34,9 @@
           "404": {
             "description": "conversation_id not found, or not yours"
           },
+          "409": {
+            "description": "This conversation already has a reply running"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -254,6 +257,18 @@
             "format": "date-time",
             "title": "Updated At"
           },
+          "active_job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Job Id"
+          },
           "messages": {
             "items": {
               "$ref": "#/components/schemas/MessageOut"
@@ -267,6 +282,7 @@
           "id",
           "title",
           "updated_at",
+          "active_job_id",
           "messages"
         ],
         "title": "ConversationDetail"

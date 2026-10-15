@@ -6,7 +6,8 @@ sleeps until the job changes. See docs/specs/"Job Execution.md" §5.
 
 A trigger (an endpoint now) creates the row with `create_job` inside its own
 transaction, commits, then calls `start_job`, which runs the body as a detached
-task under `_run`. No HTTP or chat code here. Not wired in yet.
+task under `_run`. No HTTP or chat code here. The only job type so far is a
+chat reply (app/turns.py, started by app/api/chat.py).
 """
 
 import asyncio
@@ -210,8 +211,9 @@ async def _run(job: Job, body: AsyncIterator[dict], deadline_s: float) -> None:
     """
     # Set inside the task, so it tags only this job's log lines.
     request_context.job_id.set(job.id.hex)
+    deadline = asyncio.timeout(deadline_s)
     try:
-        async with asyncio.timeout(deadline_s):
+        async with deadline:
             async for event in body:
                 if event["type"] in TERMINAL:
                     await _finish(job, event)
@@ -221,8 +223,14 @@ async def _run(job: Job, body: AsyncIterator[dict], deadline_s: float) -> None:
             logger.error("job body ended without a terminal event")
             await _finish(job, error_event("Something went wrong."))
     except TimeoutError:
-        logger.warning("job deadline (%ss) expired", deadline_s)
-        await _finish_if_running(job, error_event("This took too long and was stopped."))
+        # Only the deadline's own expiry; a TimeoutError raised inside the body
+        # is just another failure.
+        if deadline.expired():
+            logger.warning("job deadline (%ss) expired", deadline_s)
+            await _finish_if_running(job, error_event("This took too long and was stopped."))
+        else:
+            logger.exception("job failed")
+            await _finish_if_running(job, error_event("Something went wrong."))
     except asyncio.CancelledError:
         # Only shutdown cancels a job until stop is built (roadmap 1b step 4).
         # The top of the task: nothing above it to re-raise to.

@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     # user. Must match a row created with `python -m app.scripts.create_user`.
     dev_username: str
 
+    # A chat reply job is stopped with an error after this long. Long enough for a
+    # thinking-mode reply at full max_tokens; revisit once those are measured.
+    job_deadline_s: float = 600
+
 
 @lru_cache
 def get_settings() -> Settings:

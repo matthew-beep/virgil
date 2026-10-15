@@ -11,7 +11,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
-from app import db
+from app import db, jobs
 from app.api import chat, conversations, health, model
 from app.config import get_settings
 from app.models import User
@@ -38,8 +38,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
     app.state.dev_user_id = user_id
     logger.info("dev user: %s (%s)", username, user_id)
+    await jobs.fail_orphaned_jobs()
 
     yield
+    # Before closing the pool: cancelled jobs still write how they ended.
+    await jobs.shutdown()
     # Close pooled connections cleanly so Postgres isn't left holding them.
     await db.get_engine().dispose()
 
