@@ -8,7 +8,7 @@ Depends on: Phase 1a persistence (`conversations`, `messages` in Postgres)
 Blocks: `decision_log` (logs against `job_id`), Phase 4 multi-round loop (a turn's rounds live inside one job), research jobs
 Related: [Conversations and Chat](Conversations%20and%20Chat.md) (chat replies, the first job type)
 
-How long-running work runs independently of the request that started it: the `jobs` table, the in-process registry, streaming and reconnecting, cancel, and the request context every log line carries. Generic on purpose; each job type's own behavior lives in its own spec.
+How long-running work runs independently of the request that started it: the `jobs` table, the in-process registry, streaming and reconnecting, cancel, the request context every log line carries, and (later) watching many jobs at once. Generic on purpose; each job type's own behavior lives in its own spec.
 
 ## 1. Problem
 
@@ -243,6 +243,8 @@ Steps 2–3 land as roadmap step 2. Until roadmap step 3 adds the stream endpoin
 
 - Grace period for finished jobs in the registry: ~30 s is a guess.
 - Deadline length: ~600 s to start; revisit once thinking-mode reply lengths are measured.
+- Watching many jobs at once (sidebar spinners, a jobs dashboard): polling first, a user-level feed only if needed (§14). Not scheduled.
+- A durable record of each model and tool call (`job_steps`), alongside `decision_log`: what to store and when to build it (§15).
 
 Settled:
 - `job_events`: dropped; the `jobs` table and logs cover observability (§3).
@@ -250,3 +252,59 @@ Settled:
 - Stream client: SSE parsed in `lib/api` over the injected `fetch`, with its own reconnect, not `EventSource`, so the code is shared with React Native (§6). The terminal error event stays `error`: with no `EventSource`, nothing clashes with the name.
 - Research jobs: same registry, log and watchers, with their own event kinds; Celery + Redis only once restart survival matters (§10).
 - Context middleware: lands with the jobs, since a detached job's log lines are otherwise untraceable (§9).
+
+## 14. Later: watching many jobs
+
+Status: noted Oct 14, 2026, not designed further or scheduled. Nothing in §5–6 changes for it.
+
+The job stream (§6) answers "show me everything this one job is doing." A dashboard of several running jobs, or a spinner in the sidebar next to each conversation with a running reply, asks a different question: what is running across all my jobs, and roughly where is each one. That's two levels of detail:
+
+| Level | Example | Needs | Mechanism |
+|---|---|---|---|
+| **Summary** | Sidebar spinner per conversation; dashboard cards ("Research: reading immich docs…") | Which jobs are running, their type, current stage, finished or not | One endpoint or feed covering all the user's jobs |
+| **Detail** | The open chat; an expanded dashboard card | Every token, every step | The per-job stream (§6) |
+
+Not one stream per job for the summary: every token of every job would flow just to update a spinner, and in dev a few running jobs would use up the browser's ~6 connections per host (§6).
+
+**Stage 1, polling** (start here):
+- `GET /api/conversations` list items include `active_job_id`; the sidebar shows a spinner when it's set.
+- `GET /api/jobs?status=running`: the user's running jobs with `id`, `type`, `conversation_id`, `created_at` and `progress`.
+- The frontend polls these every few seconds while something is running (TanStack Query `refetchInterval`), and slowly (30–60 s) otherwise, so a job started elsewhere (another device, later a schedule) still shows up.
+
+**Stage 2, a user-level feed**, only if polling's lag bothers in practice:
+- `GET /api/jobs/events`: one SSE stream per tab with lifecycle changes only (started, stage changed, finished), never tokens.
+- The same sleep-and-wake pattern as §5, one level up: a per-user `changed` event, rung when any of the user's jobs starts, changes stage or finishes.
+- No ids or log: a reconnect refetches the (small) list.
+- Costs: one open connection per tab while the app is open (one sleeping coroutine server-side, a ping every 15 s), on top of the open chat's own stream; on HTTP/1.1 several tabs approach the connection limit. Open it only while the tab is visible (refetch on becoming visible) and only on pages that show the summary.
+
+**Progress**: the summary needs a one-line current state, not the log. Each job keeps a `progress` value the body overwrites as it goes: chat `"replying"` or `"summarizing conversation"`; research `{"stage": "reading", "detail": "immich.app/docs"}`; an agent turn `{"agent": "github_agent", "tool": "get_file"}`. State, not history: replaced, never appended.
+
+**What it needs from the job layer**: `type` and `created_at` on the in-memory `Job` (to label and sort cards), a registry lookup of a user's running jobs, and a `progress` field with a setter. All small; add them when the summary level is built.
+
+## 15. Later: recording each step
+
+Status: noted Oct 14, 2026, not designed further or scheduled.
+
+What's recorded today: log lines tagged with `request_id` and `job_id` (§9), and the `jobs` row (status, error, `created_at` to `finished_at`). Planned: `decision_log` in 1c, one row per planner round with the structured decisions as JSONB (Virgil Agentic Architecture — Consolidated Design, "Observability & Audit Schema"). That records *why* the agent did what it did.
+
+The gap: nothing durable records *how each model or tool call went*. A chat turn already makes several model calls (the reply, the title, later summarizing), and their stats (time to first token, token counts, context used) exist only in the `chat done:` log line; the `done` event that carries them isn't kept. The in-memory log (§5) can't fill this: it's evicted ~30 s after the job ends, and it's a delivery mechanism, not a record.
+
+A small table, one row per model or tool call, would fill it:
+
+```
+job_steps
+  id, job_id, parent_id (nullable: a tool call inside an agent step),
+  kind ('llm' | 'tool'), name ('chat_reply', 'title', 'summarize', 'github.get_file'),
+  started_at, duration_ms, status ('ok' | 'error' | 'cancelled'), error,
+  model, prompt_tokens, gen_tokens, ttft_ms, ctx_used,
+  data JSONB   -- step-specific: truncated inputs and outputs, thinking text if wanted
+```
+
+- **`decision_log` keeps the why; `job_steps` records what, how long and how much.** Both are keyed by `job_id`.
+- **The body writes it, never the log**, in its own short session after each call. A failed write is logged and ignored, like a failed title (Conversations and Chat §3.3).
+- **Postgres is enough at single-user scale.** Langfuse or an OpenTelemetry stack would add a UI but bring their own services; they fit the roadmap's later cross-service observability service better.
+- **Cheap to start**: in 1b, the reply's `done` stats and the title call become two `llm` rows; Phase 4 adds agent and tool rows with `parent_id`.
+
+To decide before building it:
+- How much of the prompts and outputs to store: full prompts make replaying a bad run possible but are large. One middle ground: full on errors, truncated otherwise.
+- When: alongside roadmap step 2 (recorded from the first job on), or as its own small step after it.
