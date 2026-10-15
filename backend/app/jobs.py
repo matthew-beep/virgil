@@ -4,18 +4,36 @@ A job's progress is one append-only log. Each watcher (one open stream) holds
 only its position in that log: it sends everything from there to the end, then
 sleeps until the job changes. See docs/specs/"Job Execution.md" §5.
 
-Not wired in yet: the registry, the task wrapper and the endpoints come next.
+A trigger (an endpoint now) creates the row with `create_job` inside its own
+transaction, commits, then calls `start_job`, which runs the body as a detached
+task under `_run`. No HTTP or chat code here. Not wired in yet.
 """
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field
 from uuid import UUID
 
+from sqlalchemy import func, update
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app import models, request_context
+from app.db import get_sessionmaker
+from app.events import error_event
+from app.models import Conversation
+
+logger = logging.getLogger("virgil.jobs")
+
 # Text kinds: consecutive entries of one kind are sent as a single event.
 JOINED = {"thinking", "token"}
+# The events that end a job. Each is also its final `jobs.status`.
+TERMINAL = {"done", "error", "cancelled"}
 # Send a keepalive when a watcher has sent nothing for this long.
 KEEPALIVE_S = 15
+# A finished job stays in the registry this long, for late watchers.
+GRACE_S = 30
 
 # What `watch()` yields: (event id, event). The id is the watcher's position
 # after this event, sent so a reconnect can resume there; `None` for `end` and
@@ -125,3 +143,161 @@ def join(log: list[dict], start: int) -> Iterator[Watched]:
         else:
             yield i + 1, log[i]
             i += 1
+
+
+# Every job that's running or in its grace period. Also the strong reference to
+# each job's task: the event loop keeps only weak ones.
+_registry: dict[UUID, Job] = {}
+
+
+def get_job(job_id: UUID) -> Job | None:
+    return _registry.get(job_id)
+
+
+class ConversationBusy(Exception):
+    """The conversation already has a running job."""
+
+
+async def create_job(
+    session: AsyncSession, *, user_id: UUID, type: str, conversation_id: UUID | None
+) -> UUID:
+    """Insert the jobs row and claim the conversation. The caller commits.
+
+    Runs in the caller's transaction, so the claim and the caller's own writes
+    (a chat's question) land together or not at all. Raises ConversationBusy if
+    another job holds the conversation.
+    """
+    row = models.Job(user_id=user_id, type=type, conversation_id=conversation_id)
+    session.add(row)
+    # INSERT now: the claim below needs the database-generated id.
+    await session.flush()
+    if conversation_id is not None:
+        # Check and claim in one statement, so two requests can't both pass.
+        claimed = await session.execute(
+            update(Conversation)
+            .where(Conversation.id == conversation_id, Conversation.active_job_id.is_(None))
+            .values(active_job_id=row.id)
+        )
+        if claimed.rowcount == 0:
+            raise ConversationBusy
+    return row.id
+
+
+def start_job(
+    job_id: UUID,
+    *,
+    user_id: UUID,
+    conversation_id: UUID | None,
+    body: AsyncIterator[dict],
+    deadline_s: float,
+) -> Job:
+    """Run `body` as a detached task. Call after create_job's transaction commits.
+
+    Before the commit, the task could finish and record its status before the
+    row it updates exists.
+    """
+    job = Job(job_id, user_id, conversation_id)
+    _registry[job.id] = job
+    job.task = asyncio.create_task(_run(job, body, deadline_s))
+    return job
+
+
+async def _run(job: Job, body: AsyncIterator[dict], deadline_s: float) -> None:
+    """Drain the body into the log and record how it ended. Never raises.
+
+    A terminal event doesn't stop the loop: whatever the body does after it
+    (a chat's title) runs as follow-up work, and `end` goes out when it's done.
+    """
+    # Set inside the task, so it tags only this job's log lines.
+    request_context.job_id.set(job.id.hex)
+    try:
+        async with asyncio.timeout(deadline_s):
+            async for event in body:
+                if event["type"] in TERMINAL:
+                    await _finish(job, event)
+                else:
+                    job.publish(event)
+        if job.terminal is None:
+            logger.error("job body ended without a terminal event")
+            await _finish(job, error_event("Something went wrong."))
+    except TimeoutError:
+        logger.warning("job deadline (%ss) expired", deadline_s)
+        await _finish_if_running(job, error_event("This took too long and was stopped."))
+    except asyncio.CancelledError:
+        # Only shutdown cancels a job until stop is built (roadmap 1b step 4).
+        # The top of the task: nothing above it to re-raise to.
+        await _finish_if_running(job, error_event("The backend restarted."))
+    except Exception:
+        logger.exception("job failed")
+        await _finish_if_running(job, error_event("Something went wrong."))
+    finally:
+        job.mark_ended()
+        # Not a sleep in the task: the task ends now, and shutdown doesn't wait
+        # on jobs that are only sitting out their grace period.
+        asyncio.get_running_loop().call_later(GRACE_S, _registry.pop, job.id, None)
+
+
+async def _finish(job: Job, terminal: dict) -> None:
+    """Record the final status and free the conversation, then tell watchers.
+
+    In that order: a client that sends again on seeing `done` must not get a 409.
+    """
+    try:
+        async with get_sessionmaker()() as session:
+            await session.execute(
+                update(models.Job)
+                .where(models.Job.id == job.id)
+                .values(status=terminal["type"], error=terminal.get("message"), finished_at=func.now())
+            )
+            if job.conversation_id is not None:
+                # Only this job's own claim.
+                await session.execute(
+                    update(Conversation)
+                    .where(Conversation.id == job.conversation_id, Conversation.active_job_id == job.id)
+                    .values(active_job_id=None)
+                )
+            await session.commit()
+    except SQLAlchemyError:
+        # Watchers still get the result. The row stays `running` and the
+        # conversation answers 409 until startup cleanup on the next restart.
+        logger.exception("recording the job's final status failed")
+    job.finish(terminal)
+
+
+async def _finish_if_running(job: Job, terminal: dict) -> None:
+    # A failure after the terminal event (during follow-up work) changes nothing:
+    # the job already ended the way its watchers were told.
+    if job.terminal is None:
+        await _finish(job, terminal)
+
+
+async def fail_orphaned_jobs() -> None:
+    """At startup: any job still `running` died with the previous process.
+
+    No job runs in this process yet, so every claim is stale.
+    """
+    async with get_sessionmaker()() as session:
+        failed = await session.execute(
+            update(models.Job)
+            .where(models.Job.status == "running")
+            .values(status="error", error="The backend restarted.", finished_at=func.now())
+        )
+        await session.execute(
+            update(Conversation).where(Conversation.active_job_id.is_not(None)).values(active_job_id=None)
+        )
+        await session.commit()
+    if failed.rowcount:
+        logger.warning("marked %d orphaned job(s) as error", failed.rowcount)
+
+
+async def shutdown(timeout_s: float = 5) -> None:
+    """Cancel running jobs and give them a moment to record how they ended.
+
+    Anything still unfinished after the timeout is caught by fail_orphaned_jobs
+    on the next start.
+    """
+    tasks = [j.task for j in _registry.values() if j.task is not None and not j.task.done()]
+    for task in tasks:
+        task.cancel()
+    if tasks:
+        await asyncio.wait(tasks, timeout=timeout_s)
