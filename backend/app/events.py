@@ -1,13 +1,13 @@
 """Stream event protocol between the backend and its clients.
 
-Every response from POST /api/chat is NDJSON: one JSON object per line, each with a
-"type" field. A stream is: one `conversation` event if the request started a new
-conversation, then zero or more `thinking` / `token` events, then exactly one
-`done` or `error`.
+GET /api/jobs/{id}/stream is SSE (`emit_sse`). Each event dict has a "type",
+sent as the SSE event name; the rest is the data. A chat reply's stream is:
+zero or more `thinking` / `token` events, then exactly one `done`, `error` or
+`cancelled`, then `end`. See docs/specs/"Job Execution.md" §6.
 
-The stream can stay open briefly after `done` (title generation for a new
-conversation). Clients treat `done` as the end of the reply and refetch the
-conversation list when the stream closes.
+`done` means the reply is saved: unlock send and refetch it. `end` comes after
+any follow-up work (a new conversation's title): refetch the conversation list
+and stop reading.
 
 Trimmed from the agents repo's events.py — the agent/tool events come back when
 the orchestrator does.
@@ -15,14 +15,6 @@ the orchestrator does.
 
 import json
 from typing import Literal, Required, TypedDict
-from uuid import UUID
-
-
-class ConversationEvent(TypedDict):
-    # First event when the request created a conversation: its id, so the client
-    # can address follow-up messages to it.
-    type: Literal["conversation"]
-    id: str
 
 
 class ThinkingEvent(TypedDict):
@@ -58,16 +50,31 @@ class ErrorEvent(TypedDict):
     message: str
 
 
-Event = ConversationEvent | ThinkingEvent | TokenEvent | DoneEvent | ErrorEvent
+class CancelledEvent(TypedDict):
+    # Terminal: the job was stopped on request (roadmap 1b step 4).
+    type: Literal["cancelled"]
 
 
-def emit(event: Event) -> str:
-    """Serialize one event as an NDJSON line."""
-    return json.dumps(event) + "\n"
+class EndEvent(TypedDict):
+    # Always last, after the terminal event and any follow-up work. No id.
+    type: Literal["end"]
 
 
-def conversation_event(conversation_id: UUID) -> ConversationEvent:
-    return {"type": "conversation", "id": str(conversation_id)}
+Event = ThinkingEvent | TokenEvent | DoneEvent | ErrorEvent | CancelledEvent | EndEvent
+
+
+def emit_sse(event_id: int | None, event: dict) -> str:
+    """Serialize one watched event as an SSE message.
+
+    The id is the log position a reconnect resumes from (Last-Event-ID); `end`
+    has none. A keepalive is an SSE comment, which clients ignore.
+    """
+    if event["type"] == "ping":
+        return ": ping\n\n"
+    lines = [] if event_id is None else [f"id: {event_id}"]
+    lines.append(f"event: {event['type']}")
+    lines.append(f"data: {json.dumps({k: v for k, v in event.items() if k != 'type'})}")
+    return "\n".join(lines) + "\n\n"
 
 
 def thinking_event(content: str) -> ThinkingEvent:

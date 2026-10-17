@@ -22,7 +22,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app import jobs, llm
 from app.api.conversations import get_owned_conversation
 from app.db import get_sessionmaker
-from app.events import Event, conversation_event, error_event
+from app.events import Event, error_event
 from app.models import Conversation, Message
 from app.schemas import ChatRequest
 from app.titles import generate_title, placeholder_title
@@ -41,8 +41,6 @@ class Turn:
     # The claimed job this turn runs as; the endpoint starts it.
     job_id: UUID
     conversation_id: UUID
-    # This request created the conversation: the client needs the id.
-    is_new: bool
     # No assistant message saved yet: the reply, if it succeeds, gets a title.
     is_first_reply: bool
     question: str
@@ -82,7 +80,6 @@ async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
     return Turn(
         job_id=job_id,
         conversation_id=conversation.id,
-        is_new=body.conversation_id is None,
         is_first_reply=not any(m.role == "assistant" for m in history),
         question=body.content,
         prompt=[
@@ -100,9 +97,6 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
     Runs detached from any request, so failures travel as a final `error`
     event — terminal, like `done`. The title runs after it as follow-up work.
     """
-    if turn.is_new:
-        yield conversation_event(turn.conversation_id)
-
     answer: list[str] = []
     try:
         async for event in llm.stream_chat(turn.prompt, turn.think):
@@ -135,8 +129,8 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
         yield error_event(_describe_llm_error(exc))
         return
 
-    # After `done`: the job's `end` (and the stream's close) waits for this, so
-    # the client's refetch on stream close sees the new title.
+    # After `done`: the job's `end` waits for this, so the client's refetch on
+    # `end` sees the new title.
     if turn.is_first_reply:
         await generate_title(turn.conversation_id, turn.question, "".join(answer))
 

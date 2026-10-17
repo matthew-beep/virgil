@@ -23,11 +23,13 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "202": {
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ChatStarted"
+                }
               }
             }
           },
@@ -177,6 +179,58 @@
         }
       }
     },
+    "/api/jobs/{job_id}/stream": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Stream Job",
+        "operationId": "stream_job_api_jobs__job_id__stream_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "last-event-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The job's events as SSE",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "404": {
+            "description": "Job not found, or not yours"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/model": {
       "get": {
         "tags": [
@@ -233,6 +287,27 @@
         ],
         "title": "ChatRequest",
         "description": "Send one message. History is never sent \u2014 the backend loads it."
+      },
+      "ChatStarted": {
+        "properties": {
+          "conversation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Conversation Id"
+          },
+          "job_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Job Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "conversation_id",
+          "job_id"
+        ],
+        "title": "ChatStarted",
+        "description": "The reply is running: follow it at GET /api/jobs/{job_id}/stream."
       },
       "ConversationDetail": {
         "properties": {
@@ -480,23 +555,18 @@
         ],
         "title": "ValidationError"
       },
-      "ConversationEvent": {
+      "CancelledEvent": {
         "properties": {
           "type": {
-            "const": "conversation",
+            "const": "cancelled",
             "title": "Type",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
             "type": "string"
           }
         },
         "required": [
-          "type",
-          "id"
+          "type"
         ],
-        "title": "ConversationEvent",
+        "title": "CancelledEvent",
         "type": "object"
       },
       "DoneEvent": {
@@ -547,6 +617,20 @@
           "type"
         ],
         "title": "DoneEvent",
+        "type": "object"
+      },
+      "EndEvent": {
+        "properties": {
+          "type": {
+            "const": "end",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "EndEvent",
         "type": "object"
       },
       "ErrorEvent": {
@@ -609,9 +693,6 @@
       "ChatEvent": {
         "anyOf": [
           {
-            "$ref": "#/components/schemas/ConversationEvent"
-          },
-          {
             "$ref": "#/components/schemas/ThinkingEvent"
           },
           {
@@ -622,6 +703,12 @@
           },
           {
             "$ref": "#/components/schemas/ErrorEvent"
+          },
+          {
+            "$ref": "#/components/schemas/CancelledEvent"
+          },
+          {
+            "$ref": "#/components/schemas/EndEvent"
           }
         ]
       }

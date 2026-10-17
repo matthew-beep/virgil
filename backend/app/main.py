@@ -13,6 +13,8 @@ from sqlalchemy import select
 
 from app import db, jobs
 from app.api import chat, conversations, health, model
+# Aliased: app.jobs (the job machinery) is imported above.
+from app.api import jobs as jobs_api
 from app.config import get_settings
 from app.models import User
 from app.request_context import RequestContextMiddleware, setup_logging
@@ -71,5 +73,6 @@ api = APIRouter(prefix="/api")
 api.include_router(chat.router)
 api.include_router(conversations.router)
 api.include_router(health.router)
+api.include_router(jobs_api.router)
 api.include_router(model.router)
 app.include_router(api)

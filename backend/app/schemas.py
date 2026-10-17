@@ -7,8 +7,8 @@ fields that aren't stored.
 
 FastAPI publishes these in its OpenAPI spec, which the frontend's TypeScript
 types are generated from (`python -m app.scripts.gen_openapi`, then
-`npm run gen:api`). The NDJSON stream events from POST /api/chat live in
-`events.py`; the script adds them to the spec.
+`npm run gen:api`). The SSE stream events from GET /api/jobs/{id}/stream live
+in `events.py`; the script adds them to the spec.
 """
 
 from datetime import datetime
@@ -27,6 +27,13 @@ class ChatRequest(BaseModel):
     # but stops a pasted megabyte before it reaches the database or the model.
     content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32_000)]
     think: bool = False
+
+
+class ChatStarted(BaseModel):
+    """The reply is running: follow it at GET /api/jobs/{job_id}/stream."""
+
+    conversation_id: UUID
+    job_id: UUID
 
 
 # --- System ------------------------------------------------------------------

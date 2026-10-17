@@ -367,8 +367,8 @@ Numbered by roadmap step. The generic job pieces are in Job Execution §12.
    - [x] `start_turn` claims the conversation and saves the question in one transaction (409); `run_turn` runs as the job body, title included; `POST /api/chat` still streams for now by relaying `job.watch()` as NDJSON (the frontend is unchanged)
    - [x] `active_job_id` in `GET /api/conversations/{id}`; regenerate the OpenAPI types
 3. **Stream and reconnect**:
-   - [ ] `POST /api/chat` returns `{conversation_id, job_id}` instead of streaming
-   - [ ] `status`, `cancelled` and `end` events in `events.py`; drop the `conversation` event
+   - [x] `POST /api/chat` returns `{conversation_id, job_id}` instead of streaming
+   - [x] `cancelled` and `end` events in `events.py`; drop the `conversation` event (`status` comes with the first job that sends one)
    - [ ] Frontend: `streamJob` in `lib/api` (SSE parsing, reconnect from the last id); `useChat` sends with POST then follows the stream; opens it on conversation open when `active_job_id` is set; 409 handling
 4. **Stop, partial save, regenerate**:
    - [ ] Shielded partial save with `stopped = true`; `DELETE` cancels a running job first

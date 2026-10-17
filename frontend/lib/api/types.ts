@@ -73,6 +73,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/{job_id}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream Job */
+        get: operations["stream_job_api_jobs__job_id__stream_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/model": {
         parameters: {
             query?: never;
@@ -108,6 +125,22 @@ export interface components {
              * @default false
              */
             think: boolean;
+        };
+        /**
+         * ChatStarted
+         * @description The reply is running: follow it at GET /api/jobs/{job_id}/stream.
+         */
+        ChatStarted: {
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
         };
         /** ConversationDetail */
         ConversationDetail: {
@@ -207,15 +240,13 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
-        /** ConversationEvent */
-        ConversationEvent: {
+        /** CancelledEvent */
+        CancelledEvent: {
             /**
              * Type
              * @constant
              */
-            type: "conversation";
-            /** Id */
-            id: string;
+            type: "cancelled";
         };
         /** DoneEvent */
         DoneEvent: {
@@ -242,6 +273,14 @@ export interface components {
             gen_tokens?: number;
             /** Gen Per Sec */
             gen_per_sec?: number;
+        };
+        /** EndEvent */
+        EndEvent: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "end";
         };
         /** ErrorEvent */
         ErrorEvent: {
@@ -273,7 +312,7 @@ export interface components {
             /** Content */
             content: string;
         };
-        ChatEvent: components["schemas"]["ConversationEvent"] | components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"];
+        ChatEvent: components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["CancelledEvent"] | components["schemas"]["EndEvent"];
     };
     responses: never;
     parameters: never;
@@ -297,12 +336,12 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ChatStarted"];
                 };
             };
             /** @description conversation_id not found, or not yours */
@@ -440,6 +479,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    stream_job_api_jobs__job_id__stream_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "last-event-id"?: number;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The job's events as SSE */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Job not found, or not yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

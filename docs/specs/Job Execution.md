@@ -236,7 +236,7 @@ Steps 2–3 land as roadmap step 2. Until roadmap step 3 adds the stream endpoin
 
 2. [x] Migration `c150f719b7bc`: `jobs`, `conversations.active_job_id` (§3); schema doc regenerated
 3. [x] Registry, `start_job` with the atomic claim, the task wrapper (deadline, catch-all, `job_id`), shutdown and startup cleanup (§4, §8); the log, `publish` and `watch()` with joining and positions (§5)
-4. [ ] `GET /api/jobs/{id}/stream` as SSE: `Last-Event-ID`, the eviction fallback, keepalive (§6)
+4. [x] `GET /api/jobs/{id}/stream` as SSE: `Last-Event-ID`, the eviction fallback, keepalive (§6)
 5. [ ] `POST /api/jobs/{id}/cancel` (§7)
 
 ## 13. Open questions

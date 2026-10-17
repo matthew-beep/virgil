@@ -7,7 +7,7 @@ then, from frontend/:  npm run gen:api
 
 Builds the spec from the app's routes without starting it — no database or
 llama-server needed. FastAPI's spec covers request and response bodies; the
-NDJSON stream events (`events.py`) aren't part of any endpoint's schema, so
+SSE stream events (`events.py`) aren't part of any endpoint's schema, so
 they're added here as `ChatEvent` and its members. Commit the output with the
 backend change that caused it.
 """
