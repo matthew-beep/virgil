@@ -1,8 +1,9 @@
 // Public surface of lib/api. Import from "@/lib/api", not from the files inside.
 
 export { ApiError, NetworkError, createApiClient, type ApiClient } from "./client";
-export { streamChat } from "./chat";
+export { sendMessage } from "./chat";
 export { deleteConversation, getConversation, listConversations } from "./conversations";
+export { streamJob, type StreamJobOptions } from "./jobs";
 export { getHealth, getModel } from "./system";
 
 import type { components } from "./types";
@@ -10,6 +11,7 @@ import type { components } from "./types";
 // Short names for the generated types (lib/api/types.ts — run `npm run gen:api`).
 type Schemas = components["schemas"];
 export type ChatRequest = Schemas["ChatRequest"];
+export type ChatStarted = Schemas["ChatStarted"];
 export type ChatEvent = Schemas["ChatEvent"];
 export type DoneEvent = Schemas["DoneEvent"];
 export type ConversationSummary = Schemas["ConversationSummary"];

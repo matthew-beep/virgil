@@ -20,7 +20,7 @@ export default function ChatView() {
   // Always set here: ChatView only renders under /c/[id].
   const routeId = useActiveConversationId()!;
   const router = useRouter();
-  const { conversationId, status, messages, streaming, send, stop } = useChat(routeId, (id) =>
+  const { conversationId, status, messages, streaming, reconnecting, send, stop } = useChat(routeId, (id) =>
     router.replace(`/c/${id}`),
   );
 
@@ -57,8 +57,13 @@ export default function ChatView() {
     }
     if (!input.trim()) return;
     anchorPending.current = true;
-    send(input, think);
+    const text = input;
     setInput("");
+    // Not sent (a reply is already running): put the text back, unless the user
+    // has started typing something else.
+    send(text, think).then((sent) => {
+      if (!sent) setInput((current) => current || text);
+    });
   }
 
   return (
@@ -90,6 +95,7 @@ export default function ChatView() {
                     key={msg.key}
                     msg={msg}
                     streaming={streaming && msg === messages[messages.length - 1]}
+                    reconnecting={reconnecting && msg === messages[messages.length - 1]}
                   />
                 ),
               )}
@@ -130,7 +136,15 @@ function toTurns(messages: ChatMessage[]): ChatMessage[][] {
   return turns;
 }
 
-function AssistantMessage({ msg, streaming }: { msg: ChatMessage; streaming: boolean }) {
+function AssistantMessage({
+  msg,
+  streaming,
+  reconnecting,
+}: {
+  msg: ChatMessage;
+  streaming: boolean;
+  reconnecting: boolean;
+}) {
   return (
     <div className="assistant">
       {msg.thinking && (
@@ -146,6 +160,7 @@ function AssistantMessage({ msg, streaming }: { msg: ChatMessage; streaming: boo
       ) : (
         streaming && !msg.thinking && <div className="stats">…</div>
       )}
+      {reconnecting && <div className="stats">Reconnecting…</div>}
       {msg.error && <div className="error">{msg.error}</div>}
       {msg.stats && <StatsLine stats={msg.stats} />}
     </div>

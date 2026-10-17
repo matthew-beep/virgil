@@ -369,7 +369,7 @@ Numbered by roadmap step. The generic job pieces are in Job Execution §12.
 3. **Stream and reconnect**:
    - [x] `POST /api/chat` returns `{conversation_id, job_id}` instead of streaming
    - [x] `cancelled` and `end` events in `events.py`; drop the `conversation` event (`status` comes with the first job that sends one)
-   - [ ] Frontend: `streamJob` in `lib/api` (SSE parsing, reconnect from the last id); `useChat` sends with POST then follows the stream; opens it on conversation open when `active_job_id` is set; 409 handling
+   - [x] Frontend: `streamJob` in `lib/api` (SSE parsing, reconnect from the last id); `useChat` sends with POST then follows the stream; opens it on conversation open when `active_job_id` is set; 409 handling
 4. **Stop, partial save, regenerate**:
    - [ ] Shielded partial save with `stopped = true`; `DELETE` cancels a running job first
    - [ ] `POST /api/conversations/{id}/regenerate`

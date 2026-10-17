@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, NetworkError, streamChat, type DoneEvent, type Message } from "@/lib/api";
+import { ApiError, NetworkError, sendMessage, streamJob, type DoneEvent, type Message } from "@/lib/api";
 
 import { useApi } from "./ApiProvider";
 import { queryKeys } from "./queryKeys";
@@ -22,16 +22,21 @@ export type ChatMessage = {
 
 export type ChatStatus = "loading" | "not-found" | "load-error" | "ready";
 
-type Stream = { controller: AbortController };
+// One reply this screen is following. `jobId` is null until POST /api/chat answers.
+type Stream = { controller: AbortController; jobId: string | null };
+
+// Shown when the user stops following a reply. Until stop cancels the job
+// (roadmap 1b step 4), the reply keeps running on the server and is saved.
+const STOPPED_WATCHING = "Stopped watching. The reply is still running and will appear when you reopen this chat.";
 
 // The chat on screen: its messages, the reply streaming into it, and sending.
 //
 // `routeId` is the conversation the URL points at ("new" for a blank chat).
-// Phase 1a: the request that streams the reply is also what runs the model, so
-// this hook must stay mounted while the URL changes from /c/new to /c/{id} on
-// the first send — it lives in app/c/layout.tsx for that reason. Switching to a
-// different conversation cancels a reply in progress.
-// See docs/specs/"Conversations and Chat.md" §5.
+// A reply runs as a job on the server: sending starts it (POST /api/chat) and
+// the screen follows its events (streamJob). Opening a conversation with a
+// reply running joins it. Leaving stops only the following; the job runs on.
+// The hook lives in app/c/layout.tsx so it stays mounted while the URL changes
+// from /c/new to /c/{id} on the first send. See docs/specs/"Conversations and Chat.md" §6.
 export function useChat(routeId: string, onCreated: (id: string) => void) {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -44,8 +49,11 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [streaming, setStreaming] = useState(false);
+  // The stream dropped and streamJob is reconnecting.
+  const [reconnecting, setReconnecting] = useState(false);
   const streamRef = useRef<Stream | null>(null);
   const nextKey = useRef(0);
+  const key = useCallback(() => `local-${nextKey.current++}`, []);
   // Latest callback without re-creating `send` when the caller passes a new function.
   const onCreatedRef = useRef(onCreated);
   useEffect(() => {
@@ -57,12 +65,19 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
     [queryClient],
   );
 
-  // Abort the reply in progress (if any) and stop listening to it.
+  // Show the conversation as the server has it, joining its reply if one is running.
+  const reload = useCallback(() => {
+    setLoadedId(null);
+    queryClient.invalidateQueries({ queryKey: queryKeys.conversation(shownIdRef.current), exact: true });
+  }, [queryClient]);
+
+  // Stop following the reply in progress (if any). The job itself runs on.
   const cancelStream = useCallback(() => {
     const stream = streamRef.current;
     streamRef.current = null;
     stream?.controller.abort();
     setStreaming(false);
+    setReconnecting(false);
   }, []);
 
   // The URL now points at a different conversation than the one on screen: switch.
@@ -77,44 +92,18 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
 
   useEffect(() => cancelStream, [cancelStream]);
 
-  // Load a conversation's saved messages when it's opened.
-  const needsLoad = shownId !== "new" && loadedId !== shownId;
-  const conversation = useConversation(needsLoad ? shownId : null);
-  const { data, isFetching, error } = conversation;
-  useEffect(() => {
-    // Wait out a background refetch so a stale cached copy is never shown, and
-    // don't fall back to one when that refetch fails: the model sees the server's
-    // history, so the screen must too.
-    if (needsLoad && data?.id === shownId && !isFetching && !error) {
-      setMessages(data.messages.map(fromSaved));
-      setLoadedId(shownId);
-    }
-  }, [needsLoad, data, isFetching, error, shownId]);
-
-  const status: ChatStatus =
-    shownId === "new" || loadedId === shownId
-      ? "ready"
-      : error instanceof ApiError && error.status === 404
-        ? "not-found"
-        : error
-          ? "load-error"
-          : "loading";
-
-  const send = useCallback(
-    async (text: string, think: boolean) => {
-      const content = text.trim();
-      if (!content || streamRef.current) return;
-
-      const stream: Stream = { controller: new AbortController() };
-      streamRef.current = stream;
+  // Read a reply job's events into the last message (an assistant message the
+  // caller has already added) until `end`.
+  const follow = useCallback(
+    async (stream: Stream, jobId: string) => {
+      stream.jobId = jobId;
       // False once this reply finished, was stopped, or the user switched away.
       const isCurrent = () => streamRef.current === stream;
-      // Patch the in-progress assistant message (always the last one).
       const updateLast = (patch: (m: ChatMessage) => ChatMessage) => {
         if (!isCurrent()) return;
         setMessages((prev) => (prev.length ? [...prev.slice(0, -1), patch(prev[prev.length - 1])] : prev));
       };
-      // done/error ends the reply. The stream can stay open a moment longer
+      // done/error/cancelled ends the reply. The stream stays open until `end`
       // (title generation), but the composer unlocks now.
       let finished = false;
       const finish = () => {
@@ -122,35 +111,16 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
         if (isCurrent()) {
           streamRef.current = null;
           setStreaming(false);
+          setReconnecting(false);
         }
       };
 
-      const key = () => `local-${nextKey.current++}`;
-      setMessages((prev) => [
-        ...prev,
-        { key: key(), role: "user", content },
-        { key: key(), role: "assistant", content: "" },
-      ]);
-      setStreaming(true);
-
-      const conversationId = shownIdRef.current === "new" ? undefined : shownIdRef.current;
       try {
-        for await (const event of streamChat(
-          api,
-          { conversation_id: conversationId, content, think },
-          stream.controller.signal,
-        )) {
+        for await (const event of streamJob(api, jobId, {
+          signal: stream.controller.signal,
+          onReconnecting: (on) => isCurrent() && setReconnecting(on),
+        })) {
           switch (event.type) {
-            case "conversation":
-              if (!isCurrent()) break;
-              // Point the screen at the new conversation before the URL changes, so
-              // the URL catching up isn't treated as a switch.
-              shownIdRef.current = event.id;
-              setShownId(event.id);
-              setLoadedId(event.id);
-              refreshList();
-              onCreatedRef.current(event.id);
-              break;
             case "thinking":
               updateLast((m) => ({ ...m, thinking: (m.thinking ?? "") + event.content }));
               break;
@@ -158,6 +128,13 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
               updateLast((m) => ({ ...m, content: m.content + event.content }));
               break;
             case "done":
+              // No stats: the job had left the server's memory, and this `done`
+              // was rebuilt from its row with none of the reply. Load the saved one.
+              if (event.finish_reason === undefined) {
+                if (isCurrent()) reload();
+                finish();
+                break;
+              }
               updateLast((m) => ({
                 ...m,
                 stats: event,
@@ -172,15 +149,20 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
               updateLast((m) => ({ ...m, error: event.message }));
               finish();
               break;
+            case "cancelled":
+              updateLast((m) => ({ ...m, error: "Stopped." }));
+              finish();
+              break;
           }
         }
-        // The backend always ends with done/error; if not, the connection dropped mid-reply.
-        if (!finished) throw new Error("The connection dropped mid-reply.");
       } catch (err) {
         // After done/error the reply is complete; losing the connection during title
         // generation doesn't matter (the placeholder title stays).
         if (!finished) {
-          updateLast((m) => ({ ...m, error: stream.controller.signal.aborted ? "Stopped." : describe(err) }));
+          updateLast((m) => ({
+            ...m,
+            error: stream.controller.signal.aborted ? STOPPED_WATCHING : describe(err),
+          }));
         }
       } finally {
         finish();
@@ -188,13 +170,112 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
         refreshList();
       }
     },
-    [api, refreshList],
+    [api, refreshList, reload],
   );
 
-  // Stop the reply in progress. Phase 1a: the partial reply isn't saved.
+  // Load a conversation's saved messages when it's opened, and join its reply
+  // if one is running: the stream starts with the reply so far, then goes live.
+  const needsLoad = shownId !== "new" && loadedId !== shownId;
+  const conversation = useConversation(needsLoad ? shownId : null);
+  const { data, isFetching, error } = conversation;
+  useEffect(() => {
+    // Wait out a background refetch so a stale cached copy is never shown, and
+    // don't fall back to one when that refetch fails: the model sees the server's
+    // history, so the screen must too.
+    if (!(needsLoad && data?.id === shownId && !isFetching && !error)) return;
+    const saved = data.messages.map(fromSaved);
+    setLoadedId(shownId);
+    const jobId = data.active_job_id;
+    if (!jobId) {
+      setMessages(saved);
+      return;
+    }
+    setMessages([...saved, { key: key(), role: "assistant", content: "" }]);
+    // Already following it (StrictMode runs this effect twice in development).
+    if (streamRef.current?.jobId === jobId) return;
+    cancelStream();
+    const stream: Stream = { controller: new AbortController(), jobId };
+    streamRef.current = stream;
+    setStreaming(true);
+    follow(stream, jobId);
+  }, [needsLoad, data, isFetching, error, shownId, key, cancelStream, follow]);
+
+  const status: ChatStatus =
+    shownId === "new" || loadedId === shownId
+      ? "ready"
+      : error instanceof ApiError && error.status === 404
+        ? "not-found"
+        : error
+          ? "load-error"
+          : "loading";
+
+  // Send a message and follow its reply. Resolves false when it wasn't sent
+  // because a reply is already running (another tab): the screen then joins
+  // that reply, and the caller can put the text back in the input.
+  const send = useCallback(
+    async (text: string, think: boolean): Promise<boolean> => {
+      const content = text.trim();
+      if (!content || streamRef.current) return true;
+
+      const stream: Stream = { controller: new AbortController(), jobId: null };
+      streamRef.current = stream;
+      setMessages((prev) => [
+        ...prev,
+        { key: key(), role: "user", content },
+        { key: key(), role: "assistant", content: "" },
+      ]);
+      setStreaming(true);
+
+      const isNew = shownIdRef.current === "new";
+      let started;
+      try {
+        started = await sendMessage(api, {
+          conversation_id: isNew ? undefined : shownIdRef.current,
+          content,
+          think,
+        });
+      } catch (err) {
+        if (streamRef.current !== stream) return true;
+        streamRef.current = null;
+        setStreaming(false);
+        if (err instanceof ApiError && err.status === 409) {
+          // Nothing was saved. Drop the two messages just added and join the running reply.
+          setMessages((prev) => prev.slice(0, -2));
+          reload();
+          return false;
+        }
+        setMessages((prev) => [...prev.slice(0, -1), { ...prev[prev.length - 1], error: describe(err) }]);
+        return true;
+      }
+
+      // Switched to another conversation while sending: the reply runs on
+      // without this screen. A new conversation still needs to reach the list.
+      if (streamRef.current !== stream) {
+        refreshList();
+        return true;
+      }
+      if (isNew) {
+        const id = started.conversation_id;
+        // Point the screen at the new conversation before the URL changes, so
+        // the URL catching up isn't treated as a switch.
+        shownIdRef.current = id;
+        setShownId(id);
+        setLoadedId(id);
+        refreshList();
+        onCreatedRef.current(id);
+      }
+      // Stop pressed while sending: streamJob sees the aborted signal at once.
+      await follow(stream, started.job_id);
+      return true;
+    },
+    [api, key, follow, refreshList, reload],
+  );
+
+  // Stop following the reply in progress. Until stop is built (roadmap 1b
+  // step 4) the job runs on and saves the reply.
   const stop = useCallback(() => streamRef.current?.controller.abort(), []);
 
-  return { conversationId: shownId, status, messages, streaming, send, stop };
+  return { conversationId: shownId, status, messages, streaming, reconnecting, send, stop };
 }
 
 function fromSaved(m: Message): ChatMessage {

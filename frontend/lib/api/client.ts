@@ -15,6 +15,8 @@ export type RequestOptions = {
   method?: string;
   body?: unknown;
   signal?: AbortSignal;
+  // Extra request headers (a job stream's Last-Event-ID).
+  headers?: Record<string, string>;
   // Abort after this long. Implemented here rather than with AbortSignal.timeout,
   // which React Native doesn't have.
   timeoutMs?: number;
@@ -22,7 +24,7 @@ export type RequestOptions = {
 
 export type ApiClient = {
   // The raw Response, whatever its status — for callers that read non-2xx bodies
-  // (health's 503) or stream the body (chat).
+  // (health's 503) or stream the body (a job's events).
   request(path: string, options?: RequestOptions): Promise<Response>;
   // Parsed JSON from a 2xx response; anything else throws ApiError.
   json<T>(path: string, options?: RequestOptions): Promise<T>;
@@ -50,10 +52,10 @@ export class NetworkError extends Error {
 }
 
 export function createApiClient({ baseUrl, fetch: fetchImpl = fetch }: ApiClientOptions): ApiClient {
-  async function request(path: string, { method = "GET", body, signal, timeoutMs }: RequestOptions = {}) {
+  async function request(path: string, { method = "GET", body, signal, headers, timeoutMs }: RequestOptions = {}) {
     const controller = new AbortController();
     // Stays attached after the headers arrive: aborting must also stop a body
-    // that's still streaming (the chat reply).
+    // that's still streaming (a job's events).
     signal?.addEventListener("abort", () => controller.abort(), { once: true });
     if (signal?.aborted) controller.abort();
     let timedOut = false;
@@ -67,7 +69,7 @@ export function createApiClient({ baseUrl, fetch: fetchImpl = fetch }: ApiClient
     try {
       return await fetchImpl(`${baseUrl}${path}`, {
         method,
-        headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+        headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
         cache: "no-store",
