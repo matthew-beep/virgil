@@ -695,3 +695,45 @@ a.sb-conv:not(.active):hover {
 .sb-convs > div + div {
   margin-top: 14px;
 }
+
+/* ---- Theme switcher (dev only, ThemeSwitcher.tsx) ---- */
+
+.theme-switcher {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 100;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--glass-raised);
+  backdrop-filter: var(--blur-chip);
+  -webkit-backdrop-filter: var(--blur-chip);
+  box-shadow: var(--shadow-chip);
+}
+
+.theme-switcher button {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-4);
+  font: var(--text-label);
+  cursor: pointer;
+}
+
+.theme-switcher button:hover {
+  color: var(--ink-1);
+}
+
+.theme-switcher button.active {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--ink-1);
+}
+
+.theme-switcher button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
