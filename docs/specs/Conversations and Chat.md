@@ -44,7 +44,7 @@ Sections describe the 1b design. Where 1a, as built today, differs, it says so.
 | `POST /api/conversations/{id}/regenerate` | Answer the conversation's unanswered last question again (1b) |
 | `GET /api/conversations` | Sidebar list |
 | `GET /api/conversations/{id}` | One conversation, its messages and its running job |
-| `DELETE /api/conversations/{id}` | Delete; messages go with it (`ON DELETE CASCADE`) |
+| `DELETE /api/conversations/{id}` | Delete; messages go with it (`ON DELETE CASCADE`). 409 while a reply is running |
 | `GET /api/jobs/{id}/stream`, `POST /api/jobs/{id}/cancel` | Follow or stop a reply: [Job Execution](Job%20Execution.md) §6–7 |
 | `GET /api/health`, `GET /api/model` | Health and model info |
 
@@ -155,7 +155,7 @@ The system prompt stays server-side and is never stored. Thinking content isn't 
 - **Cut short = stop, model error partway, or deadline.** The body's `finally` saves the answer text so far with `stopped = true`, inside `asyncio.shield` (Job Execution §7). Nothing is saved if there's no answer text yet (stopped while thinking).
 - **Empty answer.** A completed reply with no answer text (possible with thinking on: `finish_reason: "length"` while still thinking) saves nothing and ends `error` ("The model ran out of room before answering."). Regenerate is offered.
 - **Truncated by length.** A reply with answer text and `finish_reason: "length"` is saved with `truncated = true`, so the marker survives a reload.
-- **Deleted mid-reply.** `DELETE /api/conversations/{id}` cancels the running job first (and waits for it), then deletes. A save that still hits a foreign-key error is logged, not surfaced.
+- **Deleted mid-reply.** `DELETE /api/conversations/{id}` returns **409** while a reply is running (`active_job_id` set); stop it first. Decided Oct 17, 2026, over cancelling the job inside the delete: a delete never discards a reply as a side effect.
 
 Verify the cut-short path for real: start a long reply with curl, cancel it partway, check the row has `stopped = true`.
 
@@ -371,7 +371,7 @@ Numbered by roadmap step. The generic job pieces are in Job Execution §12.
    - [x] `cancelled` and `end` events in `events.py`; drop the `conversation` event (`status` comes with the first job that sends one)
    - [x] Frontend: `streamJob` in `lib/api` (SSE parsing, reconnect from the last id); `useChat` sends with POST then follows the stream; opens it on conversation open when `active_job_id` is set; 409 handling
 4. **Stop, partial save, regenerate**:
-   - [ ] Shielded partial save with `stopped = true`; `DELETE` cancels a running job first
+   - [x] Shielded partial save with `stopped = true` (stop, model error partway, deadline, clean shutdown); `DELETE` returns 409 while a reply is running
    - [ ] `POST /api/conversations/{id}/regenerate`
    - [ ] Frontend: Stop calls cancel; "stopped" marker; inline errors with Regenerate
 5. **Reply reserve**:

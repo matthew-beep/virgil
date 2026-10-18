@@ -66,9 +66,9 @@ async def stream_chat(messages: list[dict], think: bool) -> AsyncIterator[Event]
         extra_body={"chat_template_kwargs": {"enable_thinking": think}},
     )
 
-    # `async with` closes the HTTP stream on exit — including when the client
-    # disconnects mid-reply and FastAPI cancels this generator, which lets
-    # llama-server notice and stop generating instead of finishing to nobody.
+    # `async with` closes the HTTP stream on exit — including when the job is
+    # cancelled mid-reply (stop, deadline, shutdown), which lets llama-server
+    # notice and stop generating instead of finishing to nobody.
     async with stream:
         async for chunk in stream:
             if chunk.choices:

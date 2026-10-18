@@ -1,19 +1,20 @@
-"""GET /api/jobs/{id}/stream — follow a job's events as SSE.
+"""/api/jobs — follow a job's events as SSE, or stop it.
 
-A first connection starts at the beginning of the log; a reconnect sends
-Last-Event-ID and gets only what came after. A job that's left the registry is
-answered from its jobs row. See docs/specs/"Job Execution.md" §6.
+GET /{id}/stream: a first connection starts at the beginning of the log; a
+reconnect sends Last-Event-ID and gets only what came after. A job that's left
+the registry is answered from its jobs row. POST /{id}/cancel stops a running
+job. See docs/specs/"Job Execution.md" §6–7.
 """
 
 from collections.abc import AsyncIterator
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
-from app import models
+from app import jobs, models
 from app.auth import CurrentUserId
 from app.db import get_sessionmaker
 from app.events import emit_sse, error_event
@@ -54,10 +55,7 @@ async def stream_job(
     else:
         # Finished and past its grace period, or from before a restart: only
         # the row is left.
-        async with get_sessionmaker()() as session:
-            row = await session.scalar(
-                select(models.Job).where(models.Job.id == job_id, models.Job.user_id == user_id)
-            )
+        row = await _load_row(job_id, user_id)
         if row is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
         events = _from_row(row)
@@ -67,6 +65,24 @@ async def stream_job(
         # Keep proxies from buffering the stream into one lump.
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.post("/{job_id}/cancel", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND)
+async def cancel_job(job_id: JobIdPath, user_id: CurrentUserId) -> Response:
+    """Stop a running job. Returns once it has recorded how it ended (up to
+    ~5s), so a refetch right after sees what it saved. A finished job is a no-op.
+    """
+    job = get_job(job_id)
+    if job is not None and job.user_id == user_id:
+        await jobs.cancel(job)
+    elif await _load_row(job_id, user_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+async def _load_row(job_id: UUID, user_id: UUID) -> models.Job | None:
+    async with get_sessionmaker()() as session:
+        return await session.scalar(select(models.Job).where(models.Job.id == job_id, models.Job.user_id == user_id))
 
 
 async def _from_row(row: models.Job) -> AsyncIterator[Watched]:

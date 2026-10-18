@@ -5,11 +5,12 @@ database work up front (where a 404 or 409 can still be a real HTTP status) and
 claims the conversation for a job; `run_turn` is that job's body, yielding
 event dicts into the job's log. See docs/specs/"Conversations and Chat.md" §4.
 
-Not yet: stop. A reply cut short (model error, deadline, backend restart) is
-lost and only the question remains — `messages.stopped` stays false until stop
-is built. Closing the tab no longer cuts it short: the job runs on.
+A reply cut short (stop, a model error partway, the deadline, a clean
+shutdown) keeps the answer text it had, saved with `messages.stopped = true`.
+Closing the tab doesn't cut it short: the job runs on.
 """
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
@@ -98,6 +99,9 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
     event — terminal, like `done`. The title runs after it as follow-up work.
     """
     answer: list[str] = []
+    # True once the reply has been dealt with: saved, reported empty, or kept
+    # as cut short. Reaching `finally` without it means the reply was cut short.
+    settled = False
     try:
         async for event in llm.stream_chat(turn.prompt, turn.think):
             if event["type"] == "token":
@@ -107,6 +111,7 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
                 continue
 
             _log_done(event, turn.think)
+            settled = True
             reply = "".join(answer)
             if not reply:
                 # Possible with thinking on: the token budget ran out mid-thought.
@@ -126,8 +131,16 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
                 return
             yield event
     except openai.APIError as exc:
+        # Possibly partway through the reply: keep what arrived before reporting it.
+        settled = True
+        await _keep_cut_short(turn.conversation_id, answer)
         yield error_event(_describe_llm_error(exc))
         return
+    finally:
+        # Stop, the deadline or shutdown: a CancelledError (or the job closing
+        # this generator) is passing through.
+        if not settled:
+            await _keep_cut_short(turn.conversation_id, answer)
 
     # After `done`: the job's `end` waits for this, so the client's refetch on
     # `end` sees the new title.
@@ -135,10 +148,28 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
         await generate_title(turn.conversation_id, turn.question, "".join(answer))
 
 
-async def _save_reply(conversation_id: UUID, content: str) -> None:
+async def _keep_cut_short(conversation_id: UUID, answer: list[str]) -> None:
+    """Save the answer text so far with stopped = true. Nothing if there's none
+    yet (cut short while thinking).
+
+    Shielded: a second cancel (stop again, the deadline, shutdown) can't
+    interrupt the write. If one arrives, this await raises at once but the save
+    itself runs to the end.
+    """
+    if not answer:
+        return
+    try:
+        await asyncio.shield(_save_reply(conversation_id, "".join(answer), stopped=True))
+    except SQLAlchemyError:
+        logger.exception("saving the cut-short reply failed")
+
+
+async def _save_reply(conversation_id: UUID, content: str, *, stopped: bool = False) -> None:
     model = await llm.get_model_name()
     async with get_sessionmaker()() as session:
-        session.add(Message(conversation_id=conversation_id, role="assistant", content=content, model=model))
+        session.add(
+            Message(conversation_id=conversation_id, role="assistant", content=content, model=model, stopped=stopped)
+        )
         await session.execute(
             update(Conversation).where(Conversation.id == conversation_id).values(updated_at=func.now())
         )

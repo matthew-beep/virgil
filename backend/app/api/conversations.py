@@ -78,14 +78,25 @@ async def get_conversation(
     return ConversationDetail.model_validate(conversation)
 
 
-@router.delete("/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND)
+@router.delete(
+    "/{conversation_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={**NOT_FOUND, status.HTTP_409_CONFLICT: {"description": "A reply is running in this conversation"}},
+)
 async def delete_conversation(conversation_id: ConversationIdPath, session: SessionDep, user_id: CurrentUserId) -> Response:
-    # One statement, ownership in the WHERE. Postgres's ON DELETE CASCADE removes
-    # the messages.
+    # One statement, ownership in the WHERE, and only while no reply is running:
+    # a running reply would go on to save into the deleted conversation. Stop it
+    # first. Postgres's ON DELETE CASCADE removes the messages.
     result = await session.execute(
-        delete(Conversation).where(Conversation.id == conversation_id, Conversation.user_id == user_id)
+        delete(Conversation).where(
+            Conversation.id == conversation_id,
+            Conversation.user_id == user_id,
+            Conversation.active_job_id.is_(None),
+        )
     )
     if result.rowcount == 0:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found")
+        # Not deleted: either it isn't there (or isn't yours), or it's busy.
+        await get_owned_conversation(session, conversation_id, user_id)
+        raise HTTPException(status.HTTP_409_CONFLICT, "A reply is running in this conversation. Stop it first.")
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

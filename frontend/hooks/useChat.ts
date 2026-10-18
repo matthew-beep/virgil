@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, NetworkError, sendMessage, streamJob, type DoneEvent, type Message } from "@/lib/api";
+import { ApiError, NetworkError, cancelJob, sendMessage, streamJob, type DoneEvent, type Message } from "@/lib/api";
 
 import { useApi } from "./ApiProvider";
 import { queryKeys } from "./queryKeys";
@@ -18,23 +18,23 @@ export type ChatMessage = {
   thinking?: string;
   stats?: DoneEvent;
   error?: string;
+  // Cut short by stop; what's shown is what was saved.
+  stopped?: boolean;
 };
 
 export type ChatStatus = "loading" | "not-found" | "load-error" | "ready";
 
-// One reply this screen is following. `jobId` is null until POST /api/chat answers.
-type Stream = { controller: AbortController; jobId: string | null };
-
-// Shown when the user stops following a reply. Until stop cancels the job
-// (roadmap 1b step 4), the reply keeps running on the server and is saved.
-const STOPPED_WATCHING = "Stopped watching. The reply is still running and will appear when you reopen this chat.";
+// One reply this screen is following. `jobId` is null until POST /api/chat
+// answers; `stopRequested` is set if Stop was pressed before that.
+type Stream = { controller: AbortController; jobId: string | null; stopRequested: boolean };
 
 // The chat on screen: its messages, the reply streaming into it, and sending.
 //
 // `routeId` is the conversation the URL points at ("new" for a blank chat).
 // A reply runs as a job on the server: sending starts it (POST /api/chat) and
 // the screen follows its events (streamJob). Opening a conversation with a
-// reply running joins it. Leaving stops only the following; the job runs on.
+// reply running joins it. Stop cancels the job (the partial reply is saved);
+// leaving the conversation only stops following, and the job runs on.
 // The hook lives in app/c/layout.tsx so it stays mounted while the URL changes
 // from /c/new to /c/{id} on the first send. See docs/specs/"Conversations and Chat.md" §6.
 export function useChat(routeId: string, onCreated: (id: string) => void) {
@@ -92,6 +92,22 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
 
   useEffect(() => cancelStream, [cancelStream]);
 
+  // Ask the server to stop a job. If it can't be reached, at least stop
+  // following, so the composer unlocks.
+  const requestCancel = useCallback(
+    (stream: Stream, jobId: string) => {
+      cancelJob(api, jobId).catch(() => {
+        if (streamRef.current !== stream) return;
+        setMessages((prev) => [
+          ...prev.slice(0, -1),
+          { ...prev[prev.length - 1], error: "Couldn't reach the backend to stop the reply." },
+        ]);
+        cancelStream();
+      });
+    },
+    [api, cancelStream],
+  );
+
   // Read a reply job's events into the last message (an assistant message the
   // caller has already added) until `end`.
   const follow = useCallback(
@@ -106,6 +122,10 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
       // done/error/cancelled ends the reply. The stream stays open until `end`
       // (title generation), but the composer unlocks now.
       let finished = false;
+      // Answer text arrived on this stream. A stop with none saved nothing
+      // (stopped while thinking, or the job had left the server's memory and
+      // `cancelled` came from its row): show the conversation as saved.
+      let gotAnswer = false;
       const finish = () => {
         finished = true;
         if (isCurrent()) {
@@ -125,11 +145,11 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
               updateLast((m) => ({ ...m, thinking: (m.thinking ?? "") + event.content }));
               break;
             case "token":
+              gotAnswer = true;
               updateLast((m) => ({ ...m, content: m.content + event.content }));
               break;
             case "done":
-              // No stats: the job had left the server's memory, and this `done`
-              // was rebuilt from its row with none of the reply. Load the saved one.
+              // No stats: rebuilt from the jobs row with none of the reply.
               if (event.finish_reason === undefined) {
                 if (isCurrent()) reload();
                 finish();
@@ -150,7 +170,11 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
               finish();
               break;
             case "cancelled":
-              updateLast((m) => ({ ...m, error: "Stopped." }));
+              if (!gotAnswer) {
+                if (isCurrent()) reload();
+              } else {
+                updateLast((m) => ({ ...m, stopped: true }));
+              }
               finish();
               break;
           }
@@ -159,10 +183,8 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
         // After done/error the reply is complete; losing the connection during title
         // generation doesn't matter (the placeholder title stays).
         if (!finished) {
-          updateLast((m) => ({
-            ...m,
-            error: stream.controller.signal.aborted ? STOPPED_WATCHING : describe(err),
-          }));
+          // Aborted = the user switched away; nothing to show.
+          if (!stream.controller.signal.aborted) updateLast((m) => ({ ...m, error: describe(err) }));
         }
       } finally {
         finish();
@@ -194,7 +216,7 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
     // Already following it (StrictMode runs this effect twice in development).
     if (streamRef.current?.jobId === jobId) return;
     cancelStream();
-    const stream: Stream = { controller: new AbortController(), jobId };
+    const stream: Stream = { controller: new AbortController(), jobId, stopRequested: false };
     streamRef.current = stream;
     setStreaming(true);
     follow(stream, jobId);
@@ -217,7 +239,7 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
       const content = text.trim();
       if (!content || streamRef.current) return true;
 
-      const stream: Stream = { controller: new AbortController(), jobId: null };
+      const stream: Stream = { controller: new AbortController(), jobId: null, stopRequested: false };
       streamRef.current = stream;
       setMessages((prev) => [
         ...prev,
@@ -264,22 +286,29 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
         refreshList();
         onCreatedRef.current(id);
       }
-      // Stop pressed while sending: streamJob sees the aborted signal at once.
+      // Stop pressed while sending: cancel now that there's a job to cancel.
+      if (stream.stopRequested) requestCancel(stream, started.job_id);
       await follow(stream, started.job_id);
       return true;
     },
-    [api, key, follow, refreshList, reload],
+    [api, key, follow, refreshList, reload, requestCancel],
   );
 
-  // Stop following the reply in progress. Until stop is built (roadmap 1b
-  // step 4) the job runs on and saves the reply.
-  const stop = useCallback(() => streamRef.current?.controller.abort(), []);
+  // Stop the reply in progress: cancel the job and keep following, so the
+  // stream ends with `cancelled` once the partial reply is saved.
+  const stop = useCallback(() => {
+    const stream = streamRef.current;
+    if (!stream || stream.stopRequested) return;
+    stream.stopRequested = true;
+    // Still sending: send() cancels once the job id arrives.
+    if (stream.jobId) requestCancel(stream, stream.jobId);
+  }, [requestCancel]);
 
   return { conversationId: shownId, status, messages, streaming, reconnecting, send, stop };
 }
 
 function fromSaved(m: Message): ChatMessage {
-  return { key: String(m.id), role: m.role, content: m.content };
+  return { key: String(m.id), role: m.role, content: m.content, stopped: m.stopped };
 }
 
 function describe(err: unknown): string {

@@ -237,7 +237,7 @@ Steps 2–3 land as roadmap step 2. Until roadmap step 3 adds the stream endpoin
 2. [x] Migration `c150f719b7bc`: `jobs`, `conversations.active_job_id` (§3); schema doc regenerated
 3. [x] Registry, `start_job` with the atomic claim, the task wrapper (deadline, catch-all, `job_id`), shutdown and startup cleanup (§4, §8); the log, `publish` and `watch()` with joining and positions (§5)
 4. [x] `GET /api/jobs/{id}/stream` as SSE: `Last-Event-ID`, the eviction fallback, keepalive (§6)
-5. [ ] `POST /api/jobs/{id}/cancel` (§7)
+5. [x] `POST /api/jobs/{id}/cancel` (§7). A job cancelled before its task first runs only gets the flag: a task cancelled before its first step never runs its handlers, so `_run` checks `cancel_requested` first thing (`eager_start` would also do it, but uvloop's `create_task` doesn't accept it)
 
 ## 13. Open questions
 

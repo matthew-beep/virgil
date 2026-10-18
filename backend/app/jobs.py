@@ -11,6 +11,7 @@ chat reply (app/turns.py, started by app/api/chat.py).
 """
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field
@@ -63,6 +64,12 @@ class Job:
     # Set on every change, then replaced; watchers sleep on it. See `_wake`.
     changed: asyncio.Event = field(default_factory=asyncio.Event)
     task: asyncio.Task | None = None
+    # Set by cancel(): a CancelledError now means the user stopped the job,
+    # not that the backend is shutting down.
+    cancel_requested: bool = False
+    # _run has begun. Before that, a task.cancel() would end the task without
+    # running any of its handlers, so cancel() only sets the flag above.
+    started: bool = False
 
     def publish(self, event: dict) -> None:
         """Append one event and wake watchers."""
@@ -203,6 +210,26 @@ def start_job(
     return job
 
 
+async def cancel(job: Job, timeout_s: float = 5) -> None:
+    """Stop a running job and wait (bounded) until it has recorded how it ended.
+
+    A job that already sent its terminal event is left alone, even if its
+    follow-up work (a chat's title) is still running.
+    """
+    if job.terminal is not None or job.task is None:
+        return
+    job.cancel_requested = True
+    # Not started yet: _run sees the flag first thing and ends as cancelled.
+    if job.started:
+        job.task.cancel()
+    # The same wake-up watchers sleep on; _finish sets the terminal event only
+    # after the jobs row is written.
+    with contextlib.suppress(TimeoutError):
+        async with asyncio.timeout(timeout_s):
+            while job.terminal is None:
+                await job.changed.wait()
+
+
 async def _run(job: Job, body: AsyncIterator[dict], deadline_s: float) -> None:
     """Drain the body into the log and record how it ended. Never raises.
 
@@ -213,7 +240,13 @@ async def _run(job: Job, body: AsyncIterator[dict], deadline_s: float) -> None:
     request_context.job_id.set(job.id.hex)
     deadline = asyncio.timeout(deadline_s)
     try:
-        async with deadline:
+        job.started = True
+        if job.cancel_requested:
+            # Stopped before it began: end as cancelled without running the body.
+            raise asyncio.CancelledError
+        # aclosing: if this loop stops early, the body's own `finally` (a chat's
+        # partial save) runs now rather than whenever the generator is collected.
+        async with deadline, contextlib.aclosing(body):
             async for event in body:
                 if event["type"] in TERMINAL:
                     await _finish(job, event)
@@ -232,9 +265,12 @@ async def _run(job: Job, body: AsyncIterator[dict], deadline_s: float) -> None:
             logger.exception("job failed")
             await _finish_if_running(job, error_event("Something went wrong."))
     except asyncio.CancelledError:
-        # Only shutdown cancels a job until stop is built (roadmap 1b step 4).
-        # The top of the task: nothing above it to re-raise to.
-        await _finish_if_running(job, error_event("The backend restarted."))
+        # The user's stop (cancel) or shutdown. The top of the task: nothing
+        # above it to re-raise to.
+        if job.cancel_requested:
+            await _finish_if_running(job, {"type": "cancelled"})
+        else:
+            await _finish_if_running(job, error_event("The backend restarted."))
     except Exception:
         logger.exception("job failed")
         await _finish_if_running(job, error_event("Something went wrong."))

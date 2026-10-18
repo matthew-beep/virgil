@@ -161,6 +161,7 @@ function AssistantMessage({
         streaming && !msg.thinking && <div className="stats">…</div>
       )}
       {reconnecting && <div className="stats">Reconnecting…</div>}
+      {msg.stopped && <div className="stats">Stopped</div>}
       {msg.error && <div className="error">{msg.error}</div>}
       {msg.stats && <StatsLine stats={msg.stats} />}
     </div>

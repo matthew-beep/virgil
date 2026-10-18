@@ -126,3 +126,10 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
     signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
+
+// Stop a running job. Resolves once it has saved what it had (or after ~5s);
+// its stream then ends with `cancelled`. A job that already finished is a no-op.
+// Throws ApiError 404 if there's no such job.
+export function cancelJob(api: ApiClient, jobId: string): Promise<void> {
+  return api.send(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, { method: "POST" });
+}
