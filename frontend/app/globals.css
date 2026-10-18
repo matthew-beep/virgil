@@ -208,9 +208,79 @@ main {
   text-overflow: ellipsis;
 }
 
-.sb-conv.active {
+/* A conversation row: the link fills it; the ⋮ menu button sits on the right,
+   shown on hover, keyboard focus, or while its menu is open. */
+.sb-conv-row {
+  position: relative;
+  border-radius: 9px;
+}
+
+.sb-conv-row.active {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.sb-conv-row.active .sb-conv {
+  color: var(--ink-1);
+}
+
+.sb-conv-row:not(.active):hover,
+.sb-conv-row:has(.sb-conv-more[data-popup-open]) {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sb-conv-more {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-4);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.sb-conv-row:hover .sb-conv-more,
+.sb-conv-row:focus-within .sb-conv-more,
+.sb-conv-more[data-popup-open] {
+  opacity: 1;
+}
+
+.sb-conv-more:hover,
+.sb-conv-more[data-popup-open] {
   background: rgba(255, 255, 255, 0.08);
   color: var(--ink-1);
+}
+
+.sb-conv-more:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Room for the button, so the title truncates before it. */
+.sb-conv-row:hover .sb-conv,
+.sb-conv-row:focus-within .sb-conv,
+.sb-conv-row:has(.sb-conv-more[data-popup-open]) .sb-conv {
+  padding-right: 32px;
+}
+
+/* Touch screens have no hover: always show it. */
+@media (hover: none) {
+  .sb-conv-more {
+    opacity: 1;
+  }
+
+  .sb-conv-row .sb-conv {
+    padding-right: 32px;
+  }
 }
 
 .sb-foot {
@@ -669,7 +739,8 @@ main {
 
 /* Disabled drops to --ink-5 on plain glass; never opacity on the whole control. */
 .btn:disabled,
-.btn.primary:disabled {
+.btn.primary:disabled,
+.btn.danger:disabled {
   background: var(--glass-raised);
   border-color: var(--line);
   color: var(--ink-5);
@@ -688,11 +759,108 @@ a.sb-conv:hover {
   text-decoration: none;
 }
 
-a.sb-conv:not(.active):hover {
-  background: rgba(255, 255, 255, 0.05);
+a.sb-conv:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .sb-convs > div + div {
+  margin-top: 14px;
+}
+
+.btn.danger {
+  background: var(--danger-fill);
+  border-color: var(--danger-line);
+  color: var(--danger-fg);
+}
+
+.btn.danger:hover {
+  border-color: var(--danger);
+}
+
+/* ---- Menus and popovers (Menu.tsx, Popover.tsx) ----
+   Chip elevation: raised glass, chip blur and shadow, over an opaque --desk
+   base so text behind never shows through (Design System, "Inconsistencies"
+   #4: menus must stay readable over busy content). Base UI renders them into
+   <body> and sets data-highlighted on the item under the pointer or keyboard. */
+
+.menu-positioner,
+.popover-positioner {
+  z-index: 50;
+}
+
+.menu,
+.popover {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: linear-gradient(var(--glass-raised), var(--glass-raised)), var(--desk);
+  box-shadow: var(--shadow-chip);
+  outline: none;
+}
+
+.menu {
+  min-width: 160px;
+  padding: 4px;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  cursor: default;
+  outline: none;
+  user-select: none;
+}
+
+.menu-item[data-highlighted] {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink-1);
+}
+
+.menu-item[data-tone="danger"] {
+  color: var(--danger-fg);
+}
+
+.menu-item[data-tone="danger"][data-highlighted] {
+  background: var(--danger-fill);
+}
+
+.menu-item[data-disabled] {
+  color: var(--ink-5);
+}
+
+.menu-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+
+.popover {
+  width: 260px;
+  padding: 14px;
+}
+
+.popover-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-1);
+}
+
+.popover-description {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-4);
+}
+
+.popover-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
   margin-top: 14px;
 }
 
