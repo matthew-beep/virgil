@@ -15,18 +15,34 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 
 class ChatRequest(BaseModel):
-    """Send one message. History is never sent — the backend loads it."""
+    """Send one message, or regenerate: answer the conversation's unanswered
+    last question again without saving a new one. History is never sent — the
+    backend loads it."""
 
     # Omitted → start a new conversation. Given but not found (or not yours) → 404.
     conversation_id: UUID | None = None
     # Stripped, then non-empty. The cap is generous (16k-token context ≈ 64k chars)
     # but stops a pasted megabyte before it reaches the database or the model.
-    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32_000)]
+    # Required unless regenerating, and must be omitted then.
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32_000)] | None = None
     think: bool = False
+    # Needs conversation_id. 409 if the last message isn't the user's.
+    regenerate: bool = False
+
+    @model_validator(mode="after")
+    def _content_or_regenerate(self) -> "ChatRequest":
+        if self.regenerate:
+            if self.conversation_id is None:
+                raise ValueError("regenerate needs conversation_id")
+            if self.content is not None:
+                raise ValueError("regenerate takes no content")
+        elif self.content is None:
+            raise ValueError("content is required")
+        return self
 
 
 class ChatStarted(BaseModel):

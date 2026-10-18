@@ -1,6 +1,7 @@
 """POST /api/chat — send a message and start the reply as a job.
 
-Omit conversation_id to start a new conversation. HTTP only: the turn itself
+Omit conversation_id to start a new conversation; `regenerate` answers its
+unanswered last question again. HTTP only: the turn itself
 (saving, streaming, titles) lives in app/turns.py and runs as a job. Returns
 right away with the ids; the client follows the reply at
 GET /api/jobs/{job_id}/stream (app/api/jobs.py). Closing that stream doesn't
@@ -13,7 +14,7 @@ from app.auth import CurrentUserId
 from app.config import get_settings
 from app.jobs import ConversationBusy, start_job
 from app.schemas import ChatRequest, ChatStarted
-from app.turns import run_turn, start_turn
+from app.turns import NothingToRegenerate, run_turn, start_turn
 
 router = APIRouter(tags=["chat"])
 
@@ -23,7 +24,9 @@ router = APIRouter(tags=["chat"])
     status_code=status.HTTP_202_ACCEPTED,
     responses={
         404: {"description": "conversation_id not found, or not yours"},
-        409: {"description": "This conversation already has a reply running"},
+        409: {
+            "description": "This conversation already has a reply running, or (regenerate) its last message already has a reply"
+        },
     },
 )
 async def chat(body: ChatRequest, user_id: CurrentUserId) -> ChatStarted:
@@ -31,6 +34,8 @@ async def chat(body: ChatRequest, user_id: CurrentUserId) -> ChatStarted:
         turn = await start_turn(body, user_id)
     except ConversationBusy:
         raise HTTPException(status.HTTP_409_CONFLICT, "A reply is already running in this conversation") from None
+    except NothingToRegenerate:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Nothing to regenerate: the last message already has a reply") from None
     start_job(
         turn.job_id,
         user_id=user_id,

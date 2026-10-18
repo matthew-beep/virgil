@@ -50,6 +50,10 @@ class Turn:
     think: bool
 
 
+class NothingToRegenerate(Exception):
+    """Regenerate asked for, but the conversation's last message already has a reply."""
+
+
 async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
     """Find or create the conversation, claim it for a job, save the question,
     load the history.
@@ -57,6 +61,11 @@ async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
     The claim and the question commit together, before returning, so no
     connection is held while the reply streams. Raises jobs.ConversationBusy if
     a reply is already running; the session then rolls back and nothing is saved.
+
+    Regenerate is the same turn without saving a question: it answers the last
+    message, which must be the user's (the reply failed, came back empty, or was
+    lost to a restart), else NothingToRegenerate. The check comes after the
+    claim, so no other job can add a reply between the two.
     """
     async with get_sessionmaker()() as session:
         if body.conversation_id is not None:
@@ -68,7 +77,8 @@ async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
             await session.flush()
 
         job_id = await jobs.create_job(session, user_id=user_id, type=JOB_TYPE, conversation_id=conversation.id)
-        session.add(Message(conversation_id=conversation.id, role="user", content=body.content))
+        if not body.regenerate:
+            session.add(Message(conversation_id=conversation.id, role="user", content=body.content))
         conversation.updated_at = func.now()
         # The query flushes the pending insert first, so the new question is included.
         history = list(
@@ -76,13 +86,16 @@ async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
                 select(Message).where(Message.conversation_id == conversation.id).order_by(Message.id)
             )
         )
+        if not history or history[-1].role != "user":
+            # Only reachable when regenerating; rolls back the claim.
+            raise NothingToRegenerate
         await session.commit()
 
     return Turn(
         job_id=job_id,
         conversation_id=conversation.id,
         is_first_reply=not any(m.role == "assistant" for m in history),
-        question=body.content,
+        question=history[-1].content,
         prompt=[
             {"role": "system", "content": SYSTEM_PROMPT},
             *({"role": m.role, "content": m.content} for m in history),

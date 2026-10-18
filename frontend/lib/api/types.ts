@@ -90,6 +90,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Job
+         * @description Stop a running job. Returns once it has recorded how it ended (up to
+         *     ~5s), so a refetch right after sees what it saved. A finished job is a no-op.
+         */
+        post: operations["cancel_job_api_jobs__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/model": {
         parameters: {
             query?: never;
@@ -113,18 +134,25 @@ export interface components {
     schemas: {
         /**
          * ChatRequest
-         * @description Send one message. History is never sent — the backend loads it.
+         * @description Send one message, or regenerate: answer the conversation's unanswered
+         *     last question again without saving a new one. History is never sent — the
+         *     backend loads it.
          */
         ChatRequest: {
             /** Conversation Id */
             conversation_id?: string | null;
             /** Content */
-            content: string;
+            content?: string | null;
             /**
              * Think
              * @default false
              */
             think: boolean;
+            /**
+             * Regenerate
+             * @default false
+             */
+            regenerate: boolean;
         };
         /**
          * ChatStarted
@@ -351,7 +379,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description This conversation already has a reply running */
+            /** @description This conversation already has a reply running, or (regenerate) its last message already has a reply */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -452,6 +480,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description A reply is running in this conversation */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -504,6 +539,42 @@ export interface operations {
                 content: {
                     "text/event-stream": unknown;
                 };
+            };
+            /** @description Job not found, or not yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_job_api_jobs__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Job not found, or not yours */
             404: {

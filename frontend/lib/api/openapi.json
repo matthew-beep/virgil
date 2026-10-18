@@ -37,7 +37,7 @@
             "description": "conversation_id not found, or not yours"
           },
           "409": {
-            "description": "This conversation already has a reply running"
+            "description": "This conversation already has a reply running, or (regenerate) its last message already has a reply"
           },
           "422": {
             "description": "Validation Error",
@@ -145,6 +145,9 @@
           "404": {
             "description": "Conversation not found, or not yours"
           },
+          "409": {
+            "description": "A reply is running in this conversation"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -231,6 +234,45 @@
         }
       }
     },
+    "/api/jobs/{job_id}/cancel": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Cancel Job",
+        "description": "Stop a running job. Returns once it has recorded how it ended (up to\n~5s), so a refetch right after sees what it saved. A finished job is a no-op.",
+        "operationId": "cancel_job_api_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Job not found, or not yours"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/model": {
       "get": {
         "tags": [
@@ -270,23 +312,32 @@
             "title": "Conversation Id"
           },
           "content": {
-            "type": "string",
-            "maxLength": 32000,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Content"
           },
           "think": {
             "type": "boolean",
             "title": "Think",
             "default": false
+          },
+          "regenerate": {
+            "type": "boolean",
+            "title": "Regenerate",
+            "default": false
           }
         },
         "type": "object",
-        "required": [
-          "content"
-        ],
         "title": "ChatRequest",
-        "description": "Send one message. History is never sent \u2014 the backend loads it."
+        "description": "Send one message, or regenerate: answer the conversation's unanswered\nlast question again without saving a new one. History is never sent \u2014 the\nbackend loads it."
       },
       "ChatStarted": {
         "properties": {

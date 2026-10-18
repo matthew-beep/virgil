@@ -255,6 +255,7 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
           conversation_id: isNew ? undefined : shownIdRef.current,
           content,
           think,
+          regenerate: false,
         });
       } catch (err) {
         if (streamRef.current !== stream) return true;
