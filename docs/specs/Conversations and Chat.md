@@ -21,6 +21,7 @@ Sections describe the 1b design. Where 1a, as built today, differs, it says so.
 - **Stop is explicit (1b).** The stop button calls `POST /api/jobs/{id}/cancel`. A disconnect never stops generation. In 1a, stop aborts the fetch, which is a disconnect.
 - **A reply cut short is kept (1b).** Stop, a model error partway, or the job deadline saves whatever answer text was generated, with `messages.stopped = true`. In 1a it's lost and only the question remains.
 - **Stored history is never changed to fit the context window.** `messages` is append-only. A rolling summary (§4) is a cache layered on top for prompt assembly, and the UI always shows every message.
+- **The prompt is kept under a fraction of the context window; the reply uses the rest** (§4.3). No separate reply reserve and no `max_tokens`: one setting, and a reply is never cut short while there's room.
 - **The context window is checked on every turn, twice** (§4): exactly before the request, and cheaply after the reply. Summarizing normally happens after a reply; the check before the request catches what that missed.
 - **Titles: placeholder first, generated after the first reply** (§3.3).
 - **Blank chat lives at `/c/new`**, an existing one at `/c/{id}`. Leaves `/` free for the dashboard.
@@ -34,6 +35,8 @@ Sections describe the 1b design. Where 1a, as built today, differs, it says so.
 | Discard the partial reply on stop | Stopping a half-useful answer would lose it on reload |
 | Summarize only after replies | A stopped or failed turn skips that check, and the next prompt can overflow |
 | Summarize whenever the prompt is near the limit, with no lower target | Fires almost every turn once a conversation is long; each summary rewrites the start of the prompt, throwing away llama-server's cached prefix (`cache_n`), so every following turn reprocesses the whole prompt |
+| Summarize after every turn | Same cache loss every turn, plus an extra model call queued on the single slot, and incremental summaries drift. A per-turn record belongs to the memory work (roadmap, Later: context agent), not the budget |
+| A fixed reply reserve as `max_tokens` (2048, or 8192 with thinking) | Cuts long answers off even with the context mostly empty, and adds two settings. Decided Oct 18, 2026, for the prompt cap below |
 | Drop the oldest messages instead of summarizing | Silently forgets the start of the conversation. Kept only as the fallback when summarizing fails (§4.4) |
 
 ## 2. API
@@ -113,7 +116,7 @@ POST /api/chat  { conversation_id?, content, think }
                      pre-request check (§4.4): may summarize first (`status` event),
                      or as a last resort drop the oldest messages from the prompt
 
-6. Stream            llm.stream_chat(prompt, think, max_tokens = reply reserve)
+6. Stream            llm.stream_chat(prompt, think); no max_tokens, the reply uses the rest
                      publish thinking / token events
 
 7. Save              completed with answer text → save the reply (truncated if
@@ -188,25 +191,27 @@ ALTER TABLE messages ADD COLUMN truncated BOOLEAN NOT NULL DEFAULT false;
 
 The summary is appended to the single system message rather than sent as a second one; some Qwen chat templates only expect a system message at index 0.
 
-### 4.3 Reply reserve
+### 4.3 Room for the reply
 
 ```
-prompt_tokens + reply_reserve ≤ n_ctx
+prompt_tokens ≤ summary_trigger × n_ctx
 ```
 
-`stream_chat` passes `max_tokens = reply_reserve`. The reserve is larger with thinking on, since reasoning spends the same budget before any visible answer appears: in llama-server `max_tokens` covers reasoning and content together, so `finish_reason: "length"` can land mid-thinking with no answer at all. The UI marks any `length` finish as truncated. A "continue" action is a follow-up; prefill continuation is non-trivial with thinking on.
+The prompt is kept under the trigger; the reply gets the rest, at least `(1 − summary_trigger) × n_ctx` (4k at 16k and 0.75, 8k at 32k). `stream_chat` sends no `max_tokens`, so a reply is never cut short while there's room. Decided Oct 18, 2026, over a fixed `reply_reserve` passed as `max_tokens`, which cut long answers off with the context mostly empty. The same rule carries to the orchestrator (1c), where one turn makes several calls of different sizes: the history is kept under the cap, each call uses what's left.
+
+The context window is a hard limit: prompt plus reply (thinking included) never exceeds `n_ctx`. A reply that reaches it stops with `finish_reason: "length"` (context shift is off by default in recent llama-server builds; central doesn't enable it). Budgeting makes that rare, not impossible: a reply's length isn't known in advance, and reasoning spends the same room before any answer appears, so `length` can land mid-thinking with no answer at all. With answer text, the reply is saved `truncated`; without, it's the "ran out of room" error with Regenerate. A "continue" action is a follow-up; prefill continuation is non-trivial with thinking on. A bigger context (`-c 32768`) is the main lever; a separate thinking budget, if central's build supports one, is worth testing.
 
 ### 4.4 Pre-request check (every turn)
 
 Runs in the job, after prompt assembly, before the request:
 
 1. Render the full prompt through the chat template (`/apply-template`) and count it with `/tokenize`: exact, template overhead included, always matched to the loaded model's tokenizer. No token counts are stored.
-2. If `prompt_tokens + reply_reserve ≤ n_ctx`: send it. This is the steady state.
+2. If `prompt_tokens ≤ summary_trigger × n_ctx`: send it. This is the steady state.
 3. Otherwise: publish `status` ("Summarizing conversation…"), run `ensure_within_budget` (§4.5), re-assemble and re-count.
 4. If summarizing failed (model error), or the prompt still doesn't fit: drop the oldest messages from the prompt (never from the database) until it fits. Only on this path are individual messages tokenized to find the cut point. `done.dropped_messages` reports how many, for the "earlier messages not included" marker.
 5. If even the current message alone doesn't fit: end the job with `error` ("This message is too long for the model's context window."). Oversized single messages are out of scope (§4.8).
 
-Step 3 is what catches turns the after-reply check missed: a stopped or failed reply, a thinking turn whose larger reserve tips it over, or a pasted message much longer than usual.
+Step 3 is what catches turns the after-reply check missed: a stopped or failed reply, or a pasted message much longer than usual.
 
 ### 4.5 `ensure_within_budget(conversation_id)`
 
@@ -238,9 +243,7 @@ Starting values, in `Settings` so they can be tuned (and lowered to test summari
 
 | Setting | Start | Note |
 |---|---|---|
-| `reply_reserve` | 2048 | Non-thinking replies |
-| `reply_reserve_thinking` | 8192 | Thinking replies; half of a 16k context, revisit at 32k |
-| `summary_trigger` | 0.75 | Fraction of `n_ctx` |
+| `summary_trigger` | 0.75 | Fraction of `n_ctx`: the prompt cap (§4.3), and where the after-reply check summarizes |
 | `summary_target` | 0.45 | Fraction of `n_ctx` |
 | `summary_keep_turns` | 2 | Exchanges always kept verbatim |
 | `summary_max_tokens` | 1024 | Cap on the summary itself |
@@ -323,7 +326,7 @@ The chat lives in `app/c/layout.tsx`, not the page, so navigating between `/c/ne
 
 ## 7. Open questions
 
-- Summary thresholds and reply reserves: starting values in §4.7, tune against real conversations.
+- Summary thresholds: starting values in §4.7, tune against real conversations.
 - Should the UI show where the summary boundary is (a divider: "earlier messages are summarized for the model")? Needs `summarized_up_to_id` in `GET /api/conversations/{id}`. Leaning no until it's missed.
 - Show the summary itself somewhere (debug view)? Useful for tuning the summary prompt.
 
@@ -369,8 +372,8 @@ Numbered by roadmap step. The generic job pieces are in Job Execution §12.
    - [x] Frontend: Stop calls cancel; "stopped" marker
    - [x] Frontend: inline errors with Regenerate (`send(…, { regenerate: true })`; shown when the last message is the user's or a reply with no answer text)
 5. **Reply reserve**:
-   - [ ] Migration: `messages.truncated`; `max_tokens` from the reserve (§4.3)
-   - [ ] Frontend: "truncated" marker
+   - [ ] Migration: `messages.truncated`; saved on a `length` finish with answer text (§3.2). No `max_tokens` (§4.3)
+   - [ ] Frontend: "truncated" marker, replacing the "hit the context limit" error
 6. **Summarization**:
    - [ ] Migration: `conversations.summary`, `summarized_up_to_id`, `last_summarized_at` (§4.1)
    - [ ] Prompt assembly with the summary (§4.2); config values (§4.7)
