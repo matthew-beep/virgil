@@ -20,8 +20,9 @@ export default function ChatView() {
   // Always set here: ChatView only renders under /c/[id].
   const routeId = useActiveConversationId()!;
   const router = useRouter();
-  const { conversationId, status, messages, streaming, reconnecting, send, stop } = useChat(routeId, (id) =>
-    router.replace(`/c/${id}`),
+  const { conversationId, status, messages, streaming, reconnecting, unanswered, send, stop } = useChat(
+    routeId,
+    (id) => router.replace(`/c/${id}`),
   );
 
   const [input, setInput] = useState("");
@@ -101,6 +102,16 @@ export default function ChatView() {
               )}
             </div>
           ))}
+
+        {unanswered && (
+          <div className="regenerate">
+            {/* A live failure already shows its error on the reply above. */}
+            {messages[messages.length - 1].role === "user" && <span className="error">No reply was saved.</span>}
+            <button type="button" className="btn" onClick={() => send("", think, { regenerate: true })}>
+              Regenerate
+            </button>
+          </div>
+        )}
       </ChatViewport>
 
       {status === "ready" && (

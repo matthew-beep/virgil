@@ -516,6 +516,18 @@ main {
   color: var(--danger-fg);
 }
 
+/* Under an unanswered last question. */
+.regenerate {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.regenerate .error {
+  margin-top: 0;
+}
+
 /* ---- Markdown answers ---- */
 
 .md > :first-child {

@@ -40,8 +40,7 @@ Sections describe the 1b design. Where 1a, as built today, differs, it says so.
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/chat` | Send a message, new or existing conversation; starts a reply job |
-| `POST /api/conversations/{id}/regenerate` | Answer the conversation's unanswered last question again (1b) |
+| `POST /api/chat` | Send a message, new or existing conversation, or regenerate an unanswered last question; starts a reply job |
 | `GET /api/conversations` | Sidebar list |
 | `GET /api/conversations/{id}` | One conversation, its messages and its running job |
 | `DELETE /api/conversations/{id}` | Delete; messages go with it (`ON DELETE CASCADE`). 409 while a reply is running |
@@ -51,23 +50,16 @@ Sections describe the 1b design. Where 1a, as built today, differs, it says so.
 ### `POST /api/chat`
 
 ```json
-{ "conversation_id": "uuid | omitted", "content": "…", "think": false }
+{ "conversation_id": "uuid | omitted", "content": "…", "think": false, "regenerate": false }
 ```
 
 - `content` is stripped, then must be non-empty (422). History is never sent; the backend loads it.
 - `404` if `conversation_id` is given but not found or not the user's. A typo must not silently start a new chat.
 - `409` if the conversation already has a reply running. Nothing is saved.
+- `regenerate: true` answers the conversation's last message again without saving a new one: needs `conversation_id`, takes no `content` (422 otherwise). Allowed only when the last message is the user's (the reply failed, came back empty, or was lost to a backend restart); otherwise **409**, checked after the claim so another tab's reply can't slip in between. A stopped reply with saved text counts as answered. Decided Oct 18, 2026, over a separate `POST /api/conversations/{id}/regenerate`: it's the same turn minus one insert.
 - Response (1b): `{ "conversation_id": "uuid", "job_id": "uuid" }` as JSON, returned before the model starts. The client then opens the job's stream.
 
 1a, as built: the response is the NDJSON stream itself, starting with a `{"type": "conversation", "id": …}` event for new conversations. 1b removes that event, since the id is in the JSON response.
-
-### `POST /api/conversations/{id}/regenerate`
-
-```json
-{ "think": false }
-```
-
-Starts a reply job for the conversation's last message without saving a new one. Allowed only when the last message is the user's (the reply failed, came back empty, or was lost to a backend restart); otherwise **409**. Same response and 409 for a running job as `POST /api/chat`. Regenerating a reply that was saved (replacing it) is out of scope.
 
 ### `GET /api/conversations`
 
@@ -139,7 +131,7 @@ POST /api/chat  { conversation_id?, content, think }
                      the task ends; the stream sends `end`
 ```
 
-Regenerate is the same flow without inserting a user message in step 3.
+Regenerate (`regenerate: true`) is the same flow without inserting a user message in step 3; after loading the history it checks the last message is the user's.
 
 Steps 1–4 are `start_turn`; steps 5–10 are `run_turn`, which yields event dicts and becomes the job body nearly unchanged. In 1a the endpoint also loads the history in step 3 and returns `run_turn`'s events as the NDJSON response; in 1b prompt assembly moves into the job (step 5), since it needs the summary and the budget check.
 
@@ -283,7 +275,8 @@ Starting values, in `Settings` so they can be tuned (and lowered to test summari
 
 | Case | Result | Fixed by |
 |---|---|---|
-| Regenerate a saved reply (replace it) | Not offered | Later, if wanted |
+| Regenerate a saved reply (replace it) | Not offered | Edit & regenerate from any point (roadmap, Later) |
+| Edit a sent message | Not offered | Edit & regenerate from any point (roadmap, Later) |
 | Continue a truncated or stopped reply | Not offered | Later; prefill continuation with thinking on is non-trivial |
 | A single message larger than the context window | `error` | Oversized-message handling (§4.8) |
 | Thinking text after a reload | Gone; only the answer is stored | Revisit if it's missed |
@@ -372,8 +365,9 @@ Numbered by roadmap step. The generic job pieces are in Job Execution §12.
    - [x] Frontend: `streamJob` in `lib/api` (SSE parsing, reconnect from the last id); `useChat` sends with POST then follows the stream; opens it on conversation open when `active_job_id` is set; 409 handling
 4. **Stop, partial save, regenerate**:
    - [x] Shielded partial save with `stopped = true` (stop, model error partway, deadline, clean shutdown); `DELETE` returns 409 while a reply is running
-   - [ ] `POST /api/conversations/{id}/regenerate`
-   - [ ] Frontend: Stop calls cancel; "stopped" marker; inline errors with Regenerate
+   - [x] Regenerate: `regenerate: true` on `POST /api/chat` (409 when the last message already has a reply)
+   - [x] Frontend: Stop calls cancel; "stopped" marker
+   - [x] Frontend: inline errors with Regenerate (`send(…, { regenerate: true })`; shown when the last message is the user's or a reply with no answer text)
 5. **Reply reserve**:
    - [ ] Migration: `messages.truncated`; `max_tokens` from the reserve (§4.3)
    - [ ] Frontend: "truncated" marker

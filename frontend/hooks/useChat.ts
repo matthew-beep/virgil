@@ -231,39 +231,44 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
           ? "load-error"
           : "loading";
 
-  // Send a message and follow its reply. Resolves false when it wasn't sent
+  // The last question has no saved reply: a failed reply on screen (no answer
+  // text), or none at all after a reload. Regenerate is offered.
+  const last = messages[messages.length - 1];
+  const unanswered = status === "ready" && !streaming && !!last && (last.role === "user" || !last.content);
+
+  // Send a message, or (regenerate) answer the unanswered last question again
+  // without a new one, and follow the reply. Resolves false when it wasn't sent
   // because a reply is already running (another tab): the screen then joins
   // that reply, and the caller can put the text back in the input.
   const send = useCallback(
-    async (text: string, think: boolean): Promise<boolean> => {
+    async (text: string, think: boolean, { regenerate = false } = {}): Promise<boolean> => {
       const content = text.trim();
-      if (!content || streamRef.current) return true;
+      if ((!regenerate && !content) || streamRef.current) return true;
 
       const stream: Stream = { controller: new AbortController(), jobId: null, stopRequested: false };
       streamRef.current = stream;
-      setMessages((prev) => [
-        ...prev,
-        { key: key(), role: "user", content },
-        { key: key(), role: "assistant", content: "" },
-      ]);
+      const reply: ChatMessage = { key: key(), role: "assistant", content: "" };
+      setMessages((prev) =>
+        regenerate ? [...withoutFailedReply(prev), reply] : [...prev, { key: key(), role: "user", content }, reply],
+      );
       setStreaming(true);
 
       const isNew = shownIdRef.current === "new";
       let started;
       try {
-        started = await sendMessage(api, {
-          conversation_id: isNew ? undefined : shownIdRef.current,
-          content,
-          think,
-          regenerate: false,
-        });
+        started = await sendMessage(
+          api,
+          regenerate
+            ? { conversation_id: shownIdRef.current, think, regenerate: true }
+            : { conversation_id: isNew ? undefined : shownIdRef.current, content, think, regenerate: false },
+        );
       } catch (err) {
         if (streamRef.current !== stream) return true;
         streamRef.current = null;
         setStreaming(false);
         if (err instanceof ApiError && err.status === 409) {
-          // Nothing was saved. Drop the two messages just added and join the running reply.
-          setMessages((prev) => prev.slice(0, -2));
+          // Nothing was saved. A reply is running (reload joins it) or, when
+          // regenerating, the question was already answered (reload shows it).
           reload();
           return false;
         }
@@ -305,7 +310,13 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
     if (stream.jobId) requestCancel(stream, stream.jobId);
   }, [requestCancel]);
 
-  return { conversationId: shownId, status, messages, streaming, reconnecting, send, stop };
+  return { conversationId: shownId, status, messages, streaming, reconnecting, unanswered, send, stop };
+}
+
+// Drop a trailing reply that never got answer text (it wasn't saved).
+function withoutFailedReply(messages: ChatMessage[]): ChatMessage[] {
+  const last = messages[messages.length - 1];
+  return last?.role === "assistant" && !last.content ? messages.slice(0, -1) : messages;
 }
 
 function fromSaved(m: Message): ChatMessage {
