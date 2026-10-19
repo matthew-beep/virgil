@@ -59,6 +59,7 @@ Sections describe the 1b design. Where 1a, as built today, differs, it says so.
 - `content` is stripped, then must be non-empty (422). History is never sent; the backend loads it.
 - `404` if `conversation_id` is given but not found or not the user's. A typo must not silently start a new chat.
 - `409` if the conversation already has a reply running. Nothing is saved.
+- `413` if the message is too long to fit the context window even with the rest of the conversation summarized (§4.4, size check). Nothing is saved.
 - `regenerate: true` answers the conversation's last message again without saving a new one: needs `conversation_id`, takes no `content` (422 otherwise). Allowed only when the last message is the user's (the reply failed, came back empty, or was lost to a backend restart); otherwise **409**, checked after the claim so another tab's reply can't slip in between. A stopped reply with saved text counts as answered. Decided Oct 18, 2026, over a separate `POST /api/conversations/{id}/regenerate`: it's the same turn minus one insert.
 - Response (1b): `{ "conversation_id": "uuid", "job_id": "uuid" }` as JSON, returned before the model starts. The client then opens the job's stream.
 
@@ -97,6 +98,8 @@ POST /api/chat  { conversation_id?, content, think }
 ── In the endpoint: errors are real HTTP statuses ──
 
 1. Validate          content not empty after strip                   → else 422
+                     size check (§4.4): system + summary allowance +
+                     message under the cap                           → else 413
 
 2. Conversation      has id?
                        yes → load it WHERE user_id = you               → not found: 404
@@ -114,7 +117,7 @@ POST /api/chat  { conversation_id?, content, think }
 
 5. Prompt            load the summary and the messages after summarized_up_to_id
                      pre-request check (§4.4): may summarize first (`status` event),
-                     or as a last resort drop the oldest messages from the prompt
+                     or if summarizing fails drop the oldest messages from the prompt
 
 6. Stream            llm.stream_chat(prompt, think); no max_tokens, the reply uses the rest
                      publish thinking / token events
@@ -207,11 +210,23 @@ Runs in the job, after prompt assembly, before the request:
 
 1. Render the full prompt through the chat template (`/apply-template`) and count it with `/tokenize`: exact, template overhead included, always matched to the loaded model's tokenizer. No token counts are stored.
 2. If `prompt_tokens ≤ summary_trigger × n_ctx`: send it. This is the steady state.
-3. Otherwise: publish `status` ("Summarizing conversation…"), run `ensure_within_budget` (§4.5), re-assemble and re-count.
-4. If summarizing failed (model error), or the prompt still doesn't fit: drop the oldest messages from the prompt (never from the database) until it fits. Only on this path are individual messages tokenized to find the cut point. `done.dropped_messages` reports how many, for the "earlier messages not included" marker.
-5. If even the current message alone doesn't fit: end the job with `error` ("This message is too long for the model's context window."). Oversized single messages are out of scope (§4.8).
+3. Otherwise: publish `status` ("Summarizing conversation…"), run `ensure_within_budget` (§4.5), re-assemble and re-count. The size check (below) guarantees this can bring the prompt under the cap.
+4. If summarizing failed (model error): drop the oldest messages from the prompt (never from the database) until it fits. Only on this path are individual messages tokenized to find the cut point. `done.dropped_messages` reports how many, for the "earlier messages not included" marker.
+5. If even system + current message doesn't fit: end the job with `error` ("This message is too long for the model's context window."). Only a backstop: the size check rejects these before they're saved, so this is reached only if `n_ctx` shrank since (llama-server restarted with a smaller `-c`) and an old question is regenerated.
 
 Step 3 is what catches turns the after-reply check missed: a stopped or failed reply, or a pasted message much longer than usual.
+
+#### Size check (in `POST /api/chat`, before anything is saved)
+
+A message is rejected when summarizing couldn't make room for it:
+
+```
+system prompt + summary_max_tokens + current message  >  summary_trigger × n_ctx   →  413
+```
+
+Only what can't be summarized is counted. Earlier messages, the last `summary_keep_turns` exchanges included, can always be folded into the summary, so a message that passes always fits once the history is summarized. Counting the kept exchanges too would refuse a short "thanks" because of a long paste one turn earlier.
+
+It runs in `start_turn` before the transaction (one `/tokenize` call plus `/props`; no connection is held during them). On a 413 nothing is saved and no job starts; the frontend puts the text back in the input and says it's too long. Skipped on regenerate (the question was checked when it was sent) and when llama-server can't be reached (the job then fails with "can't reach the model server" as before). Decided Oct 18, 2026, over saving the question and failing in the job, which left an unanswerable question in the history with a Regenerate that could never work, and first spent a summary call that couldn't help.
 
 ### 4.5 `ensure_within_budget(conversation_id)`
 
@@ -223,7 +238,7 @@ One function, used by both checks. It re-reads the conversation from the databas
 What it does:
 
 1. Tokenize the summary and the unsummarized messages (`/tokenize`, on demand; `prompt_n` is unreliable per message because of cache reuse).
-2. Pick messages oldest-first until the projected prompt (system + new summary allowance + remaining messages) is at or under the target. Always leave the last `summary_keep_turns` exchanges (start at 2) verbatim, even if that misses the target.
+2. Pick messages oldest-first until the projected prompt (system + new summary allowance + remaining messages) is at or under the target. Leave the last `summary_keep_turns` exchanges (start at 2) verbatim, even if that misses the target, unless the prompt would still be over the cap: then keep picking past them, up to (never including) the current message. An exchange starts at a user message, so an unanswered question followed by a new one counts as one.
 3. Fold the existing summary plus the picked messages into a new summary in **one** non-thinking `llm.complete()` call, capped at `summary_max_tokens` (start at 1024). The summarization prompt must fit too: if the picked messages are too large for one call, fold them in batches.
 4. One transaction: write `summary`, `summarized_up_to_id`, `last_summarized_at`.
 
@@ -245,7 +260,7 @@ Starting values, in `Settings` so they can be tuned (and lowered to test summari
 |---|---|---|
 | `summary_trigger` | 0.75 | Fraction of `n_ctx`: the prompt cap (§4.3), and where the after-reply check summarizes |
 | `summary_target` | 0.45 | Fraction of `n_ctx` |
-| `summary_keep_turns` | 2 | Exchanges always kept verbatim |
+| `summary_keep_turns` | 2 | Exchanges kept verbatim unless the prompt can't fit under the cap without folding them |
 | `summary_max_tokens` | 1024 | Cap on the summary itself |
 
 ### 4.8 Out of scope
@@ -261,6 +276,7 @@ Starting values, in `Settings` so they can be tuned (and lowered to test summari
 | Unknown / someone else's `conversation_id` | Nothing | 404; frontend shows "not found" with a New chat link |
 | Malformed id, empty content | Nothing | 404 / 422 |
 | Reply already running (second tab) | Nothing | 409; frontend says a reply is running and opens its stream |
+| Message too long to fit even with the history summarized | Nothing | 413; frontend puts the text back in the input and says it's too long |
 | Postgres down at step 3 | Nothing | 500; frontend puts the text back in the input |
 | Model unreachable | Question only | `error`; Regenerate offered |
 | Closed tab or switched conversation mid-reply | Reply, when it finishes | Reopening shows it streaming, or finished |
@@ -281,7 +297,7 @@ Starting values, in `Settings` so they can be tuned (and lowered to test summari
 | Regenerate a saved reply (replace it) | Not offered | Edit & regenerate from any point (roadmap, Later) |
 | Edit a sent message | Not offered | Edit & regenerate from any point (roadmap, Later) |
 | Continue a truncated or stopped reply | Not offered | Later; prefill continuation with thinking on is non-trivial |
-| A single message larger than the context window | `error` | Oversized-message handling (§4.8) |
+| A single message too long for the context window | Refused (413) | Oversized-message handling (§4.8) |
 | Thinking text after a reload | Gone; only the answer is stored | Revisit if it's missed |
 
 ## 6. Frontend
@@ -307,6 +323,7 @@ The chat lives in `app/c/layout.tsx`, not the page, so navigating between `/c/ne
 - **Switching away** aborts the stream (a disconnect). The reply keeps running; switching back opens it again from the start.
 - **A dropped stream** while the job is running: `streamJob` reconnects from the last event id on its own (Job Execution §6). Show "Reconnecting…" while it does, and a retry link if it gives up.
 - **Send is disabled while a reply is running** in this conversation. On 409 (another tab), say a reply is already running and open its stream.
+- **On 413**, put the text back in the input and say the message is too long for the model's context window.
 - **Send unlocks at the terminal event** (`done`, `cancelled`, `error`), not at `end`; the stream stays open briefly for the title.
 - **Stop**: `POST /api/jobs/{id}/cancel`, then refetch the conversation. The partial reply comes back with `stopped`.
 - **Status events** show as a quiet line under the reply in progress ("Summarizing conversation…").
@@ -378,7 +395,8 @@ Numbered by roadmap step. The generic job pieces are in Job Execution §12.
    - [ ] Migration: `conversations.summary`, `summarized_up_to_id`, `last_summarized_at` (§4.1)
    - [ ] Prompt assembly with the summary (§4.2); config values (§4.7)
    - [ ] `ensure_within_budget` (§4.5); the pre-request check (§4.4) and after-reply check (§4.6)
-   - [ ] Frontend: status line, "earlier messages not included" marker
+   - [ ] Size check in `start_turn` (413 before anything is saved; §4.4)
+   - [ ] Frontend: status line, "earlier messages not included" marker, 413 puts the text back
 
 **Exit check** (roadmap 1b):
 - Close the tab mid-reply and reopen: it's still streaming.
