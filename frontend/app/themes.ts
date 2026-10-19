@@ -1,8 +1,8 @@
 // Themes: tactile paper (light) and charcoal (dark).
 // Each theme fills the same token names that tokens/*.css define, so components keep
 // reading var(--ink-5), var(--shadow-raise) etc. and never know which theme is on.
-// The CSS files stay the default (first paint, production; they follow the OS light/dark
-// setting); ThemeSwitcher.tsx overrides them in dev. Keep the two in step.
+// The CSS files stay the default (first paint; they follow the OS light/dark setting);
+// ThemeSwitcher.tsx overrides them when a theme is chosen. Keep the two in step.
 //
 // Themes are full "skins": color plus elevation (shadows), shape (card border and
 // radii) and type (fonts), because this look is made of depth, not color.

@@ -289,18 +289,51 @@ main {
   margin-top: var(--space-5);
 }
 
-/* Account / model card at the bottom. */
+/* Account / model card at the bottom — ⋮ opens the theme menu above it. */
 .sb-foot {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 12px 14px;
+  padding-right: 44px;
   border-radius: var(--r-lg);
   background: var(--surface-card);
   box-shadow: var(--shadow-raise-sm);
   font: var(--text-meta);
   color: var(--ink-4);
+}
+
+.sb-foot-more {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-4);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sb-foot-more:hover,
+.sb-foot-more[data-popup-open] {
+  background: var(--surface-well);
+  box-shadow: var(--shadow-sink);
+  color: var(--ink-1);
+}
+
+.sb-foot-more:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .sb-dot {
@@ -360,20 +393,20 @@ main {
 /* ---- Health: meta line on the right of the chat header ---- */
 
 .health {
-  flex: none;
-  margin-left: auto;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px 14px;
-  font: var(--text-meta);
-  color: var(--ink-5);
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--text-body-sm);
+  color: var(--ink-3);
 }
 
 .health-item {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .health-dot {
@@ -392,18 +425,67 @@ main {
 }
 
 .health-reason {
+  margin-left: auto;
+  font: var(--text-mono);
+  color: var(--ink-5);
+}
+
+.health-reason.bad {
   color: var(--danger-fg);
+}
+
+/* ---- Dashboard ---- */
+
+.dashboard {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dash-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-7) 28px;
+}
+
+.dash-panel {
+  max-width: 360px;
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+.dash-panel-title {
+  margin: 0 0 var(--space-3);
+  font: var(--text-label);
+  color: var(--ink-1);
 }
 
 /* ---- Messages ---- */
 
-/* Positions the Jump to latest button over the list. */
+/* Positions the Jump to latest button over the list.
+   Soft fade at the bottom so text eases into the card instead of clipping hard. */
 .viewport {
   position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+.viewport::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 72px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--surface-card));
+  z-index: 1;
 }
 
 /* Reading column is 680px, centered in the card; the scrollbar stays at the card edge.
@@ -444,6 +526,7 @@ main {
   bottom: var(--space-4);
   left: 50%;
   transform: translateX(-50%);
+  z-index: 2;
   box-shadow: var(--shadow-lift);
 }
 
@@ -669,16 +752,17 @@ main {
   width: calc(100% - 2 * var(--space-3));
   max-width: 680px;
   min-height: var(--field-h);
-  margin: 0 auto 24px;
+  margin: var(--space-3) auto 24px;
   padding: 6px 6px 6px 18px;
   border-radius: var(--r-well);
   background: var(--surface-well);
-  box-shadow: var(--shadow-sink);
+  /* Quiet hairline always; a touch stronger when focused. */
+  box-shadow: var(--shadow-sink), 0 0 0 1px var(--line);
+  transition: box-shadow var(--dur-hover) linear;
 }
 
-/* Focused most of the time, so a softer ring than --focus-ring. */
 .composer:focus-within {
-  box-shadow: var(--shadow-sink), 0 0 0 2px var(--accent-line);
+  box-shadow: var(--shadow-sink), 0 0 0 1px var(--line-hover);
 }
 
 .composer input[type="text"] {
@@ -794,17 +878,23 @@ main {
   box-shadow: var(--shadow-key-accent), var(--focus-ring);
 }
 
-/* ---- Sidebar links (New chat, conversation list) ---- */
+/* ---- Sidebar links (New chat, nav, conversation list) ---- */
 
 a.sb-conv {
   display: block;
 }
 
 a.sb-new-btn:hover,
+a.sb-item:hover,
 a.sb-conv:hover {
   text-decoration: none;
 }
 
+a.sb-item:not(.active):hover {
+  background: var(--line-faint);
+}
+
+a.sb-item:focus-visible,
 a.sb-conv:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
@@ -836,6 +926,7 @@ a.sb-conv:focus-visible {
 .menu-item {
   display: flex;
   align-items: center;
+  gap: 8px;
   min-height: 36px;
   padding: 0 12px;
   border-radius: 9px;
@@ -849,6 +940,18 @@ a.sb-conv:focus-visible {
 .menu-item[data-highlighted] {
   background: var(--surface-well);
   color: var(--ink-1);
+}
+
+.menu-item-check {
+  margin-left: auto;
+  width: 1em;
+  color: var(--ink-4);
+  font-size: 12px;
+  text-align: center;
+}
+
+.menu-item-check:not([data-checked]) {
+  visibility: hidden;
 }
 
 .menu-item[data-tone="danger"] {
@@ -895,42 +998,3 @@ a.sb-conv:focus-visible {
   margin-top: 16px;
 }
 
-/* ---- Theme switcher (dev only, ThemeSwitcher.tsx) ---- */
-
-.theme-switcher {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  z-index: 100;
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--radius-control);
-  background: var(--surface-sunk);
-  box-shadow: var(--shadow-sink);
-}
-
-.theme-switcher button {
-  padding: 8px 12px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--ink-4);
-  font: var(--text-label);
-  cursor: pointer;
-}
-
-.theme-switcher button:hover {
-  color: var(--ink-1);
-}
-
-.theme-switcher button.active {
-  background: var(--surface-card);
-  box-shadow: var(--shadow-raise-sm);
-  color: var(--ink-1);
-}
-
-.theme-switcher button:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}

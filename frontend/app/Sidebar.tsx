@@ -1,10 +1,10 @@
 "use client";
 
-// Sidebar card from "Virgil Chat Variations" (2a/2c). Nav is visual only for now —
-// Chat is the only view that exists.
+// Sidebar card from "Virgil Chat Variations" (2a/2c). Only Dashboard and Chat
+// exist so far; the rest of the nav is visual only.
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { useActiveConversationId } from "@/hooks/useActiveConversationId";
@@ -15,16 +15,19 @@ import { ApiError, type ConversationSummary } from "@/lib/api";
 
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "./Menu";
 import { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle } from "./Popover";
+import ThemeSwitcher from "./ThemeSwitcher";
 
-const NAV = [
-  { icon: "◔", label: "Dashboard" },
-  { icon: "✳", label: "Chat", active: true },
+// `match` decides which item is highlighted for the current path.
+const NAV: { icon: string; label: string; href?: string; match?: (path: string) => boolean }[] = [
+  { icon: "◔", label: "Dashboard", href: "/", match: (p) => p === "/" },
+  { icon: "✳", label: "Chat", href: "/c/new", match: (p) => p.startsWith("/c/") },
   { icon: "▤", label: "Documents" },
   { icon: "◎", label: "Research" },
   { icon: "▦", label: "Files" },
 ];
 
 export default function Sidebar() {
+  const pathname = usePathname();
   const activeId = useActiveConversationId();
   const conversations = useConversations().data ?? [];
   // Green once the backend reports a model name — proof llama-server is up.
@@ -33,9 +36,7 @@ export default function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="sb-head">
-        <span className="mark">V</span>
         <span className="wordmark">Virgil</span>
-        <span className="sb-kbd">⌘K</span>
       </div>
 
       <div className="sb-new">
@@ -45,12 +46,28 @@ export default function Sidebar() {
       </div>
 
       <nav className="sb-nav">
-        {NAV.map((n) => (
-          <div key={n.label} className={n.active ? "sb-item active" : "sb-item"} aria-current={n.active ? "page" : undefined}>
-            <span className="sb-icon">{n.icon}</span>
-            {n.label}
-          </div>
-        ))}
+        {NAV.map((n) => {
+          const active = n.match?.(pathname) ?? false;
+          const props = {
+            className: active ? "sb-item active" : "sb-item",
+            "aria-current": active ? ("page" as const) : undefined,
+          };
+          const body = (
+            <>
+              <span className="sb-icon">{n.icon}</span>
+              {n.label}
+            </>
+          );
+          return n.href ? (
+            <Link key={n.label} href={n.href} {...props}>
+              {body}
+            </Link>
+          ) : (
+            <div key={n.label} {...props}>
+              {body}
+            </div>
+          );
+        })}
       </nav>
 
       <div className="sb-convs">
@@ -64,15 +81,7 @@ export default function Sidebar() {
         ))}
       </div>
 
-      <div className="sb-foot">
-        <span className={model ? "sb-dot ok" : "sb-dot"} />
-        homelab
-        {model && (
-          <span className="sb-model" title={model}>
-            {model}
-          </span>
-        )}
-      </div>
+      <ThemeSwitcher model={model} />
     </aside>
   );
 }
@@ -111,9 +120,14 @@ function ConversationRow({ conversation: c, active }: { conversation: Conversati
         <MenuTrigger className="sb-conv-more" aria-label="Conversation options">
           ⋮
         </MenuTrigger>
-        {/* Opens beside the button: its top-left corner at the button's top-right. */}
-        <MenuContent side="right" align="start">
-          <MenuItem tone="danger" onClick={() => setConfirming(true)}>
+        {/* Under the row, right edges lined up — same spot as the confirmation. */}
+        <MenuContent anchor={rowRef}>
+          <MenuItem
+            tone="danger"
+            // Defer so the menu finishes closing before the confirmation opens —
+            // otherwise the dismiss can wipe the popover in the same click.
+            onClick={() => queueMicrotask(() => setConfirming(true))}
+          >
             Delete
           </MenuItem>
         </MenuContent>
@@ -126,7 +140,8 @@ function ConversationRow({ conversation: c, active }: { conversation: Conversati
           if (!open) remove.reset();
         }}
       >
-        <PopoverContent anchor={rowRef} side="right" align="start" sideOffset={8}>
+        {/* Under the row, right edges lined up. */}
+        <PopoverContent anchor={rowRef} side="bottom" align="end" sideOffset={4}>
           <PopoverTitle>Delete this conversation?</PopoverTitle>
           <PopoverDescription>
             {busy

@@ -3,7 +3,7 @@
 import { useHealth } from "@/hooks/useHealth";
 import { NetworkError } from "@/lib/api";
 
-// Order shown in the bar; matches the fields GET /api/health returns.
+// Order shown in the list; matches the fields GET /api/health returns.
 const SERVICES = ["llm", "postgres", "qdrant"] as const;
 
 export default function HealthStatus() {
@@ -13,13 +13,13 @@ export default function HealthStatus() {
   const backend = isPending ? undefined : error ? describe(error) : "ok";
 
   return (
-    <div className="health" aria-live="polite">
+    <ul className="health" aria-live="polite">
       <Item name="backend" status={backend} />
       {SERVICES.map((name) => (
         // Unknown when the backend itself didn't answer — it can't report on the rest.
         <Item key={name} name={name} status={error ? undefined : data?.[name]} />
       ))}
-    </div>
+    </ul>
   );
 }
 
@@ -32,10 +32,10 @@ function describe(error: Error): string {
 function Item({ name, status }: { name: string; status?: string }) {
   const tone = status === undefined ? "unknown" : status === "ok" ? "ok" : "bad";
   return (
-    <span className="health-item" title={status ?? "unknown"}>
+    <li className="health-item">
       <span className={`health-dot ${tone}`} />
       {name}
-      {tone === "bad" && <span className="health-reason">{status}</span>}
-    </span>
+      <span className={`health-reason ${tone}`}>{status ?? "unknown"}</span>
+    </li>
   );
 }

@@ -12,7 +12,6 @@ import { useConversations } from "@/hooks/useConversations";
 import type { DoneEvent } from "@/lib/api";
 
 import ChatViewport, { type ChatViewportHandle } from "./ChatViewport";
-import HealthStatus from "./HealthStatus";
 
 // The chat panel. Rendered by app/c/layout.tsx, not the page, so it stays mounted
 // when the URL changes from /c/new to /c/{id} mid-reply (see hooks/useChat.ts).
@@ -71,7 +70,6 @@ export default function ChatView() {
     <section className="card chat">
       <header className="chat-head">
         <span className="chat-title">{title}</span>
-        <HealthStatus />
       </header>
       <ChatViewport ref={viewportRef}>
         {status === "loading" && <p className="empty">Loading…</p>}

@@ -1,17 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "./Menu";
 import { themes, type ThemeName, type ThemeTokens } from "./themes";
 
-// Dev-only: flips the theme tokens on <html> so a theme can be tried on the real screens.
-// "system" clears them, leaving the CSS defaults (which follow the OS setting).
-// The choice is remembered per browser.
+// Theme picker on the sidebar foot. "system" clears overrides so the CSS defaults
+// (which follow the OS setting) show; otherwise the chosen theme's tokens are set
+// on <html>. The choice is remembered per browser.
 const STORAGE_KEY = "virgil-theme";
 type Choice = ThemeName | "system";
-const NAMES: Choice[] = ["system", ...(Object.keys(themes) as ThemeName[])];
+const CHOICES: { value: Choice; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
 
-export default function ThemeSwitcher() {
+export default function ThemeSwitcher({ model }: { model?: string }) {
+  const footRef = useRef<HTMLDivElement>(null);
   const [theme, setTheme] = useState<Choice>("system");
 
   // localStorage only exists in the browser, so the saved choice is read after mount.
@@ -32,18 +38,30 @@ export default function ThemeSwitcher() {
   }
 
   return (
-    <div className="theme-switcher" role="group" aria-label="Theme">
-      {NAMES.map((name) => (
-        <button
-          key={name}
-          type="button"
-          className={name === theme ? "active" : undefined}
-          aria-pressed={name === theme}
-          onClick={() => choose(name)}
-        >
-          {name}
-        </button>
-      ))}
+    <div ref={footRef} className="sb-foot">
+      <span className={model ? "sb-dot ok" : "sb-dot"} />
+      homelab
+      {model && (
+        <span className="sb-model" title={model}>
+          {model}
+        </span>
+      )}
+
+      <Menu>
+        <MenuTrigger className="sb-foot-more" aria-label="Theme">
+          ⋮
+        </MenuTrigger>
+        {/* Above the foot, right edges lined up. */}
+        <MenuContent anchor={footRef} side="top" align="end" sideOffset={4}>
+          <MenuRadioGroup value={theme} onValueChange={(value) => choose(value as Choice)}>
+            {CHOICES.map(({ value, label }) => (
+              <MenuRadioItem key={value} value={value}>
+                {label}
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+        </MenuContent>
+      </Menu>
     </div>
   );
 }
@@ -51,7 +69,7 @@ export default function ThemeSwitcher() {
 function read(): Choice | undefined {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    return saved && (NAMES as string[]).includes(saved) ? (saved as Choice) : undefined;
+    return saved && CHOICES.some((c) => c.value === saved) ? (saved as Choice) : undefined;
   } catch {
     return undefined;
   }
