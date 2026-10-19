@@ -173,6 +173,7 @@ function AssistantMessage({
       )}
       {reconnecting && <div className="stats">Reconnecting…</div>}
       {msg.stopped && <div className="stats">Stopped</div>}
+      {msg.truncated && <div className="stats">Truncated: ran out of room. Ask it to continue.</div>}
       {msg.error && <div className="error">{msg.error}</div>}
       {msg.stats && <StatsLine stats={msg.stats} />}
     </div>

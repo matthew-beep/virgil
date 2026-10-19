@@ -239,6 +239,8 @@ export interface components {
             model: string | null;
             /** Stopped */
             stopped: boolean;
+            /** Truncated */
+            truncated: boolean;
             /**
              * Created At
              * Format: date-time

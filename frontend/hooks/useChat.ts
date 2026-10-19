@@ -20,6 +20,8 @@ export type ChatMessage = {
   error?: string;
   // Cut short by stop; what's shown is what was saved.
   stopped?: boolean;
+  // Ran out of room in the context window; saved as far as it got.
+  truncated?: boolean;
 };
 
 export type ChatStatus = "loading" | "not-found" | "load-error" | "ready";
@@ -155,14 +157,9 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
                 finish();
                 break;
               }
-              updateLast((m) => ({
-                ...m,
-                stats: event,
-                // "length" = ran out of room in the context window, not a natural stop.
-                ...(event.finish_reason === "length" && {
-                  error: "Cut off: hit the context limit. Start a new chat.",
-                }),
-              }));
+              // "length" = ran out of room in the context window, not a natural stop.
+              // The reply is saved with truncated = true, so this matches a reload.
+              updateLast((m) => ({ ...m, stats: event, truncated: event.finish_reason === "length" }));
               finish();
               break;
             case "error":
@@ -320,7 +317,7 @@ function withoutFailedReply(messages: ChatMessage[]): ChatMessage[] {
 }
 
 function fromSaved(m: Message): ChatMessage {
-  return { key: String(m.id), role: m.role, content: m.content, stopped: m.stopped };
+  return { key: String(m.id), role: m.role, content: m.content, stopped: m.stopped, truncated: m.truncated };
 }
 
 function describe(err: unknown): string {

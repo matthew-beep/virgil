@@ -102,6 +102,9 @@ class Message(Base):
     # True when the reply was cut short (stop, disconnect, model error) and
     # `content` is partial. Always false for user messages.
     stopped: Mapped[bool] = mapped_column(server_default=text("false"))
+    # True when the reply ran out of room in the context window
+    # (finish_reason "length") and `content` is partial. Always false for user messages.
+    truncated: Mapped[bool] = mapped_column(server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     conversation: Mapped[Conversation] = relationship(back_populates="messages", lazy="raise")

@@ -403,8 +403,8 @@ Numbered by roadmap step. The generic job pieces are in Job Execution §12.
    - [x] Frontend: Stop calls cancel; "stopped" marker
    - [x] Frontend: inline errors with Regenerate (`send(…, { regenerate: true })`; shown when the last message is the user's or a reply with no answer text)
 5. **Reply reserve**:
-   - [ ] Migration: `messages.truncated`; saved on a `length` finish with answer text (§3.2). No `max_tokens` (§4.3)
-   - [ ] Frontend: "truncated" marker, replacing the "hit the context limit" error
+   - [x] Migration: `messages.truncated`; saved on a `length` finish with answer text (§3.2). No `max_tokens` (§4.3)
+   - [x] Frontend: "truncated" marker, replacing the "hit the context limit" error
 6. **Summarization**:
    - [ ] Migration: `conversations.summary`, `summarized_up_to_id`, `last_summarized_at` (§4.1)
    - [ ] Prompt assembly with the summary (§4.2); config values (§4.7)

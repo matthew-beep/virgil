@@ -516,6 +516,10 @@
             "type": "boolean",
             "title": "Stopped"
           },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -529,6 +533,7 @@
           "content",
           "model",
           "stopped",
+          "truncated",
           "created_at"
         ],
         "title": "MessageOut"

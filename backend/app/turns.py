@@ -7,7 +7,8 @@ event dicts into the job's log. See docs/specs/"Conversations and Chat.md" §4.
 
 A reply cut short (stop, a model error partway, the deadline, a clean
 shutdown) keeps the answer text it had, saved with `messages.stopped = true`.
-Closing the tab doesn't cut it short: the job runs on.
+Closing the tab doesn't cut it short: the job runs on. A reply that runs out of
+room in the context window is saved too, with `messages.truncated = true`.
 """
 
 import asyncio
@@ -126,18 +127,21 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
             _log_done(event, turn.think)
             settled = True
             reply = "".join(answer)
+            # "length" can only mean the context window filled: no max_tokens is
+            # sent (docs/specs/"Conversations and Chat.md" §4.3).
+            truncated = event.get("finish_reason") == "length"
             if not reply:
-                # Possible with thinking on: the token budget ran out mid-thought.
+                # Possible with thinking on: the room ran out mid-thought.
                 yield error_event(
                     "The model ran out of room before answering."
-                    if event.get("finish_reason") == "length"
+                    if truncated
                     else "The model returned an empty reply."
                 )
                 return
             # Save before sending `done`: a client that sees `done` refetches the
             # conversation and expects the reply in it.
             try:
-                await _save_reply(turn.conversation_id, reply)
+                await _save_reply(turn.conversation_id, reply, truncated=truncated)
             except SQLAlchemyError:
                 logger.exception("saving the reply failed")
                 yield error_event("The reply couldn't be saved.")
@@ -177,11 +181,20 @@ async def _keep_cut_short(conversation_id: UUID, answer: list[str]) -> None:
         logger.exception("saving the cut-short reply failed")
 
 
-async def _save_reply(conversation_id: UUID, content: str, *, stopped: bool = False) -> None:
+async def _save_reply(
+    conversation_id: UUID, content: str, *, stopped: bool = False, truncated: bool = False
+) -> None:
     model = await llm.get_model_name()
     async with get_sessionmaker()() as session:
         session.add(
-            Message(conversation_id=conversation_id, role="assistant", content=content, model=model, stopped=stopped)
+            Message(
+                conversation_id=conversation_id,
+                role="assistant",
+                content=content,
+                model=model,
+                stopped=stopped,
+                truncated=truncated,
+            )
         )
         await session.execute(
             update(Conversation).where(Conversation.id == conversation_id).values(updated_at=func.now())

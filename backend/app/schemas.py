@@ -83,6 +83,7 @@ class MessageOut(BaseModel):
     content: str
     model: str | None
     stopped: bool
+    truncated: bool
     created_at: datetime
 
 

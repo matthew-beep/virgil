@@ -43,6 +43,7 @@ erDiagram
         text content
         text model
         boolean stopped
+        boolean truncated
         timestamptz created_at
     }
 ```
@@ -154,6 +155,7 @@ CREATE INDEX ix_jobs_conversation_id ON jobs (conversation_id);
 | `content` | TEXT |  |  |  |
 | `model` | TEXT | yes |  |  |
 | `stopped` | BOOLEAN |  | `false` |  |
+| `truncated` | BOOLEAN |  | `false` |  |
 | `created_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
 
 Checks:
@@ -172,6 +174,7 @@ CREATE TABLE messages (
 	content TEXT NOT NULL,
 	model TEXT,
 	stopped BOOLEAN DEFAULT false NOT NULL,
+	truncated BOOLEAN DEFAULT false NOT NULL,
 	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
 	CONSTRAINT pk_messages PRIMARY KEY (id),
 	CONSTRAINT ck_messages_role CHECK (role IN ('user', 'assistant')),
