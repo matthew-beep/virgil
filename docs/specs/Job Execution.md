@@ -283,7 +283,7 @@ Not one stream per job for the summary: every token of every job would flow just
 
 ## 15. Later: recording each step
 
-Status: noted Oct 14, 2026, not designed further or scheduled.
+Status: noted Oct 14, 2026. Superseded Oct 18, 2026 by [Event Log](Event%20Log.md): one append-only `events` table, where a model call is an `llm.call` row. Kept below for the reasoning.
 
 What's recorded today: log lines tagged with `request_id` and `job_id` (§9), and the `jobs` row (status, error, `created_at` to `finished_at`). Planned: `decision_log` in 1c, one row per planner round with the structured decisions as JSONB (Virgil Agentic Architecture — Consolidated Design, "Observability & Audit Schema"). That records *why* the agent did what it did.
 
