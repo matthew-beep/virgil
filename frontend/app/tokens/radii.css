@@ -1,10 +1,13 @@
 :root {
-  --r-xs: 8px;
-  --r-sm: 10px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --r-bubble: 18px;
-  --r-card: 20px;
-  --r-panel: 22px;
+  /* Theme shape (mirrored in themes.ts) */
+  --card-border: none;
+  --radius-card: 26px;
+  --radius-control: 13px; /* buttons, inputs */
+
+  --r-xs: 7px; /* chips, tags, checkboxes */
+  --r-sm: 11px; /* rows, small keys, menu items */
+  --r-md: 14px; /* code blocks */
+  --r-lg: 16px; /* menus, popovers */
+  --r-well: 18px; /* wells inside a card, the composer */
   --r-pill: 999px;
 }

@@ -1,8 +1,25 @@
+/* Two depths only: raised (lit top edge + drop shadow) or sunk (inner shadow + light
+   bottom lip). Every surface takes exactly one. No blur. Mirrored in themes.ts. */
 :root {
-  --blur-card: blur(34px) saturate(150%);
-  --blur-chip: blur(10px);
+  --shadow-raise: inset 0 1px 0 #FFFFFF, inset 0 -2px 0 rgba(40, 32, 20, 0.05), 0 1px 2px rgba(40, 32, 20, 0.08), 0 14px 32px -12px rgba(40, 32, 20, 0.28);
+  --shadow-raise-sm: inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(40, 32, 20, 0.12);
+  --shadow-lift: inset 0 1px 0 #FFFFFF, 0 1px 1px rgba(40, 32, 20, 0.10), 0 6px 14px -8px rgba(40, 32, 20, 0.35);
+  --shadow-sink: inset 0 2px 5px rgba(40, 32, 20, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.9);
+  --shadow-press: inset 0 3px 8px rgba(40, 32, 20, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.7);
+  --shadow-key: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 #0E0D0C;
+  --shadow-key-accent: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 0 rgba(0, 0, 0, 0.18);
 
-  --shadow-card: 0 34px 74px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.09);
-  --shadow-chip: 0 8px 20px rgba(0, 0, 0, 0.35);
-  --focus-ring: 0 0 0 2px hsl(210 100% 52% / 0.45);
+  --focus-ring: 0 0 0 2px var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --shadow-raise: inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 -2px 0 rgba(0, 0, 0, 0.25), 0 1px 2px rgba(0, 0, 0, 0.5), 0 16px 34px -12px rgba(0, 0, 0, 0.7);
+    --shadow-raise-sm: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.5);
+    --shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 1px rgba(0, 0, 0, 0.5), 0 8px 16px -8px rgba(0, 0, 0, 0.7);
+    --shadow-sink: inset 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+    --shadow-press: inset 0 3px 9px rgba(0, 0, 0, 0.6), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+    --shadow-key: inset 0 1px 0 #FFFFFF, 0 2px 0 rgba(0, 0, 0, 0.6);
+    --shadow-key-accent: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 2px 0 rgba(0, 0, 0, 0.4);
+  }
 }

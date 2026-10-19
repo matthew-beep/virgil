@@ -1,4 +1,4 @@
-/* Aurora tokens — mirrored from the Virgil Design System project. See "docs/specs/Virgil Design System.md". */
+/* Tactile Paper tokens. See "docs/specs/Virgil Hub Style Guide.md". */
 @import "./tokens/fonts.css";
 @import "./tokens/colors.css";
 @import "./tokens/typography.css";
@@ -35,7 +35,7 @@ textarea {
 }
 
 ::selection {
-  background: hsl(210 100% 52% / 0.26);
+  background: var(--accent-line);
 }
 
 a {
@@ -45,44 +45,44 @@ a {
 
 a:hover {
   text-decoration: underline;
+  text-decoration-color: var(--accent-line);
+  text-underline-offset: 3px;
 }
 
-/* ---- Shell: sidebar and chat float side by side on the desk ---- */
+/* ---- Shell: the sidebar sits on the desk; the chat is a raised card beside it ---- */
 
 main {
   display: flex;
-  gap: 10px;
+  gap: var(--space-6);
   height: 100dvh;
-  padding: var(--space-3);
+  padding: var(--space-6);
 }
 
+/* Logo tile: a small key. */
 .mark {
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   flex: none;
-  border-radius: 5px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--accent);
-  color: var(--ink-on-accent);
-  font-weight: 700;
-  font-size: 11px;
+  background: var(--key);
+  color: var(--on-key);
+  box-shadow: var(--shadow-key);
+  font: 500 15px/1 var(--font-display);
 }
 
 .wordmark {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font: 500 22px/1 var(--font-display);
+  letter-spacing: var(--tracking-display);
 }
 
 .card {
-  border-radius: var(--r-card);
-  border: 1px solid var(--border-card);
-  background: var(--glass-card);
-  backdrop-filter: var(--blur-card);
-  -webkit-backdrop-filter: var(--blur-card);
-  box-shadow: var(--shadow-card);
+  border-radius: var(--radius-card);
+  border: var(--card-border);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raise);
 }
 
 .chat {
@@ -96,53 +96,51 @@ main {
 /* ---- Sidebar ---- */
 
 .sidebar {
-  width: 236px;
+  width: 272px;
   flex: none;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  gap: var(--space-5);
+  min-height: 0;
 }
 
 .sb-head {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 18px 18px 14px;
+  gap: 10px;
+  padding: 6px 6px 0;
 }
 
 .sb-kbd {
   margin-left: auto;
-  font-size: 11.5px;
+  font: var(--text-mono);
   color: var(--ink-5);
 }
 
-.sb-new {
-  padding: 0 12px 12px;
-}
-
+/* Secondary button: a paper key. */
 .sb-new-btn {
   width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 12px;
-  border-radius: var(--r-sm);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: var(--glass-card);
+  min-height: var(--tap-min);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raise-sm), var(--shadow-lift);
   color: var(--ink-1);
-  font-size: 12.5px;
-  font-weight: 500;
+  font: var(--text-label);
   cursor: pointer;
-  transition: border-color var(--dur-hover) linear;
 }
 
-.sb-new-btn:hover {
-  border-color: var(--line-hover);
+.sb-new-btn:active {
+  transform: translateY(1px);
 }
 
 .sb-new-btn:focus-visible {
   outline: none;
-  box-shadow: var(--focus-ring);
+  box-shadow: var(--shadow-raise-sm), var(--focus-ring);
 }
 
 .sb-plus {
@@ -152,16 +150,15 @@ main {
 .sb-nav {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 0 12px 14px;
+  gap: 2px;
 }
 
 .sb-item,
 .sb-conv {
-  padding: 8px 12px;
-  border-radius: 9px;
-  font-size: 12.5px;
-  color: hsl(0 0% 70%);
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  font-size: 14px;
+  color: var(--ink-3);
 }
 
 .sb-item {
@@ -172,13 +169,15 @@ main {
 }
 
 .sb-icon {
-  width: 13px;
-  font-size: 11.5px;
+  width: 14px;
+  font-size: 12px;
   color: var(--ink-5);
 }
 
+/* Selected rows are raised out of the list. */
 .sb-item.active {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raise-sm);
   color: var(--ink-1);
 }
 
@@ -190,14 +189,15 @@ main {
   flex: 1 1 0;
   min-height: 0;
   overflow-y: auto;
-  padding: 14px 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  /* Room for the raised active row's shadow, which overflow would clip. */
+  margin: 0 -6px;
+  padding: 4px 6px;
 }
 
 .sb-group {
-  padding: 0 12px 10px;
-  font-size: 11px;
-  letter-spacing: 0.06em;
+  padding: 0 12px 8px;
+  font: var(--text-eyebrow);
+  letter-spacing: var(--tracking-eyebrow);
   text-transform: uppercase;
   color: var(--ink-5);
 }
@@ -212,11 +212,12 @@ main {
    shown on hover, keyboard focus, or while its menu is open. */
 .sb-conv-row {
   position: relative;
-  border-radius: 9px;
+  border-radius: var(--r-sm);
 }
 
 .sb-conv-row.active {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raise-sm);
 }
 
 .sb-conv-row.active .sb-conv {
@@ -225,21 +226,21 @@ main {
 
 .sb-conv-row:not(.active):hover,
 .sb-conv-row:has(.sb-conv-more[data-popup-open]) {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--line-faint);
 }
 
 .sb-conv-more {
   position: absolute;
   top: 50%;
-  right: 4px;
+  right: 6px;
   transform: translateY(-50%);
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: 8px;
   background: transparent;
   color: var(--ink-4);
   font-size: 14px;
@@ -256,7 +257,8 @@ main {
 
 .sb-conv-more:hover,
 .sb-conv-more[data-popup-open] {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-well);
+  box-shadow: var(--shadow-sink);
   color: var(--ink-1);
 }
 
@@ -269,7 +271,7 @@ main {
 .sb-conv-row:hover .sb-conv,
 .sb-conv-row:focus-within .sb-conv,
 .sb-conv-row:has(.sb-conv-more[data-popup-open]) .sb-conv {
-  padding-right: 32px;
+  padding-right: 38px;
 }
 
 /* Touch screens have no hover: always show it. */
@@ -279,24 +281,31 @@ main {
   }
 
   .sb-conv-row .sb-conv {
-    padding-right: 32px;
+    padding-right: 38px;
   }
 }
 
+.sb-convs > div + div {
+  margin-top: var(--space-5);
+}
+
+/* Account / model card at the bottom. */
 .sb-foot {
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 18px 14px;
-  border-top: 1px solid var(--line);
+  padding: 12px 14px;
+  border-radius: var(--r-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raise-sm);
   font: var(--text-meta);
   color: var(--ink-4);
 }
 
 .sb-dot {
-  width: 5px;
-  height: 5px;
+  width: 7px;
+  height: 7px;
   flex: none;
   border-radius: 50%;
   background: var(--line-hover);
@@ -312,11 +321,16 @@ main {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font: var(--text-mono);
   color: var(--ink-5);
 }
 
 /* Measure, then shed: the sidebar goes first on narrow screens. */
 @media (max-width: 760px) {
+  main {
+    padding: var(--space-3);
+  }
+
   .sidebar {
     display: none;
   }
@@ -330,14 +344,14 @@ main {
   align-items: center;
   gap: var(--space-3);
   height: var(--bar-h);
-  padding: 0 26px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 0 28px;
+  border-bottom: 1px solid var(--line);
 }
 
 .chat-title {
   min-width: 0;
-  font-size: 13.5px;
-  font-weight: 600;
+  font: var(--text-card-title);
+  letter-spacing: var(--tracking-title);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -363,8 +377,8 @@ main {
 }
 
 .health-dot {
-  width: 5px;
-  height: 5px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--line-hover);
 }
@@ -409,14 +423,14 @@ main {
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-6);
 }
 
 /* A user message and its reply. */
 .turn {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-6);
 }
 
 /* Room to scroll the latest turn to the top; only the last one, so history has no gaps. */
@@ -424,16 +438,13 @@ main {
   min-height: 100cqh;
 }
 
-/* Floats over text, so it needs the scrim + blur that plain .btn glass lacks. */
+/* Floats over text, so it rests on the card with a lift shadow. */
 .btn.jump-latest {
   position: absolute;
   bottom: var(--space-4);
   left: 50%;
   transform: translateX(-50%);
-  background: var(--glass-scrim);
-  backdrop-filter: var(--blur-card);
-  -webkit-backdrop-filter: var(--blur-card);
-  box-shadow: var(--shadow-chip);
+  box-shadow: var(--shadow-lift);
 }
 
 .empty {
@@ -442,14 +453,15 @@ main {
   color: var(--ink-5);
 }
 
+/* What you typed sits in a well; Virgil's answer is ink on the card. */
 .user {
   align-self: flex-end;
   max-width: 78%;
   padding: 12px 16px;
-  border-radius: var(--r-bubble);
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  line-height: 1.6;
+  border-radius: var(--r-well);
+  background: var(--surface-well);
+  box-shadow: var(--shadow-sink);
+  color: var(--ink-1);
   white-space: pre-wrap;
 }
 
@@ -495,17 +507,18 @@ main {
 .thinking div {
   margin-top: var(--space-2);
   padding: 14px 16px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--line);
-  background: var(--glass-well);
+  border-radius: var(--r-well);
+  background: var(--surface-well);
+  box-shadow: var(--shadow-sink);
   font: var(--text-body-sm);
   color: var(--ink-4);
   white-space: pre-wrap;
 }
 
+/* Timings and token counts are mono. */
 .stats {
   margin-top: var(--space-2);
-  font: var(--text-meta);
+  font: var(--text-mono);
   color: var(--ink-5);
   font-variant-numeric: tabular-nums;
 }
@@ -562,27 +575,34 @@ main {
 .md h4 {
   margin: 1.2em 0 0.5em;
   color: var(--ink-1);
-  font-weight: 600;
-  letter-spacing: var(--tracking-title);
   line-height: 1.3;
 }
 
-.md h1 {
-  font-size: 21px;
+/* The two top levels have a voice, so they're serif; smaller ones stay sans. */
+.md h1,
+.md h2 {
+  font-family: var(--font-display);
+  font-weight: 500;
   letter-spacing: var(--tracking-h2);
 }
 
+.md h1 {
+  font-size: 26px;
+}
+
 .md h2 {
-  font-size: 17px;
+  font-size: 21px;
 }
 
 .md h3,
 .md h4 {
-  font-size: 14.5px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: var(--tracking-title);
 }
 
 .md strong {
-  color: var(--ink-2);
+  color: var(--ink-1);
   font-weight: 600;
 }
 
@@ -599,25 +619,25 @@ main {
 }
 
 .md code {
-  font-family: var(--font-code);
-  font-size: 0.88em;
+  font-family: var(--font-mono);
+  font-size: 0.82em;
   letter-spacing: 0;
 }
 
 .md pre {
   padding: 14px 16px;
   border-radius: var(--r-md);
-  border: 1px solid var(--line);
-  background: var(--glass-well);
+  background: var(--surface-well);
+  box-shadow: var(--shadow-sink);
   color: var(--ink-2);
   overflow-x: auto;
-  line-height: 1.55;
+  line-height: 1.7;
 }
 
 .md :not(pre) > code {
-  padding: 1px 5px;
-  border-radius: 5px;
-  background: var(--glass-raised);
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--surface-well);
   color: var(--ink-2);
 }
 
@@ -639,7 +659,7 @@ main {
   color: var(--ink-5);
 }
 
-/* ---- Composer: a field-height well holding the input and its controls ---- */
+/* ---- Composer: the ask bar, a sunk well holding the input and its controls ---- */
 
 .composer {
   flex: none;
@@ -648,18 +668,17 @@ main {
   gap: var(--space-2);
   width: calc(100% - 2 * var(--space-3));
   max-width: 680px;
-  height: var(--field-h);
+  min-height: var(--field-h);
   margin: 0 auto 24px;
-  padding: 0 6px 0 16px;
-  border-radius: 13px;
-  border: 1px solid var(--line-strong);
-  background: var(--glass-well);
-  transition: border-color var(--dur-hover) linear;
+  padding: 6px 6px 6px 18px;
+  border-radius: var(--r-well);
+  background: var(--surface-well);
+  box-shadow: var(--shadow-sink);
 }
 
+/* Focused most of the time, so a softer ring than --focus-ring. */
 .composer:focus-within {
-  border-color: var(--accent-line);
-  box-shadow: var(--focus-ring);
+  box-shadow: var(--shadow-sink), 0 0 0 2px var(--accent-line);
 }
 
 .composer input[type="text"] {
@@ -676,19 +695,19 @@ main {
   color: var(--ink-5);
 }
 
-/* Toggle chip: selected is white at 14%, like a segmented control — not the accent. */
+/* Toggle chip: flat in the well when off, raised out of it when on. */
 .toggle {
   position: relative;
   display: inline-flex;
   align-items: center;
-  padding: 7px 12px;
-  border-radius: var(--r-xs);
-  border: 1px solid var(--line);
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
   font: var(--text-pill);
   color: var(--ink-5);
   cursor: pointer;
   user-select: none;
-  transition: color var(--dur-hover) linear, border-color var(--dur-hover) linear;
+  transition: color var(--dur-hover) linear;
 }
 
 .toggle input {
@@ -698,12 +717,12 @@ main {
 }
 
 .toggle:hover {
-  border-color: var(--line-hover);
+  color: var(--ink-3);
 }
 
 .toggle:has(input:checked) {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: transparent;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-raise-sm);
   color: var(--ink-1);
 }
 
@@ -713,51 +732,66 @@ main {
 
 /* ---- Buttons ---- */
 
+/* Secondary: a paper key. */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 9px 15px;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--line-strong);
-  background: var(--glass-raised);
-  color: var(--ink-2);
-  font-size: 12.5px;
-  font-weight: 500;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raise-sm), var(--shadow-lift);
+  color: var(--ink-1);
+  font: var(--text-label);
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color var(--dur-hover) linear, filter var(--dur-hover) linear;
 }
 
-.btn:hover {
-  border-color: var(--line-hover);
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn.jump-latest:active {
+  transform: translate(-50%, 1px);
 }
 
 .btn:focus-visible {
   outline: none;
-  box-shadow: var(--focus-ring);
+  box-shadow: var(--shadow-raise-sm), var(--focus-ring);
 }
 
+/* Primary: the key. Solid fill, lit top edge, hard bottom edge. One or two per screen. */
 .btn.primary {
-  background: var(--accent);
-  border-color: var(--accent-line);
-  color: var(--ink-on-accent);
-  font-weight: 600;
+  background: var(--key);
+  box-shadow: var(--shadow-key);
+  color: var(--on-key);
 }
 
-.btn.primary:hover {
-  filter: brightness(1.08);
+.btn.primary:focus-visible {
+  box-shadow: var(--shadow-key), var(--focus-ring);
 }
 
-/* Disabled drops to --ink-5 on plain glass; never opacity on the whole control. */
+/* Disabled sinks flat into the surface; never opacity on the whole control. */
 .btn:disabled,
 .btn.primary:disabled,
 .btn.danger:disabled {
-  background: var(--glass-raised);
-  border-color: var(--line);
+  background: var(--surface-well);
+  box-shadow: none;
   color: var(--ink-5);
-  filter: none;
   cursor: default;
+  transform: none;
+}
+
+.btn.danger {
+  background: var(--danger);
+  box-shadow: var(--shadow-key-accent);
+  color: var(--ink-on-accent);
+}
+
+.btn.danger:focus-visible {
+  box-shadow: var(--shadow-key-accent), var(--focus-ring);
 }
 
 /* ---- Sidebar links (New chat, conversation list) ---- */
@@ -776,25 +810,10 @@ a.sb-conv:focus-visible {
   box-shadow: var(--focus-ring);
 }
 
-.sb-convs > div + div {
-  margin-top: 14px;
-}
-
-.btn.danger {
-  background: var(--danger-fill);
-  border-color: var(--danger-line);
-  color: var(--danger-fg);
-}
-
-.btn.danger:hover {
-  border-color: var(--danger);
-}
-
 /* ---- Menus and popovers (Menu.tsx, Popover.tsx) ----
-   Chip elevation: raised glass, chip blur and shadow, over an opaque --desk
-   base so text behind never shows through (Design System, "Inconsistencies"
-   #4: menus must stay readable over busy content). Base UI renders them into
-   <body> and sets data-highlighted on the item under the pointer or keyboard. */
+   A paper card lifted off whatever is under it. Opaque, so text behind never shows
+   through. Base UI renders them into <body> and sets data-highlighted on the item
+   under the pointer or keyboard. */
 
 .menu-positioner,
 .popover-positioner {
@@ -803,24 +822,24 @@ a.sb-conv:focus-visible {
 
 .menu,
 .popover {
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: linear-gradient(var(--glass-raised), var(--glass-raised)), var(--desk);
-  box-shadow: var(--shadow-chip);
+  border-radius: var(--r-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raise);
   outline: none;
 }
 
 .menu {
-  min-width: 160px;
-  padding: 4px;
+  min-width: 180px;
+  padding: 6px;
 }
 
 .menu-item {
   display: flex;
   align-items: center;
-  padding: 7px 10px;
-  border-radius: 7px;
-  font-size: 12.5px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-size: 14px;
   color: var(--ink-2);
   cursor: default;
   outline: none;
@@ -828,7 +847,7 @@ a.sb-conv:focus-visible {
 }
 
 .menu-item[data-highlighted] {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--surface-well);
   color: var(--ink-1);
 }
 
@@ -846,25 +865,25 @@ a.sb-conv:focus-visible {
 
 .menu-separator {
   height: 1px;
-  margin: 4px 6px;
+  margin: 6px 8px;
   background: var(--line);
 }
 
 .popover {
-  width: 260px;
-  padding: 14px;
+  width: 280px;
+  padding: 18px;
 }
 
 .popover-title {
   margin: 0 0 6px;
-  font-size: 13px;
-  font-weight: 600;
+  font: var(--text-card-title);
+  font-size: 18px;
   color: var(--ink-1);
 }
 
 .popover-description {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 14px;
   line-height: 1.5;
   color: var(--ink-4);
 }
@@ -873,7 +892,7 @@ a.sb-conv:focus-visible {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 
 /* ---- Theme switcher (dev only, ThemeSwitcher.tsx) ---- */
@@ -884,20 +903,17 @@ a.sb-conv:focus-visible {
   bottom: 16px;
   z-index: 100;
   display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--line-strong);
-  background: var(--glass-raised);
-  backdrop-filter: var(--blur-chip);
-  -webkit-backdrop-filter: var(--blur-chip);
-  box-shadow: var(--shadow-chip);
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-control);
+  background: var(--surface-sunk);
+  box-shadow: var(--shadow-sink);
 }
 
 .theme-switcher button {
-  padding: 6px 12px;
+  padding: 8px 12px;
   border: 0;
-  border-radius: var(--r-pill);
+  border-radius: 10px;
   background: transparent;
   color: var(--ink-4);
   font: var(--text-label);
@@ -909,7 +925,8 @@ a.sb-conv:focus-visible {
 }
 
 .theme-switcher button.active {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-raise-sm);
   color: var(--ink-1);
 }
 

@@ -1,52 +1,104 @@
-/* Aurora — from the Virgil Design System project (tokens/colors.css). Dark only. */
+/* Tactile Paper — see "docs/specs/Virgil Hub Style Guide.md". Light (paper) by default,
+   charcoal when the OS asks for dark. Mirrored in themes.ts; keep the two in step. */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* ---- Ground: the desk the app floats on ---- */
-  --desk: hsl(0 0% 3.5%);
-  --desk-wash: radial-gradient(900px 520px at 92% 112%, hsl(205 40% 11%), transparent 62%);
+  /* ---- Ground: the desk everything sits on ---- */
+  --desk: #E8E5DD;
+  --desk-wash: none;
 
-  /* ---- Glass surfaces (alpha over the desk, never opaque greys) ---- */
-  --glass-card: rgba(255, 255, 255, 0.05);
-  --glass-raised: rgba(255, 255, 255, 0.07);
-  --glass-well: rgba(255, 255, 255, 0.035);
-  --glass-scrim: rgba(10, 10, 12, 0.55);
+  /* ---- Surfaces. Opaque; depth comes from elevation.css, never blur. ---- */
+  --surface-card: #F8F6F1;
+  --surface-raised: #FAF8F4;
+  --surface-well: #ECE9E1;
+  --surface-sunk: #DFDBD2;
+  --surface-tray: #E2DED4;
+  --surface-scrim: rgba(28, 27, 25, 0.35);
 
-  /* ---- Hairlines ---- */
-  --line-faint: rgba(255, 255, 255, 0.05);
-  --line: rgba(255, 255, 255, 0.07);
-  --line-strong: rgba(255, 255, 255, 0.1);
-  --line-hover: rgba(255, 255, 255, 0.24);
+  /* ---- Hairlines (rules inside surfaces, never card outlines) ---- */
+  --line-faint: #E4E0D7;
+  --line: #DCD8CE;
+  --line-strong: #D0CBC0;
+  --line-hover: #A8A296;
 
-  /* ---- Ink ramp. Nothing below 57% is legible on glass. ---- */
-  --ink-1: hsl(0 0% 97%);
-  --ink-2: hsl(0 0% 88%);
-  --ink-3: hsl(0 0% 76%);
-  --ink-4: hsl(0 0% 66%);
-  --ink-5: hsl(0 0% 57%);
-  --ink-on-accent: hsl(0 0% 4%);
+  /* ---- Ink ramp. --ink-5 is the quietest readable; --ink-done is below 4.5:1. ---- */
+  --ink-1: #1C1B19;
+  --ink-2: #2E2C28;
+  --ink-3: #3E3B35;
+  --ink-4: #55524B;
+  --ink-5: #6B675E;
+  --ink-done: #8A867C;
+  --ink-on-accent: #FFFFFF;
 
-  /* ---- Accent: exactly one, used sparingly ---- */
-  --accent: hsl(210 100% 52%);
-  --accent-fg: hsl(210 100% 70%);
-  --accent-line: hsl(210 100% 52% / 0.5);
-  --accent-fill: hsl(210 100% 52% / 0.13);
+  /* ---- Primary button ("key") ---- */
+  --key: #23211E;
+  --key-edge: #0E0D0C;
+  --on-key: #F8F6F1;
+
+  /* ---- Accent: links, today/now, checked state ---- */
+  --accent: #3557C9;
+  --accent-fg: #2E4DB5;
+  --accent-line: rgba(53, 87, 201, 0.33);
+  --accent-fill: rgba(53, 87, 201, 0.10);
 
   /* ---- Semantic ---- */
-  --ok: hsl(145 60% 48%);
-  --ok-fg: hsl(145 50% 66%);
-  --ok-fill: hsl(145 50% 40% / 0.14);
-  --ok-line: hsl(145 35% 36% / 0.7);
-  --danger: hsl(0 60% 52%);
-  --danger-fg: hsl(0 60% 70%);
-  --danger-fill: hsl(0 55% 42% / 0.15);
-  --danger-line: hsl(0 45% 46% / 0.6);
+  --ok: #2E8B57;
+  --ok-fg: #1F6E43;
+  --ok-fill: rgba(46, 139, 87, 0.12);
+  --ok-line: rgba(46, 139, 87, 0.35);
+  --danger: #C2413A;
+  --danger-fg: #9E2F29;
+  --danger-fill: rgba(194, 65, 58, 0.10);
+  --danger-line: rgba(194, 65, 58, 0.35);
 
   /* ---- Semantic aliases ---- */
-  --surface-card: var(--glass-card);
-  --surface-well: var(--glass-well);
   --text-title: var(--ink-1);
-  --text-body: var(--ink-3);
+  --text-body: var(--ink-2);
   --text-muted: var(--ink-5);
-  --border-card: var(--line-strong);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+
+    --desk: #141311;
+
+    --surface-card: #201E1B;
+    --surface-raised: #2A2824;
+    --surface-well: #181715;
+    --surface-sunk: #100F0E;
+    --surface-tray: #171614;
+    --surface-scrim: rgba(0, 0, 0, 0.6);
+
+    --line-faint: #252320;
+    --line: #2E2B27;
+    --line-strong: #3A3632;
+    --line-hover: #5A554D;
+
+    --ink-1: #EEEAE2;
+    --ink-2: #D6D1C6;
+    --ink-3: #BDB8AC;
+    --ink-4: #A29D92;
+    --ink-5: #8F8A80;
+    --ink-done: #6E6A62;
+    --ink-on-accent: #10131A;
+
+    --key: #EEEAE2;
+    --key-edge: rgba(0, 0, 0, 0.6);
+    --on-key: #1C1B19;
+
+    --accent: #8FA8FF;
+    --accent-fg: #A9BCFF;
+    --accent-line: rgba(143, 168, 255, 0.4);
+    --accent-fill: rgba(143, 168, 255, 0.12);
+
+    --ok: #5BC48A;
+    --ok-fg: #8ADBAE;
+    --ok-fill: rgba(91, 196, 138, 0.12);
+    --ok-line: rgba(91, 196, 138, 0.4);
+    --danger: #F07A6E;
+    --danger-fg: #F7A79E;
+    --danger-fill: rgba(240, 122, 110, 0.12);
+    --danger-line: rgba(240, 122, 110, 0.4);
+  }
 }

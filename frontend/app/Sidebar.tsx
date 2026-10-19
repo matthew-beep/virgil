@@ -31,7 +31,7 @@ export default function Sidebar() {
   const model = useModel().data?.name ?? undefined;
 
   return (
-    <aside className="card sidebar">
+    <aside className="sidebar">
       <div className="sb-head">
         <span className="mark">V</span>
         <span className="wordmark">Virgil</span>

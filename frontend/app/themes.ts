@@ -1,8 +1,19 @@
-// Color themes. Each theme fills the same token names that tokens/colors.css defines,
-// so components keep reading var(--ink-5) etc. and never know which theme is on.
-// colors.css stays the default (first paint, production); ThemeSwitcher.tsx overrides it
-// in dev. The semantic aliases (--surface-card, --text-muted, …) stay in colors.css since
-// they only point at these.
+// Themes: tactile paper (light) and charcoal (dark).
+// Each theme fills the same token names that tokens/*.css define, so components keep
+// reading var(--ink-5), var(--shadow-raise) etc. and never know which theme is on.
+// The CSS files stay the default (first paint, production; they follow the OS light/dark
+// setting); ThemeSwitcher.tsx overrides them in dev. Keep the two in step.
+//
+// Themes are full "skins": color plus elevation (shadows), shape (card border and
+// radii) and type (fonts), because this look is made of depth, not color.
+// See "docs/specs/Virgil Hub Style Guide.md" for where each token is used.
+//
+// Conventions
+// - "ink-1" is the highest-contrast text, "ink-5" the quietest readable one
+//   (>= 4.5:1 on surface-card). "ink-done" is for crossed-out / past items only.
+// - No card borders. A surface is raised (shadow-raise), sunk (shadow-sink) or
+//   pressed (shadow-press).
+// - "key" is the primary-button fill: dark on light, paper on dark.
 
 export type ThemeTokens = {
   // Ground
@@ -10,10 +21,12 @@ export type ThemeTokens = {
   "desk-wash": string;
 
   // Surfaces
-  "glass-card": string;
-  "glass-raised": string;
-  "glass-well": string;
-  "glass-scrim": string;
+  "surface-card": string; // cards
+  "surface-raised": string; // rows/notes/events raised inside a card or well
+  "surface-well": string; // wells inside a card (lists, agenda, code)
+  "surface-sunk": string; // wells sitting on the desk (search, ask bar)
+  "surface-tray": string; // pressed-tray cards
+  "surface-scrim": string; // modal backdrop
 
   // Hairlines
   "line-faint": string;
@@ -21,13 +34,19 @@ export type ThemeTokens = {
   "line-strong": string;
   "line-hover": string;
 
-  // Ink ramp, brightest first
+  // Ink ramp, highest contrast first
   "ink-1": string;
   "ink-2": string;
   "ink-3": string;
   "ink-4": string;
   "ink-5": string;
+  "ink-done": string;
   "ink-on-accent": string;
+
+  // Primary button ("key")
+  key: string;
+  "key-edge": string;
+  "on-key": string;
 
   // Accent
   accent: string;
@@ -44,84 +63,154 @@ export type ThemeTokens = {
   "danger-fg": string;
   "danger-fill": string;
   "danger-line": string;
+
+  // Elevation (box-shadow values)
+  "shadow-raise": string; // cards
+  "shadow-raise-sm": string; // rows in wells, active nav row, chips
+  "shadow-lift": string; // notes/events resting in a tray or well, popovers
+  "shadow-sink": string; // wells, inputs, empty checkboxes
+  "shadow-press": string; // pressed trays
+  "shadow-key": string; // primary buttons
+  "shadow-key-accent": string; // today cell, checked box, accent-filled blocks
+
+  // Shape
+  "card-border": string; // border shorthand, or "none"
+  "radius-card": string;
+  "radius-control": string; // buttons, inputs, rows
+
+  // Type. The --font-newsreader etc. variables come from next/font in layout.tsx.
+  "font-display": string; // headings, titles, greeting
+  "font-body": string; // UI and body copy
+  "font-mono": string; // times, tags, paths, code
 };
 
-// Current look, copied from tokens/colors.css. Keep the two in step.
-const aurora: ThemeTokens = {
-  desk: "hsl(0 0% 3.5%)",
-  "desk-wash": "radial-gradient(900px 520px at 92% 112%, hsl(205 40% 11%), transparent 62%)",
+const shape = {
+  "card-border": "none",
+  "radius-card": "26px",
+  "radius-control": "13px",
+} as const;
 
-  "glass-card": "rgba(255, 255, 255, 0.05)",
-  "glass-raised": "rgba(255, 255, 255, 0.07)",
-  "glass-well": "rgba(255, 255, 255, 0.035)",
-  "glass-scrim": "rgba(10, 10, 12, 0.55)",
+const type = {
+  "font-display": "var(--font-newsreader), Georgia, serif",
+  "font-body": "var(--font-geist), system-ui, sans-serif",
+  "font-mono": "var(--font-jetbrains), ui-monospace, Menlo, monospace",
+} as const;
 
-  "line-faint": "rgba(255, 255, 255, 0.05)",
-  line: "rgba(255, 255, 255, 0.07)",
-  "line-strong": "rgba(255, 255, 255, 0.1)",
-  "line-hover": "rgba(255, 255, 255, 0.24)",
-
-  "ink-1": "hsl(0 0% 97%)",
-  "ink-2": "hsl(0 0% 88%)",
-  "ink-3": "hsl(0 0% 76%)",
-  "ink-4": "hsl(0 0% 66%)",
-  "ink-5": "hsl(0 0% 57%)",
-  "ink-on-accent": "hsl(0 0% 4%)",
-
-  accent: "hsl(210 100% 52%)",
-  "accent-fg": "hsl(210 100% 70%)",
-  "accent-line": "hsl(210 100% 52% / 0.5)",
-  "accent-fill": "hsl(210 100% 52% / 0.13)",
-
-  ok: "hsl(145 60% 48%)",
-  "ok-fg": "hsl(145 50% 66%)",
-  "ok-fill": "hsl(145 50% 40% / 0.14)",
-  "ok-line": "hsl(145 35% 36% / 0.7)",
-  danger: "hsl(0 60% 52%)",
-  "danger-fg": "hsl(0 60% 70%)",
-  "danger-fill": "hsl(0 55% 42% / 0.15)",
-  "danger-line": "hsl(0 45% 46% / 0.6)",
-};
-
-// Opaque greys from the "Virgil Console" canvas (Main.dc.html). No glass, no wash.
-const consoleTheme: ThemeTokens = {
-  desk: "#070708",
+// Warm paper. Canvas row 4.
+const light: ThemeTokens = {
+  desk: "#E8E5DD",
   "desk-wash": "none",
 
-  "glass-card": "#0D0D0F", // app shell card
-  "glass-raised": "#131316", // VRAM card, search field
-  "glass-well": "#111113", // stat strip, segmented control
-  "glass-scrim": "rgba(7, 7, 8, 0.7)", // not on the canvas
+  "surface-card": "#F8F6F1",
+  "surface-raised": "#FAF8F4",
+  "surface-well": "#ECE9E1",
+  "surface-sunk": "#DFDBD2",
+  "surface-tray": "#E2DED4",
+  "surface-scrim": "rgba(28, 27, 25, 0.35)",
 
-  "line-faint": "#1A1A1E",
-  line: "#1E1E22",
-  "line-strong": "#2A2A30",
-  "line-hover": "#4A4A52",
+  "line-faint": "#E4E0D7",
+  line: "#DCD8CE",
+  "line-strong": "#D0CBC0",
+  "line-hover": "#A8A296",
 
-  "ink-1": "#F2F2F3",
-  "ink-2": "#C9C9CE",
-  "ink-3": "#A3A3AA",
-  "ink-4": "#8E8E96",
-  "ink-5": "#7E7E86",
-  "ink-on-accent": "#0A0A0B",
+  "ink-1": "#1C1B19",
+  "ink-2": "#2E2C28",
+  "ink-3": "#3E3B35",
+  "ink-4": "#55524B",
+  "ink-5": "#6B675E",
+  "ink-done": "#8A867C", // below 4.5:1, so crossed-out / past items only
+  "ink-on-accent": "#FFFFFF",
 
-  accent: "#4C8DFF",
-  "accent-fg": "#7FB0FF",
-  "accent-line": "#24406E",
-  "accent-fill": "#111C30",
+  key: "#23211E",
+  "key-edge": "#0E0D0C",
+  "on-key": "#F8F6F1",
 
-  ok: "#3DD68C",
-  "ok-fg": "#7FE3B0", // not on the canvas
-  "ok-fill": "rgba(61, 214, 140, 0.12)", // not on the canvas
-  "ok-line": "rgba(61, 214, 140, 0.4)", // not on the canvas
-  // The canvas has no red; these are placeholders.
-  danger: "#E5484D",
-  "danger-fg": "#FF8A8E",
-  "danger-fill": "rgba(229, 72, 77, 0.14)",
-  "danger-line": "rgba(229, 72, 77, 0.45)",
+  accent: "#3557C9", // alternates: clay #B4583A, sage #4F7A55, plum #7A4F8F
+  "accent-fg": "#2E4DB5",
+  "accent-line": "rgba(53, 87, 201, 0.33)",
+  "accent-fill": "rgba(53, 87, 201, 0.10)",
+
+  ok: "#2E8B57",
+  "ok-fg": "#1F6E43",
+  "ok-fill": "rgba(46, 139, 87, 0.12)",
+  "ok-line": "rgba(46, 139, 87, 0.35)",
+  danger: "#C2413A",
+  "danger-fg": "#9E2F29",
+  "danger-fill": "rgba(194, 65, 58, 0.10)",
+  "danger-line": "rgba(194, 65, 58, 0.35)",
+
+  "shadow-raise":
+    "inset 0 1px 0 #FFFFFF, inset 0 -2px 0 rgba(40,32,20,0.05), 0 1px 2px rgba(40,32,20,0.08), 0 14px 32px -12px rgba(40,32,20,0.28)",
+  "shadow-raise-sm": "inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(40,32,20,0.12)",
+  "shadow-lift":
+    "inset 0 1px 0 #FFFFFF, 0 1px 1px rgba(40,32,20,0.10), 0 6px 14px -8px rgba(40,32,20,0.35)",
+  "shadow-sink": "inset 0 2px 5px rgba(40,32,20,0.16), inset 0 -1px 0 rgba(255,255,255,0.9)",
+  "shadow-press": "inset 0 3px 8px rgba(40,32,20,0.22), inset 0 -1px 0 rgba(255,255,255,0.7)",
+  "shadow-key": "inset 0 1px 0 rgba(255,255,255,0.18), 0 2px 0 #0E0D0C",
+  "shadow-key-accent": "inset 0 1px 0 rgba(255,255,255,0.25), 0 2px 0 rgba(0,0,0,0.18)",
+
+  ...shape,
+  ...type,
 };
 
-export const themes = { aurora, console: consoleTheme } satisfies Record<string, ThemeTokens>;
+// Warm charcoal. Canvas row 5. The key inverts to paper; the accent is lifted
+// so it stays readable, and text on it is dark.
+const dark: ThemeTokens = {
+  desk: "#141311",
+  "desk-wash": "none",
+
+  "surface-card": "#201E1B",
+  "surface-raised": "#2A2824",
+  "surface-well": "#181715",
+  "surface-sunk": "#100F0E",
+  "surface-tray": "#171614",
+  "surface-scrim": "rgba(0, 0, 0, 0.6)",
+
+  "line-faint": "#252320",
+  line: "#2E2B27",
+  "line-strong": "#3A3632",
+  "line-hover": "#5A554D",
+
+  "ink-1": "#EEEAE2",
+  "ink-2": "#D6D1C6",
+  "ink-3": "#BDB8AC",
+  "ink-4": "#A29D92",
+  "ink-5": "#8F8A80",
+  "ink-done": "#6E6A62", // crossed-out / past items only
+  "ink-on-accent": "#10131A",
+
+  key: "#EEEAE2",
+  "key-edge": "rgba(0, 0, 0, 0.6)",
+  "on-key": "#1C1B19",
+
+  accent: "#8FA8FF", // alternates: clay #E08A6A, sage #8DBF93, plum #C39BD6
+  "accent-fg": "#A9BCFF",
+  "accent-line": "rgba(143, 168, 255, 0.4)",
+  "accent-fill": "rgba(143, 168, 255, 0.12)",
+
+  ok: "#5BC48A",
+  "ok-fg": "#8ADBAE",
+  "ok-fill": "rgba(91, 196, 138, 0.12)",
+  "ok-line": "rgba(91, 196, 138, 0.4)",
+  danger: "#F07A6E",
+  "danger-fg": "#F7A79E",
+  "danger-fill": "rgba(240, 122, 110, 0.12)",
+  "danger-line": "rgba(240, 122, 110, 0.4)",
+
+  "shadow-raise":
+    "inset 0 1px 0 rgba(255,255,255,0.07), inset 0 -2px 0 rgba(0,0,0,0.25), 0 1px 2px rgba(0,0,0,0.5), 0 16px 34px -12px rgba(0,0,0,0.7)",
+  "shadow-raise-sm": "inset 0 1px 0 rgba(255,255,255,0.06), 0 1px 2px rgba(0,0,0,0.5)",
+  "shadow-lift":
+    "inset 0 1px 0 rgba(255,255,255,0.07), 0 1px 1px rgba(0,0,0,0.5), 0 8px 16px -8px rgba(0,0,0,0.7)",
+  "shadow-sink": "inset 0 2px 6px rgba(0,0,0,0.55), inset 0 -1px 0 rgba(255,255,255,0.05)",
+  "shadow-press": "inset 0 3px 9px rgba(0,0,0,0.6), inset 0 -1px 0 rgba(255,255,255,0.05)",
+  "shadow-key": "inset 0 1px 0 #FFFFFF, 0 2px 0 rgba(0,0,0,0.6)",
+  "shadow-key-accent": "inset 0 1px 0 rgba(255,255,255,0.3), 0 2px 0 rgba(0,0,0,0.4)",
+
+  ...shape,
+  ...type,
+};
+
+export const themes = { light, dark } satisfies Record<string, ThemeTokens>;
 
 export type ThemeName = keyof typeof themes;
-
