@@ -119,7 +119,8 @@ POST /api/chat  { conversation_id?, content, think }
                      pre-request check (§4.4): may summarize first (`status` event),
                      or if summarizing fails drop the oldest messages from the prompt
 
-6. Stream            llm.stream_chat(prompt, think); no max_tokens, the reply uses the rest
+6. Stream            llm.stream_chat(prompt, think, thinking budget); no max_tokens,
+                     the reply uses the rest (§4.3)
                      publish thinking / token events
 
 7. Save              completed with answer text → save the reply (truncated if
@@ -194,6 +195,8 @@ ALTER TABLE messages ADD COLUMN truncated BOOLEAN NOT NULL DEFAULT false;
 
 The summary is appended to the single system message rather than sent as a second one; some Qwen chat templates only expect a system message at index 0.
 
+**Whatever changes every turn goes last.** llama-server reuses its cache of the previous prompt only up to the first token that differs (`cache_n`), so anything added per turn (retrieved documents, memory, later the context agent's picks) goes with the current message, never in the system message or ahead of the history. Put there, it would make every turn reprocess the whole prompt. The summary is the exception that proves it: it sits at the top but only changes when a summary is made, and then the whole prompt after it changes anyway.
+
 ### 4.3 Room for the reply
 
 ```
@@ -202,7 +205,15 @@ prompt_tokens ≤ summary_trigger × n_ctx
 
 The prompt is kept under the trigger; the reply gets the rest, at least `(1 − summary_trigger) × n_ctx` (4k at 16k and 0.75, 8k at 32k). `stream_chat` sends no `max_tokens`, so a reply is never cut short while there's room. Decided Oct 18, 2026, over a fixed `reply_reserve` passed as `max_tokens`, which cut long answers off with the context mostly empty. The same rule carries to the orchestrator (1c), where one turn makes several calls of different sizes: the history is kept under the cap, each call uses what's left.
 
-The context window is a hard limit: prompt plus reply (thinking included) never exceeds `n_ctx`. A reply that reaches it stops with `finish_reason: "length"` (context shift is off by default in recent llama-server builds; central doesn't enable it). Budgeting makes that rare, not impossible: a reply's length isn't known in advance, and reasoning spends the same room before any answer appears, so `length` can land mid-thinking with no answer at all. With answer text, the reply is saved `truncated`; without, it's the "ran out of room" error with Regenerate. A "continue" action is a follow-up; prefill continuation is non-trivial with thinking on. A bigger context (`-c 32768`) is the main lever; a separate thinking budget, if central's build supports one, is worth testing.
+The context window is a hard limit: prompt plus reply (thinking included) never exceeds `n_ctx`. A reply that reaches it stops with `finish_reason: "length"` (context shift is off by default in recent llama-server builds; central doesn't enable it). Budgeting makes that rare, not impossible: a reply's length isn't known in advance, and reasoning spends the same room before any answer appears, so `length` can land mid-thinking with no answer at all. With answer text, the reply is saved `truncated`; without, it's the "ran out of room" error with Regenerate. A "continue" action is a follow-up; prefill continuation is non-trivial with thinking on. A bigger context (`-c 32768`) is the main lever.
+
+**Thinking budget.** On thinking turns, `stream_chat` sends `reasoning_budget_tokens` so the answer always keeps room:
+
+```
+thinking_budget = n_ctx − prompt_tokens − thinking_answer_allowance
+```
+
+When the thinking reaches it, llama-server injects `reasoning_budget_message` (" Time to answer."), closes the thinking itself, and the model writes its answer; only thinking tokens count. The budget follows the room: a short conversation thinks freely, a full one thinks briefly (~2k at 16k with the prompt at the cap). With it, `length` needs an answer longer than its allowance. `prompt_tokens` is the pre-request count (§4.4). Per-request support checked in central's build `b11206` (LLM Server Baseline): with a budget of 200 the thinking was cut mid-sentence and the answer still finished with `stop`, doing the remaining work itself. A thinking cut short can mean a weaker answer to a hard question; that's the trade at 16k, and 32k makes it rare. Decided Oct 18, 2026.
 
 ### 4.4 Pre-request check (every turn)
 
@@ -215,6 +226,8 @@ Runs in the job, after prompt assembly, before the request:
 5. If even system + current message doesn't fit: end the job with `error` ("This message is too long for the model's context window."). Only a backstop: the size check rejects these before they're saved, so this is reached only if `n_ctx` shrank since (llama-server restarted with a smaller `-c`) and an old question is regenerated.
 
 Step 3 is what catches turns the after-reply check missed: a stopped or failed reply, or a pasted message much longer than usual.
+
+**Logged every turn**, in the `chat done` line: `n_ctx`, the pre-request count, llama-server's own count (`cache_n + prompt_n`), `summarized_up_to_id`, `dropped_messages` and the thinking budget. When an answer misses something said earlier, that shows whether the model saw it at all (a context problem, not a model one). The two counts should agree; a gap means the pre-request count is wrong, most likely `/apply-template` rendering with a different `enable_thinking` than the request. llama-server never truncates silently: a prompt over `n_ctx` is refused with "request (N tokens) exceeds the available context size" (`server-context.cpp`, `b11206`), so the gap is a counting bug to fix, not a lost prompt. `decision_log` (Phase 7) records the same per turn once it exists.
 
 #### Size check (in `POST /api/chat`, before anything is saved)
 
@@ -262,6 +275,7 @@ Starting values, in `Settings` so they can be tuned (and lowered to test summari
 | `summary_target` | 0.45 | Fraction of `n_ctx` |
 | `summary_keep_turns` | 2 | Exchanges kept verbatim unless the prompt can't fit under the cap without folding them |
 | `summary_max_tokens` | 1024 | Cap on the summary itself |
+| `thinking_answer_allowance` | 2048 | Room the thinking budget leaves for the answer (§4.3) |
 
 ### 4.8 Out of scope
 
@@ -396,6 +410,8 @@ Numbered by roadmap step. The generic job pieces are in Job Execution §12.
    - [ ] Prompt assembly with the summary (§4.2); config values (§4.7)
    - [ ] `ensure_within_budget` (§4.5); the pre-request check (§4.4) and after-reply check (§4.6)
    - [ ] Size check in `start_turn` (413 before anything is saved; §4.4)
+   - [ ] Thinking budget on thinking turns (`reasoning_budget_tokens`, §4.3)
+   - [ ] Per-turn log line: counts, `n_ctx`, summary boundary, dropped, thinking budget (§4.4)
    - [ ] Frontend: status line, "earlier messages not included" marker, 413 puts the text back
 
 **Exit check** (roadmap 1b):

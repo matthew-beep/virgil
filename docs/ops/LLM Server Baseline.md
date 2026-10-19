@@ -64,6 +64,8 @@ To replace the estimates: `docker compose logs llama-server | grep -iE "KV buffe
 | Thinking toggle per request (`chat_template_kwargs.enable_thinking`) | ✅ Reasoning arrives separately as `delta.reasoning_content` |
 | Tool call, thinking off (`get_service_status`, "Is immich running?") | ✅ `finish_reason: tool_calls`, args `{"service":"immich"}`, no stray content |
 | **Thinking on + `response_format` JSON schema in the same call** | ✅ ~3.1k chars of reasoning, then valid schema-conforming JSON. This was the design doc's flagged risk for Phase 4 rounds 2+ |
+| Thinking budget per request (`reasoning_budget_tokens`, `reasoning_budget_message`) | ✅ Oct 18, 2026, non-streaming: budget 200 cut the thinking mid-sentence (~700 chars vs ~2.8k unbudgeted), injected the message, and the answer still finished with `stop`. Server-wide default: `--reasoning-budget N`. Only thinking tokens count |
+| Prompt larger than `n_ctx` | ✅ Refused, never truncated: "request (N tokens) exceeds the available context size" (from `server-context.cpp` at `b11206`, not tested live) |
 | Long agent-shaped prompts, multi-step tool loops | ⬜ Not yet — needs the orchestrator |
 | Reliability over many calls | ⬜ Not yet — single calls only so far |
 
