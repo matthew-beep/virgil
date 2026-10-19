@@ -14,7 +14,7 @@ from app.auth import CurrentUserId
 from app.config import get_settings
 from app.jobs import ConversationBusy, start_job
 from app.schemas import ChatRequest, ChatStarted
-from app.turns import NothingToRegenerate, run_turn, start_turn
+from app.turns import MessageTooLong, NothingToRegenerate, run_turn, start_turn
 
 router = APIRouter(tags=["chat"])
 
@@ -27,6 +27,7 @@ router = APIRouter(tags=["chat"])
         409: {
             "description": "This conversation already has a reply running, or (regenerate) its last message already has a reply"
         },
+        413: {"description": "The message can't fit the context window even with the conversation summarized"},
     },
 )
 async def chat(body: ChatRequest, user_id: CurrentUserId) -> ChatStarted:
@@ -36,6 +37,10 @@ async def chat(body: ChatRequest, user_id: CurrentUserId) -> ChatStarted:
         raise HTTPException(status.HTTP_409_CONFLICT, "A reply is already running in this conversation") from None
     except NothingToRegenerate:
         raise HTTPException(status.HTTP_409_CONFLICT, "Nothing to regenerate: the last message already has a reply") from None
+    except MessageTooLong:
+        raise HTTPException(
+            status.HTTP_413_CONTENT_TOO_LARGE, "This message is too long for the model's context window."
+        ) from None
     start_job(
         turn.job_id,
         user_id=user_id,

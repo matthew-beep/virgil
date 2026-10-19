@@ -44,12 +44,24 @@ def get_client() -> AsyncOpenAI:
     )
 
 
-async def stream_chat(messages: list[dict], think: bool) -> AsyncIterator[Event]:
+async def stream_chat(
+    messages: list[dict], think: bool, thinking_budget: int | None = None
+) -> AsyncIterator[Event]:
     """Stream one chat completion as our events.
 
     Yields `thinking` / `token` events as chunks arrive, then one `done` event.
+    `thinking_budget` caps the thinking at that many tokens (None: no cap).
     Errors are raised as `openai` exceptions — the caller decides how to report them.
     """
+    # Qwen's thinking switch, applied per request through the chat template.
+    # This is the "one model, two modes" toggle from the design doc.
+    extra_body: dict = {"chat_template_kwargs": {"enable_thinking": think}}
+    if thinking_budget is not None:
+        # At the budget, llama-server injects the message, closes the thinking
+        # itself, and the model goes on to answer. Only thinking tokens count.
+        extra_body["reasoning_budget_tokens"] = thinking_budget
+        extra_body["reasoning_budget_message"] = " Time to answer."
+
     start = time.perf_counter()
     ttft_ms: int | None = None
     finish_reason: str | None = None
@@ -61,9 +73,7 @@ async def stream_chat(messages: list[dict], think: bool) -> AsyncIterator[Event]
         model="default",
         messages=messages,
         stream=True,
-        # Qwen's thinking switch, applied per request through the chat template.
-        # This is the "one model, two modes" toggle from the design doc.
-        extra_body={"chat_template_kwargs": {"enable_thinking": think}},
+        extra_body=extra_body,
     )
 
     # `async with` closes the HTTP stream on exit — including when the job is
@@ -109,6 +119,44 @@ async def complete(messages: list[dict], max_tokens: int) -> str:
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
     )
     return resp.choices[0].message.content or ""
+
+
+async def count_prompt(messages: list[dict], think: bool) -> int:
+    """How many tokens these messages take in the context window as a chat request.
+
+    Exact, not an estimate: the messages are rendered through the loaded model's
+    chat template (/apply-template, the same rendering /v1/chat/completions does,
+    template tokens included) and the result is tokenized (/tokenize). `think`
+    must match the request's: Qwen's template renders the two modes differently.
+    Checked against llama-server's own prompt_n on Oct 18, 2026: identical.
+
+    Errors are raised as httpx exceptions — the caller decides what a failed
+    count means.
+    """
+    async with httpx.AsyncClient(timeout=10.0) as http:
+        resp = await http.post(
+            f"{_base_url()}/apply-template",
+            headers=_auth_headers(),
+            json={"messages": messages, "chat_template_kwargs": {"enable_thinking": think}},
+        )
+        resp.raise_for_status()
+        resp = await http.post(
+            f"{_base_url()}/tokenize", headers=_auth_headers(), json={"content": resp.json()["prompt"]}
+        )
+        resp.raise_for_status()
+        return len(resp.json()["tokens"])
+
+
+async def count_text(text: str) -> int:
+    """Tokens in a bare string, without any chat-template tokens around it. For
+    sizing individual messages; a whole prompt is counted with count_prompt.
+
+    Errors are raised as httpx exceptions, like count_prompt.
+    """
+    async with httpx.AsyncClient(timeout=10.0) as http:
+        resp = await http.post(f"{_base_url()}/tokenize", headers=_auth_headers(), json={"content": text})
+        resp.raise_for_status()
+        return len(resp.json()["tokens"])
 
 
 def _done_event(

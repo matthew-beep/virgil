@@ -250,8 +250,8 @@ One function, used by both checks. It re-reads the conversation from the databas
 
 What it does:
 
-1. Tokenize the summary and the unsummarized messages (`/tokenize`, on demand; `prompt_n` is unreliable per message because of cache reuse).
-2. Pick messages oldest-first until the projected prompt (system + new summary allowance + remaining messages) is at or under the target. Leave the last `summary_keep_turns` exchanges (start at 2) verbatim, even if that misses the target, unless the prompt would still be over the cap: then keep picking past them, up to (never including) the current message. An exchange starts at a user message, so an unanswered question followed by a new one counts as one.
+1. Count the whole prompt exactly (`count_prompt`). At or under the cap: nothing to do (the after-reply check fires on `ctx_used`, which includes the reply's thinking, so the exact count decides).
+2. Pick messages oldest-first until the projected prompt is at or under the target. The projection starts from the exact total plus the new summary's allowance (`summary_max_tokens`) and subtracts each picked message's `/tokenize` count plus ~5 template tokens; only picked messages are counted one by one. The old summary stays counted, so it folds slightly more than needed, never less, and the re-count after is exact. Leave the last `summary_keep_turns` exchanges (start at 2) verbatim, even if that misses the target, unless the prompt would still be over the cap: then keep picking past them, up to (never including) the current message. An exchange starts at a user message, so an unanswered question followed by a new one counts as one.
 3. Fold the existing summary plus the picked messages into a new summary in **one** non-thinking `llm.complete()` call, capped at `summary_max_tokens` (start at 1024). The summarization prompt must fit too: if the picked messages are too large for one call, fold them in batches.
 4. One transaction: write `summary`, `summarized_up_to_id`, `last_summarized_at`.
 
@@ -261,7 +261,9 @@ No locking: with one active job per conversation (Job Execution §4) and both ch
 
 ### 4.6 After-reply check (every completed turn)
 
-Step 8 of the turn flow. Free: it reads `ctx_used` from the `done` stats (`cache_n + prompt_n + predicted_n`). `ctx_used` overcounts on thinking turns (reasoning is in `predicted_n` but never sent back as history), so it fires early, never late; the target in §4.5 is always computed from freshly tokenized messages.
+Step 8 of the turn flow. Free: it reads `ctx_used` from the `done` stats (`cache_n + prompt_n + predicted_n`). `ctx_used` overcounts on thinking turns (reasoning is in `predicted_n` but never sent back as history), so it fires early, never late; `ensure_within_budget` then counts the prompt exactly and does nothing if it's under the cap.
+
+It runs before `done` is sent: the reply is saved and on screen, but the composer unlocks only after the summary, so the next send can't start a second one alongside it. A stop pressed during it cancels the summary (nothing is written) and ends the job `cancelled`; the reply is already saved, so a reload shows it unmarked.
 
 It runs before the job is marked done, so a turn that crosses the trigger pays the summarizing time before the composer unlocks. The reply is already on screen; only the bookkeeping is delayed, and the `status` event says why. A summarizing failure here is logged and ignored: the pre-request check retries next turn.
 
@@ -406,13 +408,13 @@ Numbered by roadmap step. The generic job pieces are in Job Execution §12.
    - [x] Migration: `messages.truncated`; saved on a `length` finish with answer text (§3.2). No `max_tokens` (§4.3)
    - [x] Frontend: "truncated" marker, replacing the "hit the context limit" error
 6. **Summarization**:
-   - [ ] Migration: `conversations.summary`, `summarized_up_to_id`, `last_summarized_at` (§4.1)
-   - [ ] Prompt assembly with the summary (§4.2); config values (§4.7)
-   - [ ] `ensure_within_budget` (§4.5); the pre-request check (§4.4) and after-reply check (§4.6)
-   - [ ] Size check in `start_turn` (413 before anything is saved; §4.4)
-   - [ ] Thinking budget on thinking turns (`reasoning_budget_tokens`, §4.3)
-   - [ ] Per-turn log line: counts, `n_ctx`, summary boundary, dropped, thinking budget (§4.4)
-   - [ ] Frontend: status line, "earlier messages not included" marker, 413 puts the text back
+   - [x] Migration: `conversations.summary`, `summarized_up_to_id`, `last_summarized_at` (§4.1). Columns on `conversations`, chosen Oct 18, 2026 over a `conversation_summaries` table: branching (roadmap, Later) would need this reworked
+   - [x] Prompt assembly with the summary (§4.2), in the job (`app/context.py`); config values (§4.7)
+   - [x] `ensure_within_budget` (§4.5); the pre-request check (§4.4) and after-reply check (§4.6); drop-oldest fallback
+   - [x] Size check in `start_turn` (413 before anything is saved; §4.4)
+   - [x] Thinking budget on thinking turns (`reasoning_budget_tokens`, §4.3)
+   - [ ] Per-turn log line: counts, `n_ctx`, summary boundary, dropped, thinking budget (§4.4). Counts, `n_ctx` and budget done; boundary and dropped come with summaries
+   - [x] Frontend: status line, "earlier messages not included" marker, 413 puts the text back. Not yet checked in a browser
 
 **Exit check** (roadmap 1b):
 - Close the tab mid-reply and reopen: it's still streaming.

@@ -303,6 +303,8 @@ export interface components {
             gen_tokens?: number;
             /** Gen Per Sec */
             gen_per_sec?: number;
+            /** Dropped Messages */
+            dropped_messages?: number;
         };
         /** EndEvent */
         EndEvent: {
@@ -319,6 +321,16 @@ export interface components {
              * @constant
              */
             type: "error";
+            /** Message */
+            message: string;
+        };
+        /** StatusEvent */
+        StatusEvent: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "status";
             /** Message */
             message: string;
         };
@@ -342,7 +354,7 @@ export interface components {
             /** Content */
             content: string;
         };
-        ChatEvent: components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["CancelledEvent"] | components["schemas"]["EndEvent"];
+        ChatEvent: components["schemas"]["StatusEvent"] | components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["CancelledEvent"] | components["schemas"]["EndEvent"];
     };
     responses: never;
     parameters: never;
@@ -383,6 +395,13 @@ export interface operations {
             };
             /** @description This conversation already has a reply running, or (regenerate) its last message already has a reply */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The message can't fit the context window even with the conversation summarized */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -2,8 +2,8 @@
 
 GET /api/jobs/{id}/stream is SSE (`emit_sse`). Each event dict has a "type",
 sent as the SSE event name; the rest is the data. A chat reply's stream is:
-zero or more `thinking` / `token` events, then exactly one `done`, `error` or
-`cancelled`, then `end`. See docs/specs/"Job Execution.md" §6.
+zero or more `status` / `thinking` / `token` events, then exactly one `done`,
+`error` or `cancelled`, then `end`. See docs/specs/"Job Execution.md" §6.
 
 `done` means the reply is saved: unlock send and refetch it. `end` comes after
 any follow-up work (a new conversation's title): refetch the conversation list
@@ -15,6 +15,13 @@ the orchestrator does.
 
 import json
 from typing import Literal, Required, TypedDict
+
+
+class StatusEvent(TypedDict):
+    # What the job is doing besides generating, e.g. "Summarizing conversation…".
+    # Shown until the next status, the reply's first chunk, or the terminal event.
+    type: Literal["status"]
+    message: str
 
 
 class ThinkingEvent(TypedDict):
@@ -42,6 +49,9 @@ class DoneEvent(TypedDict, total=False):
     prompt_per_sec: float
     gen_tokens: int
     gen_per_sec: float
+    # Oldest messages left out of the prompt because summarizing failed. Absent
+    # when none were.
+    dropped_messages: int
 
 
 class ErrorEvent(TypedDict):
@@ -60,7 +70,7 @@ class EndEvent(TypedDict):
     type: Literal["end"]
 
 
-Event = ThinkingEvent | TokenEvent | DoneEvent | ErrorEvent | CancelledEvent | EndEvent
+Event = StatusEvent | ThinkingEvent | TokenEvent | DoneEvent | ErrorEvent | CancelledEvent | EndEvent
 
 
 def emit_sse(event_id: int | None, event: dict) -> str:
@@ -75,6 +85,10 @@ def emit_sse(event_id: int | None, event: dict) -> str:
     lines.append(f"event: {event['type']}")
     lines.append(f"data: {json.dumps({k: v for k, v in event.items() if k != 'type'})}")
     return "\n".join(lines) + "\n\n"
+
+
+def status_event(message: str) -> StatusEvent:
+    return {"type": "status", "message": message}
 
 
 def thinking_event(content: str) -> ThinkingEvent:

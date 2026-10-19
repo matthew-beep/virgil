@@ -71,6 +71,14 @@ class Conversation(Base):
     active_job_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("jobs.id", ondelete="SET NULL", use_alter=True)
     )
+    # Rolling summary of the messages up to summarized_up_to_id, for the model's
+    # prompt only (app/context.py). Null until the conversation first outgrows
+    # the prompt cap; the UI always shows every message.
+    summary: Mapped[str | None]
+    # The last message folded into `summary`. No FK: messages are only ever
+    # deleted along with their conversation.
+    summarized_up_to_id: Mapped[int | None] = mapped_column(BigInteger)
+    last_summarized_at: Mapped[datetime | None]
 
     # lazy="raise": async code can't load this implicitly on attribute access, so
     # fail loudly instead — load it explicitly with selectinload() when needed.

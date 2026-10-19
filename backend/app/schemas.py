@@ -25,10 +25,12 @@ class ChatRequest(BaseModel):
 
     # Omitted → start a new conversation. Given but not found (or not yours) → 404.
     conversation_id: UUID | None = None
-    # Stripped, then non-empty. The cap is generous (16k-token context ≈ 64k chars)
-    # but stops a pasted megabyte before it reaches the database or the model.
+    # Stripped, then non-empty. The character cap only stops a pasted megabyte
+    # before it reaches the database or the model; whether a message fits the
+    # context window is the token-based size check's job (413, app/turns.py). Set
+    # above anything that could fit even at 32k context (~23k tokens).
     # Required unless regenerating, and must be omitted then.
-    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32_000)] | None = None
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200_000)] | None = None
     think: bool = False
     # Needs conversation_id. 409 if the last message isn't the user's.
     regenerate: bool = False

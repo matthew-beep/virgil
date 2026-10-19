@@ -20,7 +20,7 @@ export default function ChatView() {
   // Always set here: ChatView only renders under /c/[id].
   const routeId = useActiveConversationId()!;
   const router = useRouter();
-  const { conversationId, status, messages, streaming, reconnecting, unanswered, send, stop } = useChat(
+  const { conversationId, status, messages, streaming, reconnecting, unanswered, sendError, send, stop } = useChat(
     routeId,
     (id) => router.replace(`/c/${id}`),
   );
@@ -60,8 +60,8 @@ export default function ChatView() {
     anchorPending.current = true;
     const text = input;
     setInput("");
-    // Not sent (a reply is already running): put the text back, unless the user
-    // has started typing something else.
+    // Not sent (a reply is already running, or the message is too long): put the
+    // text back, unless the user has started typing something else.
     send(text, think).then((sent) => {
       if (!sent) setInput((current) => current || text);
     });
@@ -110,6 +110,13 @@ export default function ChatView() {
             <button type="button" className="btn" onClick={() => send("", think, { regenerate: true })}>
               Regenerate
             </button>
+          </div>
+        )}
+
+        {/* Same place as the regenerate row: under the last message. */}
+        {sendError && (
+          <div className="regenerate">
+            <span className="error">{sendError}</span>
           </div>
         )}
       </ChatViewport>
@@ -169,11 +176,17 @@ function AssistantMessage({
           <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
         </div>
       ) : (
-        streaming && !msg.thinking && <div className="stats">…</div>
+        streaming && !msg.thinking && !msg.status && <div className="stats">…</div>
       )}
+      {msg.status && <div className="stats">{msg.status}</div>}
       {reconnecting && <div className="stats">Reconnecting…</div>}
       {msg.stopped && <div className="stats">Stopped</div>}
       {msg.truncated && <div className="stats">Truncated: ran out of room. Ask it to continue.</div>}
+      {!!msg.dropped && (
+        <div className="stats">
+          Earlier messages not included: {msg.dropped} left out to fit the context window.
+        </div>
+      )}
       {msg.error && <div className="error">{msg.error}</div>}
       {msg.stats && <StatsLine stats={msg.stats} />}
     </div>

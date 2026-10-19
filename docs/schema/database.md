@@ -25,6 +25,9 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         uuid active_job_id FK
+        text summary
+        bigint summarized_up_to_id
+        timestamptz last_summarized_at
     }
     jobs {
         uuid id PK
@@ -82,6 +85,9 @@ CREATE TABLE users (
 | `created_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
 | `updated_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
 | `active_job_id` | UUID | yes |  | FK → `jobs.id` on delete set null |
+| `summary` | TEXT | yes |  |  |
+| `summarized_up_to_id` | BIGINT | yes |  |  |
+| `last_summarized_at` | TIMESTAMP WITH TIME ZONE | yes |  |  |
 
 Indexes:
 - `ix_conversations_user_id_updated_at` on (user_id, updated_at)
@@ -96,6 +102,9 @@ CREATE TABLE conversations (
 	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
 	updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
 	active_job_id UUID,
+	summary TEXT,
+	summarized_up_to_id BIGINT,
+	last_summarized_at TIMESTAMP WITH TIME ZONE,
 	CONSTRAINT pk_conversations PRIMARY KEY (id),
 	CONSTRAINT fk_conversations_user_id_users FOREIGN KEY(user_id) REFERENCES users (id)
 );

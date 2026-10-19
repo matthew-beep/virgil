@@ -42,6 +42,22 @@ class Settings(BaseSettings):
     # thinking-mode reply at full max_tokens; revisit once those are measured.
     job_deadline_s: float = 600
 
+    # Context budget, as in docs/specs/"Conversations and Chat.md" §4.7. The prompt
+    # is kept at or under this fraction of n_ctx; the reply uses the rest. Lower it
+    # (e.g. 0.1) to test the size check without a huge paste.
+    summary_trigger: float = 0.75
+    # Summarizing folds the oldest messages until the prompt is at or under this
+    # fraction of n_ctx. Well below the trigger, so summaries are rare and the
+    # prompt's cached prefix survives for long stretches.
+    summary_target: float = 0.45
+    # Exchanges always kept word for word, unless the prompt can't fit under the
+    # cap without folding them.
+    summary_keep_turns: int = 2
+    # Cap on a conversation summary, and the room the size check keeps for one.
+    summary_max_tokens: int = 1024
+    # On thinking turns, the room the thinking budget leaves for the answer (§4.3).
+    thinking_answer_allowance: int = 2048
+
 
 @lru_cache
 def get_settings() -> Settings:

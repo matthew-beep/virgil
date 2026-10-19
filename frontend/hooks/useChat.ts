@@ -22,6 +22,11 @@ export type ChatMessage = {
   stopped?: boolean;
   // Ran out of room in the context window; saved as far as it got.
   truncated?: boolean;
+  // What the job is doing besides generating ("Summarizing conversation…"),
+  // until the reply's next chunk or its end. Live only.
+  status?: string;
+  // Oldest messages left out of this reply's prompt (summarizing failed). Live only.
+  dropped?: number;
 };
 
 export type ChatStatus = "loading" | "not-found" | "load-error" | "ready";
@@ -53,6 +58,9 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
   const [streaming, setStreaming] = useState(false);
   // The stream dropped and streamJob is reconnecting.
   const [reconnecting, setReconnecting] = useState(false);
+  // The last send was refused with nothing saved (too long for the context
+  // window). Cleared by the next send or a switch.
+  const [sendError, setSendError] = useState<string | null>(null);
   const streamRef = useRef<Stream | null>(null);
   const nextKey = useRef(0);
   const key = useCallback(() => `local-${nextKey.current++}`, []);
@@ -90,6 +98,7 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
     setShownId(routeId);
     setLoadedId(null);
     setMessages([]);
+    setSendError(null);
   }, [routeId, cancelStream]);
 
   useEffect(() => cancelStream, [cancelStream]);
@@ -143,12 +152,15 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
           onReconnecting: (on) => isCurrent() && setReconnecting(on),
         })) {
           switch (event.type) {
+            case "status":
+              updateLast((m) => ({ ...m, status: event.message }));
+              break;
             case "thinking":
-              updateLast((m) => ({ ...m, thinking: (m.thinking ?? "") + event.content }));
+              updateLast((m) => ({ ...m, status: undefined, thinking: (m.thinking ?? "") + event.content }));
               break;
             case "token":
               gotAnswer = true;
-              updateLast((m) => ({ ...m, content: m.content + event.content }));
+              updateLast((m) => ({ ...m, status: undefined, content: m.content + event.content }));
               break;
             case "done":
               // No stats: rebuilt from the jobs row with none of the reply.
@@ -159,18 +171,24 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
               }
               // "length" = ran out of room in the context window, not a natural stop.
               // The reply is saved with truncated = true, so this matches a reload.
-              updateLast((m) => ({ ...m, stats: event, truncated: event.finish_reason === "length" }));
+              updateLast((m) => ({
+                ...m,
+                status: undefined,
+                stats: event,
+                truncated: event.finish_reason === "length",
+                dropped: event.dropped_messages,
+              }));
               finish();
               break;
             case "error":
-              updateLast((m) => ({ ...m, error: event.message }));
+              updateLast((m) => ({ ...m, status: undefined, error: event.message }));
               finish();
               break;
             case "cancelled":
               if (!gotAnswer) {
                 if (isCurrent()) reload();
               } else {
-                updateLast((m) => ({ ...m, stopped: true }));
+                updateLast((m) => ({ ...m, status: undefined, stopped: true }));
               }
               finish();
               break;
@@ -235,12 +253,14 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
 
   // Send a message, or (regenerate) answer the unanswered last question again
   // without a new one, and follow the reply. Resolves false when it wasn't sent
-  // because a reply is already running (another tab): the screen then joins
-  // that reply, and the caller can put the text back in the input.
+  // and nothing was saved, so the caller can put the text back in the input: a
+  // reply is already running (another tab; the screen then joins it), or the
+  // message is too long for the context window (`sendError` says so).
   const send = useCallback(
     async (text: string, think: boolean, { regenerate = false } = {}): Promise<boolean> => {
       const content = text.trim();
       if ((!regenerate && !content) || streamRef.current) return true;
+      setSendError(null);
 
       const stream: Stream = { controller: new AbortController(), jobId: null, stopRequested: false };
       streamRef.current = stream;
@@ -267,6 +287,12 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
           // Nothing was saved. A reply is running (reload joins it) or, when
           // regenerating, the question was already answered (reload shows it).
           reload();
+          return false;
+        }
+        if (err instanceof ApiError && err.status === 413) {
+          // Nothing was saved: take the question and its empty reply back off the screen.
+          setMessages((prev) => prev.slice(0, -2));
+          setSendError(err.detail);
           return false;
         }
         setMessages((prev) => [...prev.slice(0, -1), { ...prev[prev.length - 1], error: describe(err) }]);
@@ -307,7 +333,7 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
     if (stream.jobId) requestCancel(stream, stream.jobId);
   }, [requestCancel]);
 
-  return { conversationId: shownId, status, messages, streaming, reconnecting, unanswered, send, stop };
+  return { conversationId: shownId, status, messages, streaming, reconnecting, unanswered, sendError, send, stop };
 }
 
 // Drop a trailing reply that never got answer text (it wasn't saved).
