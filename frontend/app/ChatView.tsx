@@ -27,6 +27,7 @@ export default function ChatView() {
   const [input, setInput] = useState("");
   const [think, setThink] = useState(false);
   const viewportRef = useRef<ChatViewportHandle>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   // Set on send; the layout effect below anchors the new turn once it renders.
   const anchorPending = useRef(false);
 
@@ -43,6 +44,15 @@ export default function ChatView() {
     anchorPending.current = false;
     viewportRef.current?.anchorLastTurn();
   }, [messages]);
+
+  // The composer grows with its text, up to its CSS max-height, then scrolls.
+  // `status`: the composer only exists once the chat is ready.
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [input, status]);
 
   // The title comes from the server (placeholder, then generated) via the list.
   const title =
@@ -64,6 +74,15 @@ export default function ChatView() {
     send(text, think).then((sent) => {
       if (!sent) setInput((current) => current || text);
     });
+  }
+
+  // Enter sends; Shift+Enter starts a new line. Not while an IME is composing
+  // (Enter picks a candidate there), and not while a reply streams: Stop takes a
+  // click, so a stray Enter can't cut the reply short.
+  function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    if (!streaming) e.currentTarget.form?.requestSubmit();
   }
 
   return (
@@ -121,11 +140,14 @@ export default function ChatView() {
 
       {status === "ready" && (
         <form className="composer" onSubmit={handleSubmit}>
-          <input
-            type="text"
+          <textarea
+            ref={inputRef}
+            rows={1}
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
             placeholder="Message…"
+            aria-label="Message"
             autoFocus
           />
           <label className="toggle">

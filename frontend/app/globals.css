@@ -747,7 +747,8 @@ main {
 .composer {
   flex: none;
   display: flex;
-  align-items: center;
+  /* Controls stay on the bottom line as the textarea grows. */
+  align-items: flex-end;
   gap: var(--space-2);
   width: calc(100% - 2 * var(--space-3));
   max-width: 680px;
@@ -765,17 +766,29 @@ main {
   box-shadow: var(--shadow-sink), 0 0 0 1px var(--line-hover);
 }
 
-.composer input[type="text"] {
+/* Grows with its text (height set from scrollHeight in ChatView). One line plus
+   padding is the 40px of the buttons beside it, so a single line sits centered. */
+.composer textarea {
   flex: 1;
   min-width: 0;
+  max-height: 200px;
+  padding: 9px 0;
   border: none;
   outline: none;
+  resize: none;
+  overflow-y: auto;
   background: transparent;
   color: var(--ink-1);
   font-size: 15px;
+  line-height: 22px;
 }
 
-.composer input[type="text"]::placeholder {
+/* 36px tall against the 40px buttons: lift it to their center line. */
+.composer .toggle {
+  margin-bottom: 2px;
+}
+
+.composer textarea::placeholder {
   color: var(--ink-5);
 }
 

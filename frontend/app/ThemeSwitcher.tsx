@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { Menu, MenuContent, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "./Menu";
-import { themes, type ThemeName, type ThemeTokens } from "./themes";
+import { THEME_STORAGE_KEY as STORAGE_KEY, themes, type ThemeName } from "./themes";
 
 // Theme picker on the sidebar foot. "system" clears overrides so the CSS defaults
 // (which follow the OS setting) show; otherwise the chosen theme's tokens are set
-// on <html>. The choice is remembered per browser.
-const STORAGE_KEY = "virgil-theme";
+// on <html>. The choice is remembered per browser; themeScript (layout.tsx) applies
+// it on load, before first paint.
 type Choice = ThemeName | "system";
 const CHOICES: { value: Choice; label: string }[] = [
   { value: "system", label: "System" },
@@ -20,16 +20,20 @@ export default function ThemeSwitcher({ model }: { model?: string }) {
   const footRef = useRef<HTMLDivElement>(null);
   const [theme, setTheme] = useState<Choice>("system");
 
-  // localStorage only exists in the browser, so the saved choice is read after mount.
-  useEffect(() => {
+  // localStorage only exists in the browser, so the saved choice is read after
+  // mount. themeScript already applied it; applying again covers development,
+  // where Strict Mode's remount clears the inline styles on <html>. A layout
+  // effect, so that happens before paint.
+  useLayoutEffect(() => {
     const saved = read();
-    if (saved) setTheme(saved);
+    if (!saved) return;
+    setTheme(saved);
+    apply(saved);
   }, []);
-
-  useEffect(() => apply(theme === "system" ? undefined : themes[theme], theme), [theme]);
 
   function choose(name: Choice) {
     setTheme(name);
+    apply(name);
     try {
       localStorage.setItem(STORAGE_KEY, name);
     } catch {
@@ -75,12 +79,13 @@ function read(): Choice | undefined {
   }
 }
 
-// Inline vars on <html> beat the :root rules in tokens/*.css. Without tokens, they're
+// Inline vars on <html> beat the :root rules in tokens/*.css. For "system", they're
 // removed so the CSS defaults show again.
-function apply(tokens: ThemeTokens | undefined, name: Choice) {
+function apply(name: Choice) {
   const root = document.documentElement;
-  for (const token of Object.keys(themes.light)) {
-    if (tokens) root.style.setProperty(`--${token}`, tokens[token as keyof ThemeTokens]);
+  const tokens = name === "system" ? undefined : themes[name];
+  for (const token of Object.keys(themes.light) as (keyof typeof themes.light)[]) {
+    if (tokens) root.style.setProperty(`--${token}`, tokens[token]);
     else root.style.removeProperty(`--${token}`);
   }
   // Native controls and scrollbars follow the theme too.

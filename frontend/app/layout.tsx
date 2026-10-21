@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, JetBrains_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
 import Providers from "./providers";
+import { themeScript } from "./themes";
 
 // next/font self-hosts these, so no runtime CDN request. tokens/fonts.css reads the variables.
 const newsreader = Newsreader({ subsets: ["latin"], axes: ["opsz"], variable: "--font-newsreader" });
@@ -18,7 +19,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${newsreader.variable} ${geist.variable} ${jetbrains.variable}`}>
+    // suppressHydrationWarning: themeScript sets inline styles on <html> before
+    // React hydrates; keep them rather than treating them as a mismatch.
+    <html lang="en" className={`${newsreader.variable} ${geist.variable} ${jetbrains.variable}`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body>
         <Providers>{children}</Providers>
       </body>

@@ -214,3 +214,11 @@ const dark: ThemeTokens = {
 export const themes = { light, dark } satisfies Record<string, ThemeTokens>;
 
 export type ThemeName = keyof typeof themes;
+
+// localStorage key for the choice: "light", "dark" or "system" (or unset).
+export const THEME_STORAGE_KEY = "virgil-theme";
+
+// Inlined in <head> by layout.tsx. Runs while the HTML is parsed, before the first
+// paint, so a chosen theme doesn't flash the OS default while React loads. Does
+// what ThemeSwitcher's apply() does; "system" or nothing saved leaves the CSS defaults.
+export const themeScript = `(function(){try{var n=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});var t=${JSON.stringify(themes)}[n];if(!t)return;var s=document.documentElement.style;for(var k in t)s.setProperty("--"+k,t[k]);s.setProperty("color-scheme",n)}catch(e){}})()`;
