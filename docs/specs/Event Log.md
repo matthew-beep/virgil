@@ -2,10 +2,10 @@
 
 Oct 18, 2026 · @Matthew Herradura
 
-Status: design, not yet implemented. Replaces the `job_steps` table sketched in [Job Execution](Job%20Execution.md) §15.
+Status: design, not yet implemented. Design settled Oct 29, 2026: the alternatives raised in review are decided in §10. Replaces the `job_steps` table sketched in [Job Execution](Job%20Execution.md) §15.
 Roadmap: Phase 1b step 7. Planned before step 6 (summarizing) but built after it, so §4.7's events are added to existing code. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Depends on: the jobs machinery and request context ([Job Execution](Job%20Execution.md) §9)
-Related: [Conversations and Chat](Conversations%20and%20Chat.md) (the chat turn these events trace), `decision_log` (1c, the *why* behind an agent's choices)
+Related: [Conversations and Chat](Conversations%20and%20Chat.md) (the chat turn these events trace), `decision_log` (1c, the *why* behind an agent's choices), `audit` (Phase 4/6, §8)
 
 A durable record of what happens in each chat turn: one row per event, written as it happens, so a turn from yesterday can be traced after the terminal output is gone.
 
@@ -13,25 +13,28 @@ A durable record of what happens in each chat turn: one row per event, written a
 
 Log lines go to the terminal and are lost on restart. The in-memory job log, which carries the `done` stats, is evicted ~30 s after a job ends. What's durable today is the `messages` table and one `jobs` row per job (status, user-facing error, start and finish times). So it's possible to see *what* was said and *whether* a job failed, but not *how* a turn went: time to first token, tokens, context used, whether the title failed, or the cause behind an error.
 
+**The event log is a diagnostic record, not a source of truth.** State lives in `jobs`, `messages` and `conversations`; nothing reads events to decide what the app does. A missing row is a gap in the story, never a wrong answer, which is what lets writing be best-effort (§3). Anything that must never be lost belongs in `audit` (§8).
+
 ## 2. Table
 
 ```
 events
-  id               bigint, identity
+  id               uuid, PK          uuid7, made by record_event: time-ordered, known before the insert
   at               timestamptz       set by record_event when the event happens, not on insert
-  kind             text      'job.started', 'llm.call', …
-  level            text      'info' | 'warning' | 'error'
-  user_id          uuid, nullable, FK users
-  conversation_id  uuid, nullable, FK conversations ON DELETE SET NULL
-  job_id           uuid, nullable, FK jobs
+  kind             text              'job.started', 'llm.call', …
+  level            text              'info' | 'warning' | 'error'
+  user_id          uuid, nullable    no FK
+  conversation_id  uuid, nullable    no FK
+  job_id           uuid, nullable    no FK
   request_id       text, nullable    same id as the log tag and X-Request-ID
   data             jsonb             the event's own fields (§4)
 ```
 
 - **Append-only.** Rows are never updated.
-- **`conversation_id` survives deletion as null**, so a deleted conversation's history stays in the log. The `conversation.deleted` row keeps the id in `data`.
+- **The id is made in app code, not by the database.** A uuid7 starts with a timestamp, so `ORDER BY id` is time order. Because it exists before the row is written, it can name the event elsewhere: a live view (§7) and, later, agent spans (§9).
+- **No foreign keys.** The writer inserts a moment after the event; a conversation deleted in that gap would violate an FK and drop the whole batch (§3). A log should also outlive what it describes: a deleted conversation's rows keep their `conversation_id`.
 - **No client details** (IP, user agent) for now. `request_id` is enough to join them in later if they're ever stored.
-- Indexes: `(job_id)`, `(conversation_id)`, `(at)`, and `(level, at)` for finding errors.
+- Indexes: `(job_id)`, `(conversation_id)`, `(request_id)`, `(at)`, and `(level, at)` for finding errors.
 
 ## 3. Writing events
 
@@ -39,15 +42,20 @@ Code lives in `app/event_log.py` (`app/events.py` is already taken by the SSE ev
 
 **`record_event(kind, level="info", user_id=None, conversation_id=None, job_id=None, **data)`** is a plain function, not async. It builds the row, puts it on an in-memory `asyncio.Queue` with `put_nowait`, and returns at once:
 
+- Makes the `id` (uuid7) and sets `at`, when the event happens: the row is written a moment later.
 - Fills `request_id` and `job_id` from the contextvars the middleware and job wrapper already set. A job copies its request's context, so its rows keep the id of the request that started it. `user_id` and `conversation_id` are passed by the caller.
-- Sets `at` itself, when the event happens: the row is written a moment later.
 - Also logs the event as a normal log line, so the terminal and the table tell the same story.
-- **Never raises and never waits.** Callers don't `await` it, so it adds no delay to a turn, works from plain functions (the middleware's `_log_access`), and needs no shielding inside a cancelled job.
+- **Never raises and never waits.** Callers don't `await` it, so it adds no delay to a turn, works from plain functions (the middleware's `_log_access`), and needs no shielding inside a cancelled job: a Stop can't interrupt a call that never yields.
 
 **`run_writer()`** is one long-running task that drains the queue: it waits for an event, takes whatever else is already queued, and writes the batch in one insert in its own session. Separate from any caller's transaction, so an event is kept even if the caller rolls back.
 
-- **Order is kept**: the queue is first in, first out, and there's one writer. One task per event (`create_task`) was rejected: tasks finish in any order, can be garbage-collected unless referenced, and are cancelled at shutdown. A blocking write was rejected because it would stall the event loop, and with it every other request and stream.
+- **When it runs.** Everything shares one event loop, so the writer runs the next time the recording code reaches an `await` (the next token, a database call). In a streaming turn that's within milliseconds. Events recorded between two such points go in one batch on their own.
+- **Order is kept**: the queue is first in, first out, and there's one writer.
 - **A failed write is logged and the batch dropped**, like a failed title. No retry. Recording must never break a chat.
+- **`statement_timeout`** on the writer's session (a few seconds), so a hung connection fails the batch instead of holding the writer while the queue grows.
+- **Not tied to one table.** The writer adds whatever model rows it's handed, so a second table (§8's `ui_events`) can share the queue and writer later.
+
+**Recording around a state write.** Where the code already writes to the database (`_finish`, `_save_reply`, `start_turn`, the title and summary saves), commit first, then call `record_event`. If the commit fails, record the failure instead (`reply.save_failed`, an error-level row). The event never claims something that didn't commit, and a failed write still gets recorded, which an event inside the same transaction would lose (§10.3). The cost: a hard kill between the commit and the writer's insert leaves the state change without its event, which §1 accepts.
 
 **Lifecycle** (`main.py` `lifespan`): start `run_writer` at startup. At shutdown, after `jobs.shutdown()` (so cancelled jobs' final events are queued) and before the engine is disposed, stop the writer and write whatever is left in the queue.
 
@@ -128,10 +136,11 @@ Specified in [Conversations and Chat](Conversations%20and%20Chat.md) §4.4–4.5
 
 ### 4.8 Left out
 
-- **Tokens and stream events**: hundreds of rows per reply; `llm.call` holds the totals.
+- **Tokens and stream events**: hundreds of rows per reply; `llm.call` holds the totals, time to first token included.
 - **Opening or reconnecting to a stream** (`GET /jobs/{id}/stream`): noisy, and only useful for debugging the stream itself. Add if it ever misbehaves.
 - **Reads** (listing or opening conversations) and **health polls**.
 - **Prompts and full outputs**: the `messages` table has the text. Errors may carry a truncated excerpt.
+- **Start events for model calls** (`llm.started`): `llm.call` is recorded at the end, and its start is `at` minus total ms. Worth adding with agents, if a live view needs to show a call in progress.
 
 ## 5. What a turn looks like
 
@@ -159,32 +168,65 @@ SELECT at, data->>'ttft_ms', data->>'gen_per_sec' FROM events
 WHERE kind = 'llm.call' AND data->>'name' = 'chat_reply' AND at > now() - interval '1 day';
 ```
 
-## 6. Open questions
+## 6. Reading events
+
+`GET /api/events`, newest first, one page at a time:
+
+| Parameter | |
+|---|---|
+| `job_id`, `conversation_id`, `request_id` | One turn, one conversation, everything one request caused |
+| `level`, `kind` | Errors only; one kind (`llm.call`) |
+| `before` | The last id of the previous page: `WHERE id < :before ORDER BY id DESC`. uuid7s sort by time, so this needs no offset and stays fast |
+| `limit` | Default 100, capped |
+
+Scoped to the current user from the start (rows with no `user_id`, like `job.orphaned`, only to an admin once there is one). This is how the dashboard and any later tooling read the log; Grafana can also read the table directly for charts.
+
+## 7. Seeing what's happening
+
+The dashboard's questions are mostly about jobs, and are answered from jobs, not from this log:
+
+- **What's running now**: the in-memory job registry (`get_job` and friends), through `GET /api/jobs?state=active`. It already knows exactly what's running.
+- **What finished that I haven't seen**: the `jobs` table plus a "seen" marker, through `GET /api/jobs?state=unseen`. A read-state question, so it goes to the source of truth: the log may be missing a row (§1). Which marker is open (§9).
+- **Keeping it current**: re-fetch every few seconds at first. If the lag matters, `start_job` and `_finish` push a "jobs changed, re-fetch" notice to open dashboards; no history is kept for it.
+- **What happened in that job**: `GET /api/events?job_id=…` (§6).
+
+A live tail of events is optional and needs no buffer: `record_event` would hand each event to whoever is connected at that moment, and anything older comes from `GET /api/events`. It's in-memory push, like the job stream, which works because the backend runs one process. With more than one, the push would move to Postgres `LISTEN/NOTIFY` and callers wouldn't change. Not part of step 7.
+
+## 8. Other observability
+
+The test for what goes here: **is it acceptable to lose a row now and then?**
+
+| Kind | Examples | Where |
+|---|---|---|
+| **Diagnostics** | `llm.call`, `http.error`, `auth.login_failed`, `auth.token_expired` | This log, through `record_event`. Best-effort is fine |
+| **Audit** | Login success or failure, new device, session created or revoked; an agent's propose / approve / act / verify | A separate `audit` table, written in the same transaction as the action: never dropped, longer retention, possibly tamper-resistant. Already planned (Phase 4, extended to login and session events in Phase 6) |
+| **Metrics** | Requests per second, reply speed over time, pool use | Derived: Grafana over `events`, or Prometheus later. Counts don't need a row each |
+| **User behaviour** | Page views, button clicks | Not now (one user). If wanted: a `track()` helper in the frontend that batches and sends with `sendBeacon`, `POST /api/ui-events` that checks names and sizes, and its own `ui_events` table written by the same writer (§3). Kept out of `events` so turn timelines and error queries aren't buried |
+
+Auth will often do both: the audit row inside the login transaction, plus a `record_event` so it shows up in the same timeline as everything else.
+
+## 9. Open questions
 
 - **Retention**: keep everything for now (single user, a few rows per turn). Revisit if the table grows past what's useful.
 - **4xx in `http.error`**: every 4xx, or only 5xx plus the ones handlers don't already record (a 409 from `/chat` is already a `chat.rejected` row, so it would appear twice).
-- **Agents (Phase 4)**: tool calls become `tool.call` rows; a `parent` field in `data` (or a column) ties a tool call to its agent step.
+- **The "seen" marker** (§7): `conversations.last_seen_at` (set when a conversation or its stream is opened; unseen = finished after it), or `jobs.seen_at` (set per job). The first is one column and matches how conversations are read.
+- **Retry a failed batch row by row**: today one bad row (unserializable `data`) drops its whole batch. Retrying each row on its own would lose only the bad one. Small; decide while building.
+- **Replace duplicate log calls**: `record_event` also logs, so where a `logger` call already says the same thing (`chat done`, a job ending), the event should replace it.
+- **Agents (Phase 4)**: tool calls become rows of their own. Each agent or tool step makes a `span_id` (uuid7) when it starts and puts it in a contextvar, as `request_id` and `job_id` are; `record_event` fills `span_id` and `parent_span_id` into `data`, so a turn's rows form a tree (turn → agent → tool / model call). The ids come from the app, not the table, because the writer inserts a moment later (§3). Promoted to columns if they become main query dimensions.
 
-## 7. Possible changes and alternatives
+## 10. Alternatives considered
 
-Raised Oct 20–21, 2026 while reviewing this design before building it. None are decided; §2–3 stay the plan until one is picked.
+Raised Oct 20–21, 2026 while reviewing this design before building it; decided Oct 29, 2026.
 
-### 7.1 Schema and writer hardening
+### 10.1 When the writer writes — on arrival (decided)
 
-- **No foreign keys.** The writer inserts a moment after the event. A conversation deleted in that gap makes the row violate its FK, and the whole batch is dropped (§3). Plain indexed ids would avoid it, and a log arguably should outlive what it describes; it would also replace the `ON DELETE SET NULL` special case.
-- **Retry a failed batch row by row.** Today one bad row (FK, unserializable `data`) drops its whole batch. Retrying each row in its own session would lose only the bad one.
-- **`statement_timeout` on the writer's session.** The queue is unbounded. Failed batches are dropped, so a failing database doesn't grow it, but a hung connection would. A timeout turns a hang into a failure. A bounded queue (drop on full, with a warning) is the other option.
-- **Replace duplicate log calls.** `record_event` also logs; where a `logger` call already says the same thing (`chat done`, a job ending), the event should replace it.
-
-### 7.2 When the writer writes
-
-- **A. On arrival** (the current plan): wait for an event, take everything else already queued, one insert. Batches on its own when busy; rows land within milliseconds.
+- **A. On arrival** (chosen): wait for an event, take everything else already queued, one insert. Batches on its own when busy; rows land within milliseconds.
 - **B. On a timer** (e.g. every 2 s): fewer inserts, but rows show up late, a hard kill loses up to one interval, and the loop wakes when idle.
 - **C. Arrival plus a short pause** (~0.5 s after the first event): a turn's bursts (`reply.saved → job.finished → llm.call`) go in one insert. A one-line change from A if load ever matters.
 
-At a few rows per turn, batching for throughput buys nothing, which favours A.
+At a few rows per turn, batching for throughput buys nothing.
 
-### 7.3 Writing straight to the database, no queue
+### 10.2 Writing straight to the database, no queue — rejected
 
 `await record_event(...)` inserting in its own session. Cost is ~1–5 ms per event, ~10–30 ms per turn: not noticeable. It drops the writer task and lifespan wiring, keeps order, and a row exists when the call returns. Against it:
 
@@ -192,20 +234,18 @@ At a few rows per turn, batching for throughput buys nothing, which favours A.
 - **A slow or exhausted pool stalls the chat**: the insert waits for a connection (30 s by default). Needs a short `wait_for` timeout.
 - **Must be awaited**: rules out plain functions like the middleware's `_log_access` without reworking them.
 
-The safe version (`shield(wait_for(insert, 2))` inside a try/except) is about as much code as the queue and still lets a slow database add time to a turn.
+The safe version (`shield(wait_for(insert, 2))` inside a try/except) is about as much code as the queue and still lets a slow database add time to a turn. The queue was never about batching; it's about `record_event` never waiting.
 
-Rejected outright: a `create_task` per event (out of order, garbage-collected unless referenced, cancelled at shutdown; §3).
+Also rejected: a `create_task` per event (tasks finish in any order, can be garbage-collected unless referenced, and are cancelled at shutdown), and a blocking write (stalls the event loop, and with it every other request and stream).
 
-### 7.4 Recording in the same transaction as state writes
+### 10.3 Recording in the same transaction as state writes — rejected
 
-A job already writes at fixed points: `start_turn` (conversation, user message), `create_job` (`jobs` row, `active_job_id`), `context.py` (summary), `_save_reply` (assistant message, shielded), `_finish` (job status), `titles.py` (title), `fail_orphaned_jobs`. Nothing is written mid-stream. Events at those points could be added in the same session: no extra round trip, and the event exists exactly when the state change commits. But most events have no write to ride on (`llm.call`, `job.started`, `reply.empty`, `title.failed`, `http.error`, `chat.rejected`, `summary.failed`), so it would mean two paths, and a failed state write would lose its event, which is the case most worth recording.
+A job already writes at fixed points: `start_turn` (conversation, user message), `create_job` (`jobs` row, `active_job_id`), `context.py` (summary), `_save_reply` (assistant message, shielded), `_finish` (job status), `titles.py` (title), `fail_orphaned_jobs`. Events at those points could ride in the same session: no extra round trip, and the event exists exactly when the state change commits. But most events have no write to ride on (`llm.call`, `job.started`, `reply.empty`, `title.failed`, `http.error`, `chat.rejected`, `summary.failed`), so it would mean two paths, and a failed state write would lose its event, which is the case most worth recording. Since the log isn't a source of truth (§1), there's no need for a transactional outbox either. Instead: commit, then record (§3).
 
-### 7.5 External queue and worker
+### 10.4 External queue and worker — later, if ever
 
 An outside broker (NATS JetStream, Redis Streams, Kafka) with a separate worker process writing to Postgres or TimescaleDB, batching 100–500 rows. The in-process queue already gives the decoupling; what the broker adds is surviving a backend crash and isolating the writer, at the cost of another service to run and new ways to fail. At a few rows per turn a 100-row batch takes hours to fill. Fits better with the roadmap's separate job worker or cross-service observability service, when there's more than one producer. Callers only use `record_event()`, so the switch would stay inside `event_log.py`.
 
-### 7.6 Seeing events live
+### 10.5 A live feed with a buffer of recent events — dropped
 
-- **Live feed on the dashboard** (a possible step 8): `record_event` also hands each event to live subscribers; `GET /api/events/stream` (SSE, like the job stream) sends the last ~50 rows, then new ones; a "Live log" panel next to System health, one line per event, coloured by level, filterable to warnings/errors, expandable `data`. The open dashboard holds a connection, which counts toward the dev 6-connection limit (Bugs and Fixes, Jobs). Events rather than raw log lines: the aim is seeing what's going on (a chat running, an agent working), not access and debug noise.
-- **Grafana** reading the `events` table directly, for charts (reply speed, errors over time, summaries). Needs nothing from the design.
-- **Running-now panel**: the roadmap's jobs dashboard (Job Execution §14) answers "is anything running right now"; the feed answers "what happened, as it happened". Complementary.
+Earlier sketch: `record_event` keeps the last ~50–500 events in memory and `GET /api/events/stream` replays them, then streams new ones, for a "Live log" panel. Dropped because the dashboard's real questions (what's running, what finished unseen) are about jobs and are answered from the registry and the `jobs` table (§7). History comes from `GET /api/events` (§6). A live tail, if added, needs no buffer.
