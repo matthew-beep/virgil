@@ -4,7 +4,7 @@ Alembic diffs these classes against the live database to generate migrations,
 so a change here only reaches Postgres once a migration is generated and applied.
 
 Each phase adds its own tables and columns as a separate migration (jobs in 1b,
-summaries later in 1b, auth in Phase 6).
+summaries and the event log later in 1b, auth in Phase 6).
 """
 
 import uuid
@@ -22,6 +22,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -145,3 +146,41 @@ class Job(Base):
     error: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     finished_at: Mapped[datetime | None]
+
+
+class LogEvent(Base):
+    """One thing that happened, for tracing a turn after the fact.
+
+    See docs/specs/"Event Log.md". Append-only and best-effort: app/event_log.py
+    writes it a moment after the event, so it's a record, not a source of truth.
+    Named LogEvent because app/events.py already holds the SSE event types.
+    """
+
+    __tablename__ = "events"
+    __table_args__ = (
+        CheckConstraint("level IN ('info', 'warning', 'error')", name="level"),
+        Index(None, "job_id"),
+        Index(None, "conversation_id"),
+        Index(None, "request_id"),
+        Index(None, "at"),
+        # Finding errors: WHERE level = 'error' ORDER BY at DESC.
+        Index(None, "level", "at"),
+    )
+
+    # uuid7, made by record_event: time-ordered, so ORDER BY id is time order,
+    # and known before the insert. No server default; the app always sets it.
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    # When it happened, not when the writer inserted it.
+    at: Mapped[datetime]
+    # 'job.started', 'llm.call', … Unconstrained, so a new kind needs no migration.
+    kind: Mapped[str]
+    level: Mapped[str]
+    # No foreign keys: the row is inserted a moment after the event, and outlives
+    # what it describes (a deleted conversation keeps its history here).
+    user_id: Mapped[uuid.UUID | None]
+    conversation_id: Mapped[uuid.UUID | None]
+    job_id: Mapped[uuid.UUID | None]
+    # Same id as the log tag and X-Request-ID.
+    request_id: Mapped[str | None]
+    # The event's own fields (spec §4).
+    data: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))

@@ -44,20 +44,21 @@ Code lives in `app/event_log.py` (`app/events.py` is already taken by the SSE ev
 
 - Makes the `id` (uuid7) and sets `at`, when the event happens: the row is written a moment later.
 - Fills `request_id` and `job_id` from the contextvars the middleware and job wrapper already set. A job copies its request's context, so its rows keep the id of the request that started it. `user_id` and `conversation_id` are passed by the caller.
+- Turns `data` into plain JSON straight away (a UUID or datetime becomes a string), so a value Postgres can't store fails nothing later.
 - Also logs the event as a normal log line, so the terminal and the table tell the same story.
 - **Never raises and never waits.** Callers don't `await` it, so it adds no delay to a turn, works from plain functions (the middleware's `_log_access`), and needs no shielding inside a cancelled job: a Stop can't interrupt a call that never yields.
 
-**`run_writer()`** is one long-running task that drains the queue: it waits for an event, takes whatever else is already queued, and writes the batch in one insert in its own session. Separate from any caller's transaction, so an event is kept even if the caller rolls back.
+**The writer** (`_run_writer`) is one long-running task that drains the queue: it waits for an event, takes whatever else is already queued, and writes the batch in one insert in its own session. Separate from any caller's transaction, so an event is kept even if the caller rolls back.
 
 - **When it runs.** Everything shares one event loop, so the writer runs the next time the recording code reaches an `await` (the next token, a database call). In a streaming turn that's within milliseconds. Events recorded between two such points go in one batch on their own.
 - **Order is kept**: the queue is first in, first out, and there's one writer.
 - **A failed write is logged and the batch dropped**, like a failed title. No retry. Recording must never break a chat.
-- **`statement_timeout`** on the writer's session (a few seconds), so a hung connection fails the batch instead of holding the writer while the queue grows.
+- **A 5 s timeout around each write** (`asyncio.timeout`), covering the wait for a pooled connection as well as the insert, so an unreachable or hung database fails the batch instead of holding the writer while the queue grows. Chosen over `statement_timeout`, which only limits a query once it's running.
 - **Not tied to one table.** The writer adds whatever model rows it's handed, so a second table (§8's `ui_events`) can share the queue and writer later.
 
 **Recording around a state write.** Where the code already writes to the database (`_finish`, `_save_reply`, `start_turn`, the title and summary saves), commit first, then call `record_event`. If the commit fails, record the failure instead (`reply.save_failed`, an error-level row). The event never claims something that didn't commit, and a failed write still gets recorded, which an event inside the same transaction would lose (§10.3). The cost: a hard kill between the commit and the writer's insert leaves the state change without its event, which §1 accepts.
 
-**Lifecycle** (`main.py` `lifespan`): start `run_writer` at startup. At shutdown, after `jobs.shutdown()` (so cancelled jobs' final events are queued) and before the engine is disposed, stop the writer and write whatever is left in the queue.
+**Lifecycle** (`main.py` `lifespan`): `event_log.start()` at startup creates the writer task. `event_log.shutdown()` runs after `jobs.shutdown()` (so cancelled jobs' final events are queued) and before the engine is disposed: it detaches the queue, so later events only reach the terminal, puts a stop marker at its end, and waits up to 5 s for the writer to write everything before it and return. Only if that times out is the writer cancelled; cancelling first could interrupt an insert and lose its batch. Before `start()` and after `shutdown()` (scripts, tests), events only reach the terminal.
 
 **What can be lost**: a clean stop (Ctrl+C, a dev reload) writes everything out first. A hard kill (`kill -9`, power loss) loses whatever was still queued, at most a few milliseconds of events. Postgres being down loses the batches that failed, with a warning in the log.
 
@@ -210,7 +211,7 @@ Auth will often do both: the audit row inside the login transaction, plus a `rec
 - **Retention**: keep everything for now (single user, a few rows per turn). Revisit if the table grows past what's useful.
 - **4xx in `http.error`**: every 4xx, or only 5xx plus the ones handlers don't already record (a 409 from `/chat` is already a `chat.rejected` row, so it would appear twice).
 - **The "seen" marker** (§7): `conversations.last_seen_at` (set when a conversation or its stream is opened; unseen = finished after it), or `jobs.seen_at` (set per job). The first is one column and matches how conversations are read.
-- **Retry a failed batch row by row**: today one bad row (unserializable `data`) drops its whole batch. Retrying each row on its own would lose only the bad one. Small; decide while building.
+- **Retry a failed batch row by row**: mostly moot, since `record_event` makes `data` plain JSON up front (§3). Revisit only if batches are seen failing for one bad row.
 - **Replace duplicate log calls**: `record_event` also logs, so where a `logger` call already says the same thing (`chat done`, a job ending), the event should replace it.
 - **Agents (Phase 4)**: tool calls become rows of their own. Each agent or tool step makes a `span_id` (uuid7) when it starts and puts it in a contextvar, as `request_id` and `job_id` are; `record_event` fills `span_id` and `parent_span_id` into `data`, so a turn's rows form a tree (turn → agent → tool / model call). The ids come from the app, not the table, because the writer inserts a moment later (§3). Promoted to columns if they become main query dimensions.
 

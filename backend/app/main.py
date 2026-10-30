@@ -11,7 +11,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
-from app import db, jobs
+from app import db, event_log, jobs
 from app.api import chat, conversations, health, model
 # Aliased: app.jobs (the job machinery) is imported above.
 from app.api import jobs as jobs_api
@@ -40,11 +40,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
     app.state.dev_user_id = user_id
     logger.info("dev user: %s (%s)", username, user_id)
+    # Before anything records: fail_orphaned_jobs can be the first event.
+    event_log.start()
     await jobs.fail_orphaned_jobs()
 
     yield
     # Before closing the pool: cancelled jobs still write how they ended.
     await jobs.shutdown()
+    # After the jobs, so their last events are queued; before the pool closes,
+    # so the writer can still write them.
+    await event_log.shutdown()
     # Close pooled connections cleanly so Postgres isn't left holding them.
     await db.get_engine().dispose()
 
