@@ -13,6 +13,17 @@ erDiagram
     users ||--o{ jobs : user_id
     conversations |o--o{ jobs : conversation_id
     conversations ||--o{ messages : conversation_id
+    events {
+        uuid id PK
+        timestamptz at
+        text kind
+        text level
+        uuid user_id
+        uuid conversation_id
+        uuid job_id
+        text request_id
+        jsonb data
+    }
     users {
         uuid id PK
         text username
@@ -52,6 +63,55 @@ erDiagram
 ```
 
 ## Tables
+
+### `events`
+
+| Column | Type | Null | Default | Keys |
+|---|---|---|---|---|
+| `id` | UUID |  |  | PK |
+| `at` | TIMESTAMP WITH TIME ZONE |  |  |  |
+| `kind` | TEXT |  |  |  |
+| `level` | TEXT |  |  |  |
+| `user_id` | UUID | yes |  |  |
+| `conversation_id` | UUID | yes |  |  |
+| `job_id` | UUID | yes |  |  |
+| `request_id` | TEXT | yes |  |  |
+| `data` | JSONB |  | `'{}'::jsonb` |  |
+
+Checks:
+- `ck_events_level`: `level IN ('info', 'warning', 'error')`
+
+Indexes:
+- `ix_events_at` on (at)
+- `ix_events_conversation_id` on (conversation_id)
+- `ix_events_job_id` on (job_id)
+- `ix_events_level_at` on (level, at)
+- `ix_events_request_id` on (request_id)
+
+<details><summary>DDL</summary>
+
+```sql
+CREATE TABLE events (
+	id UUID NOT NULL,
+	at TIMESTAMP WITH TIME ZONE NOT NULL,
+	kind TEXT NOT NULL,
+	level TEXT NOT NULL,
+	user_id UUID,
+	conversation_id UUID,
+	job_id UUID,
+	request_id TEXT,
+	data JSONB DEFAULT '{}'::jsonb NOT NULL,
+	CONSTRAINT pk_events PRIMARY KEY (id),
+	CONSTRAINT ck_events_level CHECK (level IN ('info', 'warning', 'error'))
+);
+CREATE INDEX ix_events_at ON events (at);
+CREATE INDEX ix_events_conversation_id ON events (conversation_id);
+CREATE INDEX ix_events_job_id ON events (job_id);
+CREATE INDEX ix_events_level_at ON events (level, at);
+CREATE INDEX ix_events_request_id ON events (request_id);
+```
+
+</details>
 
 ### `users`
 
