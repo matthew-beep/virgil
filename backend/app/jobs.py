@@ -13,6 +13,8 @@ chat reply (app/turns.py, started by app/api/chat.py).
 import asyncio
 import contextlib
 import logging
+import time
+import traceback
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass, field
 from uuid import UUID
@@ -23,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models, request_context
 from app.db import get_sessionmaker
+from app.event_log import record_event
 from app.events import error_event
 from app.models import Conversation
 
@@ -36,6 +39,8 @@ TERMINAL = {"done", "error", "cancelled"}
 KEEPALIVE_S = 15
 # A finished job stays in the registry this long, for late watchers.
 GRACE_S = 30
+# A job.error event keeps the end of its traceback, where the cause is.
+TRACEBACK_CHARS = 4000
 
 # What `watch()` yields: (event id, event). The id is the watcher's position
 # after this event, sent so a reconnect can resume there; `None` for `end` and
@@ -55,6 +60,10 @@ class Job:
     id: UUID
     user_id: UUID
     conversation_id: UUID | None
+    # The jobs row's type, e.g. "chat_reply".
+    type: str
+    # time.monotonic() when start_job made it: job events' durations count from here.
+    created_at: float = field(default_factory=time.monotonic)
     # Every published event, in order. Never edited, only appended to.
     log: list[dict] = field(default_factory=list)
     # done / error / cancelled. Set once; the log is frozen after it.
@@ -194,6 +203,7 @@ async def create_job(
 def start_job(
     job_id: UUID,
     *,
+    type: str,
     user_id: UUID,
     conversation_id: UUID | None,
     body: AsyncIterator[dict],
@@ -204,7 +214,7 @@ def start_job(
     Before the commit, the task could finish and record its status before the
     row it updates exists.
     """
-    job = Job(job_id, user_id, conversation_id)
+    job = Job(job_id, user_id, conversation_id, type)
     _registry[job.id] = job
     job.task = asyncio.create_task(_run(job, body, deadline_s))
     return job
@@ -244,6 +254,7 @@ async def _run(job: Job, body: AsyncIterator[dict], deadline_s: float) -> None:
         if job.cancel_requested:
             # Stopped before it began: end as cancelled without running the body.
             raise asyncio.CancelledError
+        _record(job, "job.started", type=job.type, deadline_s=deadline_s)
         # aclosing: if this loop stops early, the body's own `finally` (a chat's
         # partial save) runs now rather than whenever the generator is collected.
         async with deadline, contextlib.aclosing(body):
@@ -253,27 +264,25 @@ async def _run(job: Job, body: AsyncIterator[dict], deadline_s: float) -> None:
                 else:
                     job.publish(event)
         if job.terminal is None:
-            logger.error("job body ended without a terminal event")
-            await _finish(job, error_event("Something went wrong."))
+            await _finish(job, error_event("Something went wrong."), cause="no terminal event")
     except TimeoutError:
         # Only the deadline's own expiry; a TimeoutError raised inside the body
         # is just another failure.
         if deadline.expired():
-            logger.warning("job deadline (%ss) expired", deadline_s)
-            await _finish_if_running(job, error_event("This took too long and was stopped."))
+            await _finish_if_running(job, error_event("This took too long and was stopped."), cause="deadline")
         else:
             logger.exception("job failed")
-            await _finish_if_running(job, error_event("Something went wrong."))
+            await _finish_if_running(job, error_event("Something went wrong."), cause="crash", tb=_traceback())
     except asyncio.CancelledError:
         # The user's stop (cancel) or shutdown. The top of the task: nothing
         # above it to re-raise to.
         if job.cancel_requested:
-            await _finish_if_running(job, {"type": "cancelled"})
+            await _finish_if_running(job, {"type": "cancelled"}, cause="stopped")
         else:
-            await _finish_if_running(job, error_event("The backend restarted."))
+            await _finish_if_running(job, error_event("The backend restarted."), cause="shutdown")
     except Exception:
         logger.exception("job failed")
-        await _finish_if_running(job, error_event("Something went wrong."))
+        await _finish_if_running(job, error_event("Something went wrong."), cause="crash", tb=_traceback())
     finally:
         job.mark_ended()
         # Not a sleep in the task: the task ends now, and shutdown doesn't wait
@@ -281,11 +290,16 @@ async def _run(job: Job, body: AsyncIterator[dict], deadline_s: float) -> None:
         asyncio.get_running_loop().call_later(GRACE_S, _registry.pop, job.id, None)
 
 
-async def _finish(job: Job, terminal: dict) -> None:
+async def _finish(job: Job, terminal: dict, *, cause: str = "reported by the job", tb: str | None = None) -> None:
     """Record the final status and free the conversation, then tell watchers.
 
     In that order: a client that sends again on seeing `done` must not get a 409.
+
+    `cause` says why an `error` ended the job, for its job.error event. The
+    default is the body's own error event (a model error, a failed save): the
+    body recorded the detail itself (app/turns.py).
     """
+    status = terminal["type"]
     try:
         async with get_sessionmaker()() as session:
             await session.execute(
@@ -301,18 +315,37 @@ async def _finish(job: Job, terminal: dict) -> None:
                     .values(active_job_id=None)
                 )
             await session.commit()
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         # Watchers still get the result. The row stays `running` and the
         # conversation answers 409 until startup cleanup on the next restart.
         logger.exception("recording the job's final status failed")
+        _record(job, "job.status_save_failed", "error", status=status, error=str(exc))
+    else:
+        # After the commit: the event never claims a status that wasn't saved.
+        data: dict = {"duration_ms": round((time.monotonic() - job.created_at) * 1000)}
+        if status == "error":
+            data |= {"message": terminal.get("message"), "cause": cause}
+            if tb:
+                data["traceback"] = tb
+        kind = {"done": "job.finished", "cancelled": "job.cancelled", "error": "job.error"}[status]
+        _record(job, kind, "error" if status == "error" else "info", **data)
     job.finish(terminal)
 
 
-async def _finish_if_running(job: Job, terminal: dict) -> None:
+async def _finish_if_running(job: Job, terminal: dict, *, cause: str, tb: str | None = None) -> None:
     # A failure after the terminal event (during follow-up work) changes nothing:
     # the job already ended the way its watchers were told.
     if job.terminal is None:
-        await _finish(job, terminal)
+        await _finish(job, terminal, cause=cause, tb=tb)
+
+
+def _record(job: Job, kind: str, level: str = "info", **data) -> None:
+    # job_id is passed, not left to the contextvar: _run sets that only inside the task.
+    record_event(kind, level, user_id=job.user_id, conversation_id=job.conversation_id, job_id=job.id, **data)
+
+
+def _traceback() -> str:
+    return traceback.format_exc()[-TRACEBACK_CHARS:]
 
 
 async def fail_orphaned_jobs() -> None:
@@ -331,7 +364,7 @@ async def fail_orphaned_jobs() -> None:
         )
         await session.commit()
     if failed.rowcount:
-        logger.warning("marked %d orphaned job(s) as error", failed.rowcount)
+        record_event("job.orphaned", "warning", count=failed.rowcount)
 
 
 async def shutdown(timeout_s: float = 5) -> None:

@@ -15,6 +15,7 @@ from sqlalchemy.orm import selectinload
 
 from app.auth import CurrentUserId
 from app.db import SessionDep
+from app.event_log import record_event
 from app.models import Conversation
 from app.schemas import ConversationDetail, ConversationSummary
 
@@ -97,6 +98,8 @@ async def delete_conversation(conversation_id: ConversationIdPath, session: Sess
     if result.rowcount == 0:
         # Not deleted: either it isn't there (or isn't yours), or it's busy.
         await get_owned_conversation(session, conversation_id, user_id)
+        record_event("conversation.delete_refused", "warning", user_id=user_id, conversation_id=conversation_id, status=409)
         raise HTTPException(status.HTTP_409_CONFLICT, "A reply is running in this conversation. Stop it first.")
     await session.commit()
+    record_event("conversation.deleted", user_id=user_id, conversation_id=conversation_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

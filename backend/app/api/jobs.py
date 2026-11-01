@@ -17,6 +17,7 @@ from sqlalchemy import select
 from app import jobs, models
 from app.auth import CurrentUserId
 from app.db import get_sessionmaker
+from app.event_log import record_event
 from app.events import emit_sse, error_event
 from app.jobs import Watched, get_job
 
@@ -74,6 +75,8 @@ async def cancel_job(job_id: JobIdPath, user_id: CurrentUserId) -> Response:
     """
     job = get_job(job_id)
     if job is not None and job.user_id == user_id:
+        if job.terminal is None:
+            record_event("job.cancel_requested", user_id=user_id, conversation_id=job.conversation_id, job_id=job.id)
         await jobs.cancel(job)
     elif await _load_row(job_id, user_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")

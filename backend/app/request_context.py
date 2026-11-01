@@ -6,14 +6,15 @@ uvicorn runs every request in its own task with an empty context, so nothing
 leaks between requests. A job started with `asyncio.create_task` copies the
 context, so its log lines keep the id of the request that created it.
 
-Nothing is stored: the ids only show up in log lines and the X-Request-ID
-response header. decision_log (1c) and audit rows (Phase 6) will read the same
-contextvars. See docs/specs/"Job Execution.md" §9.
+The ids show up in log lines, the X-Request-ID response header, and every
+event-log row (app/event_log.py). decision_log (1c) and audit rows (Phase 6)
+will read the same contextvars. See docs/specs/"Job Execution.md" §9.
 """
 
 import json
 import logging
 import time
+import traceback
 from contextvars import ContextVar
 from uuid import uuid4
 
@@ -26,6 +27,8 @@ job_id: ContextVar[str | None] = ContextVar("job_id", default=None)
 
 logger = logging.getLogger("virgil.http")
 
+# An http.error event keeps the end of the traceback, where the cause is.
+TRACEBACK_CHARS = 4000
 # Polled by the frontend every 15s; logged at DEBUG so it doesn't drown the rest.
 QUIET_PATHS = {"/api/health"}
 
@@ -48,6 +51,7 @@ class RequestContextMiddleware:
         client_ip.set(client[0] if client else None)
         start = time.perf_counter()
         status: int | None = None
+        error: str | None = None
 
         async def send_with_id(message: Message) -> None:
             nonlocal status
@@ -59,6 +63,7 @@ class RequestContextMiddleware:
         try:
             await self.app(scope, receive, send_with_id)
         except Exception:
+            error = traceback.format_exc()[-TRACEBACK_CHARS:]
             # Starlette's own 500 handler sits outside user middleware, so without
             # this a crash would get no X-Request-ID and an untagged traceback.
             if status is not None:
@@ -69,7 +74,7 @@ class RequestContextMiddleware:
             logger.exception("unhandled error")
             await _send_500(send_with_id, rid)
         finally:
-            _log_access(scope, status, start)
+            _log_access(scope, status, start, error)
 
 
 async def _send_500(send: Send, rid: str) -> None:
@@ -84,7 +89,7 @@ async def _send_500(send: Send, rid: str) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
-def _log_access(scope: Scope, status: int | None, start: float) -> None:
+def _log_access(scope: Scope, status: int | None, start: float, error: str | None) -> None:
     # Runs once the response is finished, so a stream's line shows its full duration.
     # status is None if the client went away before any response was sent. A stream
     # that fails partway still logs the 200 it started with.
@@ -93,6 +98,16 @@ def _log_access(scope: Scope, status: int | None, start: float) -> None:
     logger.log(
         level, "%s %s %s %dms %s", scope["method"], scope["path"], status or "-", ms, client_ip.get() or "-"
     )
+    # Only server errors: a 4xx is recorded by its handler where it's worth
+    # keeping (chat.rejected), and the rest are the client's mistake.
+    if error or (status is not None and status >= 500):
+        # Imported here: event_log imports this module for the contextvars.
+        from app.event_log import record_event
+
+        data = {"method": scope["method"], "path": scope["path"], "status": status, "ms": ms}
+        if error:
+            data["traceback"] = error
+        record_event("http.error", "error", **data)
 
 
 class ContextFilter(logging.Filter):

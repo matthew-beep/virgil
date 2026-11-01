@@ -27,6 +27,7 @@ from app.api.conversations import get_owned_conversation
 from app.config import get_settings
 from app.context import SYSTEM_PROMPT
 from app.db import get_sessionmaker
+from app.event_log import record_event
 from app.events import Event, error_event, status_event
 from app.models import Conversation, Message
 from app.schemas import ChatRequest
@@ -42,6 +43,7 @@ JOB_TYPE = "chat_reply"
 class Turn:
     # The claimed job this turn runs as; the endpoint starts it.
     job_id: UUID
+    user_id: UUID
     conversation_id: UUID
     # No assistant message saved yet: the reply, if it succeeds, gets a title.
     is_first_reply: bool
@@ -55,6 +57,11 @@ class NothingToRegenerate(Exception):
 
 class MessageTooLong(Exception):
     """The message can't fit the context window even with the history summarized."""
+
+    def __init__(self, tokens: int, limit: float) -> None:
+        super().__init__(f"{tokens} tokens, limit {limit:.0f}")
+        self.tokens = tokens
+        self.limit = limit
 
 
 async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
@@ -78,7 +85,8 @@ async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
         await _check_size(body.content, body.think)
 
     async with get_sessionmaker()() as session:
-        if body.conversation_id is not None:
+        created = body.conversation_id is None
+        if not created:
             conversation = await get_owned_conversation(session, body.conversation_id, user_id)
         else:
             conversation = Conversation(user_id=user_id, title=placeholder_title(body.content))
@@ -101,8 +109,18 @@ async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
             raise NothingToRegenerate
         await session.commit()
 
+    # After the commit, so these never describe a question that wasn't saved.
+    ids = {"user_id": user_id, "conversation_id": conversation.id, "job_id": job_id}
+    if created:
+        record_event("conversation.created", **ids, title=conversation.title)
+    if body.regenerate:
+        record_event("message.regenerate", **ids)
+    else:
+        record_event("message.sent", **ids, length=len(body.content), think=body.think)
+
     return Turn(
         job_id=job_id,
+        user_id=user_id,
         conversation_id=conversation.id,
         is_first_reply=not any(m.role == "assistant" for m in history),
         question=history[-1].content,
@@ -130,9 +148,11 @@ async def _check_size(content: str, think: bool) -> None:
         logger.warning("size check skipped: couldn't count the message", exc_info=True)
         return
     settings = get_settings()
-    if tokens + settings.summary_max_tokens > settings.summary_trigger * n_ctx:
-        logger.info("message refused: %s tokens, n_ctx %s", tokens, n_ctx)
-        raise MessageTooLong
+    # The message's share: the cap less what summarizing keeps for the summary.
+    limit = settings.summary_trigger * n_ctx - settings.summary_max_tokens
+    if tokens > limit:
+        # Recorded as chat.rejected by the endpoint.
+        raise MessageTooLong(tokens, limit)
 
 
 async def run_turn(turn: Turn) -> AsyncIterator[Event]:
@@ -144,6 +164,7 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
     event — terminal, like `done`. The title runs after it as follow-up work.
     """
     answer: list[str] = []
+    first_chunk = True
     # True once the reply has been dealt with: saved, reported empty, or kept
     # as cut short. Reaching `finally` without it means the reply was cut short.
     settled = False
@@ -161,10 +182,14 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
                 # Summarizing failed: leave the oldest messages out of this prompt.
                 prompt, dropped = await context.drop_oldest(prompt, turn.think, prompt_tokens.n_ctx)
                 prompt_tokens = await _count_prompt(prompt, turn.think)
-                logger.warning("left the oldest %s messages out of the prompt", dropped)
+                _record(turn, "context.dropped", "warning", messages=dropped)
 
         budget = _thinking_budget(prompt_tokens) if turn.think else None
         async for event in llm.stream_chat(prompt, turn.think, budget):
+            if first_chunk and event["type"] in ("thinking", "token"):
+                # Tells "the model answered, then stopped" from "it never answered".
+                first_chunk = False
+                _record(turn, "llm.first_token", name="chat_reply", chunk=event["type"])
             if event["type"] == "token":
                 answer.append(event["content"])
             if event["type"] != "done":
@@ -173,7 +198,7 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
 
             if dropped:
                 event["dropped_messages"] = dropped
-            _log_done(event, turn.think, prompt_tokens, budget)
+            _record_done(turn, event, prompt_tokens, budget)
             settled = True
             reply = "".join(answer)
             # "length" can only mean the context window filled: no max_tokens is
@@ -181,6 +206,7 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
             truncated = event.get("finish_reason") == "length"
             if not reply:
                 # Possible with thinking on: the room ran out mid-thought.
+                _record(turn, "reply.empty", "warning", finish_reason=event.get("finish_reason"))
                 yield error_event(
                     "The model ran out of room before answering."
                     if truncated
@@ -190,11 +216,13 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
             # Save before sending `done`: a client that sees `done` refetches the
             # conversation and expects the reply in it.
             try:
-                await _save_reply(turn.conversation_id, reply, truncated=truncated)
-            except SQLAlchemyError:
+                model = await _save_reply(turn.conversation_id, reply, truncated=truncated)
+            except SQLAlchemyError as exc:
                 logger.exception("saving the reply failed")
+                _record(turn, "reply.save_failed", "error", error=str(exc))
                 yield error_event("The reply couldn't be saved.")
                 return
+            _record(turn, "reply.saved", length=len(reply), truncated=truncated, model=model)
             # After-reply check (§4.6): free, from the stats. Before `done`, so
             # the next send can't start while this summary is still running.
             ctx_max = event.get("ctx_max")
@@ -205,19 +233,26 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
     except openai.APIError as exc:
         # Possibly partway through the reply: keep what arrived before reporting it.
         settled = True
-        await _keep_cut_short(turn.conversation_id, answer)
-        yield error_event(_describe_llm_error(exc))
+        message = _describe_llm_error(exc)
+        _record(
+            turn, "llm.call", "error",
+            name="chat_reply", status="error", think=turn.think,
+            error_type=type(exc).__name__, error=str(exc), message=message,
+        )
+        await _keep_cut_short(turn, answer, why="model error")
+        yield error_event(message)
         return
     finally:
         # Stop, the deadline or shutdown: a CancelledError (or the job closing
         # this generator) is passing through.
         if not settled:
-            await _keep_cut_short(turn.conversation_id, answer)
+            job = jobs.get_job(turn.job_id)
+            await _keep_cut_short(turn, answer, why="stopped" if job and job.cancel_requested else "interrupted")
 
     # After `done`: the job's `end` waits for this, so the client's refetch on
     # `end` sees the new title.
     if turn.is_first_reply:
-        await generate_title(turn.conversation_id, turn.question, "".join(answer))
+        await generate_title(turn.conversation_id, turn.question, "".join(answer), user_id=turn.user_id)
 
 
 async def _summarize(turn: Turn, when: str) -> None:
@@ -226,8 +261,9 @@ async def _summarize(turn: Turn, when: str) -> None:
     pre-request check tries again."""
     try:
         await context.ensure_within_budget(turn.conversation_id, turn.think)
-    except (openai.APIError, httpx.HTTPError, context.EmptySummary):
+    except (openai.APIError, httpx.HTTPError, context.EmptySummary) as exc:
         logger.exception("summarizing %s failed", when)
+        _record(turn, "summary.failed", "error", when=when, error_type=type(exc).__name__, error=str(exc))
 
 
 @dataclass
@@ -258,7 +294,7 @@ def _thinking_budget(count: _PromptCount | None) -> int | None:
     return max(0, count.n_ctx - count.tokens - get_settings().thinking_answer_allowance)
 
 
-async def _keep_cut_short(conversation_id: UUID, answer: list[str]) -> None:
+async def _keep_cut_short(turn: Turn, answer: list[str], why: str) -> None:
     """Save the answer text so far with stopped = true. Nothing if there's none
     yet (cut short while thinking).
 
@@ -268,15 +304,21 @@ async def _keep_cut_short(conversation_id: UUID, answer: list[str]) -> None:
     """
     if not answer:
         return
+    reply = "".join(answer)
     try:
-        await asyncio.shield(_save_reply(conversation_id, "".join(answer), stopped=True))
-    except SQLAlchemyError:
+        await asyncio.shield(_save_reply(turn.conversation_id, reply, stopped=True))
+    except SQLAlchemyError as exc:
         logger.exception("saving the cut-short reply failed")
+        # record_event never awaits, so a second cancel can't stop it either.
+        _record(turn, "reply.save_failed", "error", error=str(exc), cut_short=True)
+    else:
+        _record(turn, "reply.cut_short", length=len(reply), why=why)
 
 
 async def _save_reply(
     conversation_id: UUID, content: str, *, stopped: bool = False, truncated: bool = False
-) -> None:
+) -> str | None:
+    """Save the assistant message. Returns the model name it was saved with."""
     model = await llm.get_model_name()
     async with get_sessionmaker()() as session:
         session.add(
@@ -293,17 +335,16 @@ async def _save_reply(
             update(Conversation).where(Conversation.id == conversation_id).values(updated_at=func.now())
         )
         await session.commit()
+    return model
 
 
 def _describe_llm_error(exc: openai.APIError) -> str:
-    """A message safe to show the user; the detail goes to the log."""
+    """A message safe to show the user. The detail goes in the caller's llm.call event."""
     # Order matters: APITimeoutError is a subclass of APIConnectionError, and both
     # (plus APIStatusError) are subclasses of APIError.
     if isinstance(exc, openai.APITimeoutError):
-        logger.warning("llm timed out")
         return "The model server timed out."
     if isinstance(exc, openai.APIConnectionError):
-        logger.warning("llm unreachable: %s", exc)
         return "Can't reach the model server. Is llama-server running on central?"
     if isinstance(exc, openai.APIStatusError):
         # Non-2xx before streaming started — e.g. 400 when the conversation is
@@ -311,32 +352,38 @@ def _describe_llm_error(exc: openai.APIError) -> str:
         # exc.message is the SDK's "Error code: 400 - {...}" wrapper; llama-server's
         # own readable message is in the parsed body when there is one.
         detail = exc.body.get("message") if isinstance(exc.body, dict) else None
-        logger.warning("llm HTTP %s: %s", exc.status_code, exc.message)
         return f"Model server error ({exc.status_code}): {detail or exc.message}"
     # An error the server reported mid-stream.
-    logger.warning("llm stream error: %s", exc)
     return f"Model server error: {exc.message}"
 
 
-def _log_done(event: dict, think: bool, count: _PromptCount | None, budget: int | None) -> None:
+def _record_done(turn: Turn, event: dict, count: _PromptCount | None, budget: int | None) -> None:
+    """The reply's llm.call event: the `done` stats, kept after the job is gone."""
     # counted = our pre-request count; served = what llama-server processed
     # (cache_n + prompt_n). They should agree: a gap means the count renders the
     # prompt differently from the request (§4.4).
     served = event["ctx_used"] - event["gen_tokens"] if "ctx_used" in event else None
-    logger.info(
-        "chat done: finish=%s ttft=%sms total=%sms ctx=%s/%s prompt counted=%s served=%s "
-        "gen=%s tok @ %s tok/s think=%s budget=%s",
-        event.get("finish_reason"),
-        event.get("ttft_ms"),
-        event.get("total_ms"),
-        event.get("ctx_used"),
-        event.get("ctx_max"),
-        count.tokens if count else None,
-        served,
-        event.get("gen_tokens"),
-        event.get("gen_per_sec"),
-        think,
-        budget,
+    _record(
+        turn, "llm.call",
+        name="chat_reply",
+        status="ok",
+        finish_reason=event.get("finish_reason"),
+        ttft_ms=event.get("ttft_ms"),
+        total_ms=event.get("total_ms"),
+        ctx_used=event.get("ctx_used"),
+        ctx_max=event.get("ctx_max"),
+        prompt_tokens=event.get("prompt_tokens"),
+        prompt_counted=count.tokens if count else None,
+        prompt_served=served,
+        gen_tokens=event.get("gen_tokens"),
+        gen_per_sec=event.get("gen_per_sec"),
+        think=turn.think,
+        budget=budget,
     )
     if count and served is not None and count.tokens != served:
         logger.warning("prompt count mismatch: counted %s, llama-server served %s", count.tokens, served)
+
+
+def _record(turn: Turn, kind: str, level: str = "info", **data) -> None:
+    # job_id comes from the contextvar: run_turn runs inside the job's task.
+    record_event(kind, level, user_id=turn.user_id, conversation_id=turn.conversation_id, **data)

@@ -9,6 +9,7 @@ See docs/specs/"Conversations and Chat.md" §4.
 """
 
 import logging
+import time
 from collections.abc import Sequence
 from uuid import UUID
 
@@ -18,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import llm
 from app.config import get_settings
 from app.db import get_sessionmaker
+from app.event_log import record_event
 from app.models import Conversation, Message
 
 logger = logging.getLogger("virgil.context")
@@ -112,7 +114,7 @@ async def ensure_within_budget(conversation_id: UUID, think: bool) -> bool:
 
     summary = old_summary
     for batch in await _batches(picked, n_ctx):
-        summary = await _fold(summary, batch)
+        summary = await _fold(conversation_id, summary, batch)
 
     async with get_sessionmaker()() as session:
         await session.execute(
@@ -121,8 +123,14 @@ async def ensure_within_budget(conversation_id: UUID, think: bool) -> bool:
             .values(summary=summary, summarized_up_to_id=picked[-1].id, last_summarized_at=func.now())
         )
         await session.commit()
-    logger.info(
-        "summarized %s messages up to id %s: prompt %s -> ~%s of %s", len(picked), picked[-1].id, total, projected, n_ctx
+    record_event(
+        "summary.done",
+        conversation_id=conversation_id,
+        messages=len(picked),
+        up_to_id=picked[-1].id,
+        tokens_before=total,
+        tokens_after_est=projected,
+        n_ctx=n_ctx,
     )
     return True
 
@@ -162,19 +170,31 @@ async def _batches(picked: list[Message], n_ctx: int) -> list[list[Message]]:
     return [*batches, current]
 
 
-async def _fold(summary: str | None, batch: list[Message]) -> str:
+async def _fold(conversation_id: UUID, summary: str | None, batch: list[Message]) -> str:
     """One non-thinking call: the current notes plus these messages → new notes."""
     transcript = "\n\n".join(f"{m.role.upper()}: {m.content}" for m in batch)
-    notes = await llm.complete(
-        [
-            {"role": "system", "content": SUMMARY_INSTRUCTIONS},
-            {"role": "user", "content": f"Current notes:\n{summary or '(none yet)'}\n\nNew messages:\n{transcript}"},
-        ],
-        max_tokens=get_settings().summary_max_tokens,
-    )
+    start = time.monotonic()
+    call = {"conversation_id": conversation_id, "name": "summarize", "messages": len(batch)}
+    try:
+        notes = await llm.complete(
+            [
+                {"role": "system", "content": SUMMARY_INSTRUCTIONS},
+                {"role": "user", "content": f"Current notes:\n{summary or '(none yet)'}\n\nNew messages:\n{transcript}"},
+            ],
+            max_tokens=get_settings().summary_max_tokens,
+        )
+    except Exception as exc:
+        # The caller records summary.failed with the detail.
+        record_event("llm.call", "warning", **call, status="error", total_ms=_ms_since(start), error_type=type(exc).__name__)
+        raise
+    record_event("llm.call", **call, status="ok" if notes.strip() else "empty", total_ms=_ms_since(start))
     if not notes.strip():
         raise EmptySummary
     return notes.strip()
+
+
+def _ms_since(start: float) -> int:
+    return round((time.monotonic() - start) * 1000)
 
 
 async def _unsummarized(session: AsyncSession, conversation: Conversation) -> list[Message]:

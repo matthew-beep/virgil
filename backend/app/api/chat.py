@@ -12,9 +12,10 @@ from fastapi import APIRouter, HTTPException, status
 
 from app.auth import CurrentUserId
 from app.config import get_settings
+from app.event_log import record_event
 from app.jobs import ConversationBusy, start_job
 from app.schemas import ChatRequest, ChatStarted
-from app.turns import MessageTooLong, NothingToRegenerate, run_turn, start_turn
+from app.turns import JOB_TYPE, MessageTooLong, NothingToRegenerate, run_turn, start_turn
 
 router = APIRouter(tags=["chat"])
 
@@ -31,18 +32,27 @@ router = APIRouter(tags=["chat"])
     },
 )
 async def chat(body: ChatRequest, user_id: CurrentUserId) -> ChatStarted:
+    ids = {"user_id": user_id, "conversation_id": body.conversation_id}
     try:
         turn = await start_turn(body, user_id)
     except ConversationBusy:
+        record_event("chat.rejected", "warning", **ids, status=409, reason="busy")
         raise HTTPException(status.HTTP_409_CONFLICT, "A reply is already running in this conversation") from None
     except NothingToRegenerate:
+        record_event("chat.rejected", "warning", **ids, status=409, reason="nothing to regenerate")
         raise HTTPException(status.HTTP_409_CONFLICT, "Nothing to regenerate: the last message already has a reply") from None
-    except MessageTooLong:
+    except MessageTooLong as exc:
+        record_event("chat.rejected", "warning", **ids, status=413, reason="too long", tokens=exc.tokens, limit=round(exc.limit))
         raise HTTPException(
             status.HTTP_413_CONTENT_TOO_LARGE, "This message is too long for the model's context window."
         ) from None
+    except HTTPException as exc:
+        # get_owned_conversation's 404: not found, or not yours.
+        record_event("chat.rejected", "warning", **ids, status=exc.status_code, reason=str(exc.detail))
+        raise
     start_job(
         turn.job_id,
+        type=JOB_TYPE,
         user_id=user_id,
         conversation_id=turn.conversation_id,
         body=run_turn(turn),

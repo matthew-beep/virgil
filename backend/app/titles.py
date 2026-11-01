@@ -8,12 +8,14 @@ See docs/specs/"Conversations and Chat.md" §4.3.
 
 import logging
 import re
+import time
 from uuid import UUID
 
 from sqlalchemy import update
 
 from app import llm
 from app.db import get_sessionmaker
+from app.event_log import record_event
 from app.models import Conversation
 
 logger = logging.getLogger("virgil.titles")
@@ -50,8 +52,10 @@ def clean_title(raw: str) -> str:
     return title[:MAX_TITLE_LENGTH]
 
 
-async def generate_title(conversation_id: UUID, question: str, answer: str) -> None:
+async def generate_title(conversation_id: UUID, question: str, answer: str, *, user_id: UUID) -> None:
     """Replace the placeholder with a model-written title. Never raises."""
+    ids = {"user_id": user_id, "conversation_id": conversation_id}
+    start = time.monotonic()
     try:
         raw = await llm.complete(
             [
@@ -60,17 +64,30 @@ async def generate_title(conversation_id: UUID, question: str, answer: str) -> N
             ],
             max_tokens=20,
         )
-        title = clean_title(raw)
-        if not title:
-            logger.warning("title generation returned nothing usable: %r", raw)
-            return
+    except Exception as exc:
+        # Cancellation (the client disconnected) is not an Exception, so it isn't
+        # swallowed here — it still stops the generator.
+        logger.warning("title generation failed", exc_info=True)
+        record_event("llm.call", "warning", **ids, name="title", status="error", total_ms=_ms_since(start))
+        record_event("title.failed", "warning", **ids, error_type=type(exc).__name__, error=str(exc))
+        return
+    record_event("llm.call", **ids, name="title", status="ok", total_ms=_ms_since(start))
+    title = clean_title(raw)
+    if not title:
+        record_event("title.failed", "warning", **ids, raw=raw[:200])
+        return
+    try:
         # No user_id filter: the id comes from a turn that already checked ownership.
         # If the conversation was deleted meanwhile, this matches no rows.
         async with get_sessionmaker()() as session:
             await session.execute(update(Conversation).where(Conversation.id == conversation_id).values(title=title))
             await session.commit()
-        logger.info("title: %s", title)
-    except Exception:
-        # Cancellation (the client disconnected) is not an Exception, so it isn't
-        # swallowed here — it still stops the generator.
-        logger.warning("title generation failed", exc_info=True)
+    except Exception as exc:
+        logger.warning("saving the title failed", exc_info=True)
+        record_event("title.failed", "warning", **ids, error_type=type(exc).__name__, error=str(exc))
+        return
+    record_event("title.set", **ids, title=title)
+
+
+def _ms_since(start: float) -> int:
+    return round((time.monotonic() - start) * 1000)

@@ -2,7 +2,7 @@
 
 Oct 18, 2026 · @Matthew Herradura
 
-Status: design, not yet implemented. Design settled Oct 29, 2026: the alternatives raised in review are decided in §10. Replaces the `job_steps` table sketched in [Job Execution](Job%20Execution.md) §15.
+Status: recording implemented Nov 1, 2026 (migration `6eeb09fb7d34`); `GET /api/events` (§6) not built yet. Design settled Oct 29, 2026: the alternatives raised in review are decided in §10. Replaces the `job_steps` table sketched in [Job Execution](Job%20Execution.md) §15.
 Roadmap: Phase 1b step 7. Planned before step 6 (summarizing) but built after it, so §4.7's events are added to existing code. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Depends on: the jobs machinery and request context ([Job Execution](Job%20Execution.md) §9)
 Related: [Conversations and Chat](Conversations%20and%20Chat.md) (the chat turn these events trace), `decision_log` (1c, the *why* behind an agent's choices), `audit` (Phase 4/6, §8)
@@ -86,7 +86,8 @@ The middleware records only what nothing else can see (§4.6). Everything else i
 | `job.started` | The task starts | type (`chat_reply`), deadline |
 | `job.finished` | Ends as `done` | duration |
 | `job.cancelled` | Ends as `cancelled` (the user's stop) | duration |
-| `job.error` | Ends as `error` | the message the user saw; the cause (model error, deadline expired, backend restarted, crash); traceback, truncated |
+| `job.error` | Ends as `error` | the message the user saw; the cause (`reported by the job`: the body's own error, recorded in detail by its own event; `deadline`, `shutdown`, `crash`, `no terminal event`); traceback, truncated, for a crash |
+| `job.status_save_failed` | `_finish` couldn't write the final status | the status it meant to save, error |
 | `job.orphaned` | At startup, jobs left `running` by a dead process are marked error | count |
 
 ### 4.3 The reply
@@ -95,9 +96,10 @@ The middleware records only what nothing else can see (§4.6). Everything else i
 
 | Event | When | `data` |
 |---|---|---|
+| `llm.first_token` (name `chat_reply`) | The first thinking or answer chunk arrives. Tells "the model answered, then stopped" from "it never answered" | which kind of chunk |
 | `llm.call` (name `chat_reply`) | The stream ends, successfully or not | model, ttft ms, total ms, ctx used / max, gen tokens, tok/s, finish reason, think, status |
-| `reply.saved` | The assistant message is written | length, `truncated` |
-| `reply.cut_short` | A partial reply is saved (stop, model error, deadline, shutdown) | length so far, why |
+| `reply.saved` | The assistant message is written | length, `truncated`, model |
+| `reply.cut_short` | A partial reply is saved | length so far, why (`stopped`, `model error`, or `interrupted`: the deadline or shutdown; `job.error`'s cause tells which) |
 | `reply.empty` | The model returned nothing, or ran out of room while thinking | finish reason |
 | `reply.save_failed` | The database write failed | error |
 
@@ -115,25 +117,27 @@ The middleware records only what nothing else can see (§4.6). Everything else i
 
 | Event | Where | `data` |
 |---|---|---|
-| `conversation.deleted` | `api/conversations.py` | conversation id; or a 409 if a reply is running |
+| `conversation.deleted` | `api/conversations.py` | — (the conversation id is a column) |
+| `conversation.delete_refused` | `api/conversations.py`: 409, a reply is running | status |
 | `job.cancel_requested` | `api/jobs.py` cancel | — |
 
 ### 4.6 Middleware
 
 | Event | When | `data` |
 |---|---|---|
-| `http.error` | An unhandled exception (500), and any other 4xx/5xx response | method, path, status; traceback for 500s, truncated |
+| `http.error` | An unhandled exception, or any 5xx response. Not 4xx: the ones worth keeping are recorded by their handler (`chat.rejected`) (§9) | method, path, status, ms; traceback, truncated, for an unhandled exception |
 
 ### 4.7 With 1b step 6
 
-Specified in [Conversations and Chat](Conversations%20and%20Chat.md) §4.4–4.5, not yet in the code.
+Specified in [Conversations and Chat](Conversations%20and%20Chat.md) §4.4–4.5. Recorded since Nov 1.
 
 | Event | When | `data` |
 |---|---|---|
 | `chat.rejected` (413) | A message too long for the context window is refused | message tokens, limit |
 | `llm.call` (name `summarize`) | The summary call returns or fails | total ms, tokens, status |
 | `summary.done` | The summary is saved | messages folded, tokens before / after |
-| `summary.failed` | The summary call failed; fell back to dropping the oldest messages | error |
+| `summary.failed` | The summary call failed (before the request: the turn falls back to dropping the oldest messages) | when, error |
+| `context.dropped` | Summarizing failed and the oldest messages were left out of this prompt | how many |
 
 ### 4.8 Left out
 
@@ -209,10 +213,10 @@ Auth will often do both: the audit row inside the login transaction, plus a `rec
 ## 9. Open questions
 
 - **Retention**: keep everything for now (single user, a few rows per turn). Revisit if the table grows past what's useful.
-- **4xx in `http.error`**: every 4xx, or only 5xx plus the ones handlers don't already record (a 409 from `/chat` is already a `chat.rejected` row, so it would appear twice).
+- ~~**4xx in `http.error`**~~: decided Nov 1, 5xx only (§4.6). A 4xx worth keeping is recorded by its handler.
 - **The "seen" marker** (§7): `conversations.last_seen_at` (set when a conversation or its stream is opened; unseen = finished after it), or `jobs.seen_at` (set per job). The first is one column and matches how conversations are read.
 - **Retry a failed batch row by row**: mostly moot, since `record_event` makes `data` plain JSON up front (§3). Revisit only if batches are seen failing for one bad row.
-- **Replace duplicate log calls**: `record_event` also logs, so where a `logger` call already says the same thing (`chat done`, a job ending), the event should replace it.
+- ~~**Replace duplicate log calls**~~: done Nov 1. Where a `logger` call said the same as the event (`chat done`, the title, a summary, orphaned jobs, the llm error lines), the event replaced it. `logger.exception` calls stay where they carry a traceback the event doesn't.
 - **Agents (Phase 4)**: tool calls become rows of their own. Each agent or tool step makes a `span_id` (uuid7) when it starts and puts it in a contextvar, as `request_id` and `job_id` are; `record_event` fills `span_id` and `parent_span_id` into `data`, so a turn's rows form a tree (turn → agent → tool / model call). The ids come from the app, not the table, because the writer inserts a moment later (§3). Promoted to columns if they become main query dimensions.
 
 ## 10. Alternatives considered
