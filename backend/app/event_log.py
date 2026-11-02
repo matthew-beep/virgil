@@ -45,8 +45,9 @@ def record_event(
 ) -> None:
     """Record that `kind` happened. Never raises, never waits.
 
-    `request_id` and, inside a job, `job_id` come from the contextvars.
-    Everything in `data` is the event's own fields (spec §4).
+    `request_id` comes from the contextvars, and so do `job_id` (inside a job)
+    and `user_id` (once auth has run) when not passed. Everything in `data` is
+    the event's own fields (spec §4).
     """
     try:
         # Through JSON now, so a value Postgres can't store (a UUID, a datetime)
@@ -54,6 +55,8 @@ def record_event(
         data = json.loads(json.dumps(data, default=str))
         if job_id is None and (jid := request_context.job_id.get()):
             job_id = uuid.UUID(jid)
+        if user_id is None:
+            user_id = request_context.user_id.get()
         row = LogEvent(
             # uuid7: time-ordered, and known now rather than at insert.
             id=uuid.uuid7(),

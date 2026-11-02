@@ -11,10 +11,16 @@ from uuid import UUID
 
 from fastapi import Depends, Request
 
+from app import request_context
+
 
 async def current_user_id(request: Request) -> UUID:
     # async so FastAPI calls it directly instead of in a threadpool.
-    return request.app.state.dev_user_id
+    uid = request.app.state.dev_user_id
+    # For whatever records an event later in this request (the middleware's
+    # http.error) without being handed the id.
+    request_context.user_id.set(uid)
+    return uid
 
 
 # Use as a parameter type: `async def endpoint(user_id: CurrentUserId)`.

@@ -16,7 +16,7 @@ import logging
 import time
 import traceback
 from contextvars import ContextVar
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -24,6 +24,10 @@ request_id: ContextVar[str | None] = ContextVar("request_id", default=None)
 client_ip: ContextVar[str | None] = ContextVar("client_ip", default=None)
 # Set by the job wrapper (1b step 2), inside the job's own task.
 job_id: ContextVar[str | None] = ContextVar("job_id", default=None)
+# Set by the current_user_id dependency (app/auth.py) once it runs. The endpoint
+# runs in the middleware's own task, so the middleware sees it afterwards, and a
+# job started from the request copies it. None before auth runs.
+user_id: ContextVar[UUID | None] = ContextVar("user_id", default=None)
 
 logger = logging.getLogger("virgil.http")
 

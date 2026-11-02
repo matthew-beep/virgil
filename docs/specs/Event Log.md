@@ -43,7 +43,7 @@ Code lives in `app/event_log.py` (`app/events.py` is already taken by the SSE ev
 **`record_event(kind, level="info", user_id=None, conversation_id=None, job_id=None, **data)`** is a plain function, not async. It builds the row, puts it on an in-memory `asyncio.Queue` with `put_nowait`, and returns at once:
 
 - Makes the `id` (uuid7) and sets `at`, when the event happens: the row is written a moment later.
-- Fills `request_id` and `job_id` from the contextvars the middleware and job wrapper already set. A job copies its request's context, so its rows keep the id of the request that started it. `user_id` and `conversation_id` are passed by the caller.
+- Fills `request_id` from the contextvars, and `job_id` and `user_id` when the caller doesn't pass them: `job_id` is set by the job wrapper, `user_id` by the `current_user_id` dependency once it runs (so the middleware's `http.error` gets it too). A job copies its request's context, so its rows keep the id of the request that started it. `conversation_id` is passed by the caller.
 - Turns `data` into plain JSON straight away (a UUID or datetime becomes a string), so a value Postgres can't store fails nothing later.
 - Also logs the event as a normal log line, so the terminal and the table tell the same story.
 - **Never raises and never waits.** Callers don't `await` it, so it adds no delay to a turn, works from plain functions (the middleware's `_log_access`), and needs no shielding inside a cancelled job: a Stop can't interrupt a call that never yields.
@@ -88,7 +88,7 @@ The middleware records only what nothing else can see (§4.6). Everything else i
 | `job.cancelled` | Ends as `cancelled` (the user's stop) | duration |
 | `job.error` | Ends as `error` | the message the user saw; the cause (`reported by the job`: the body's own error, recorded in detail by its own event; `deadline`, `shutdown`, `crash`, `no terminal event`); traceback, truncated, for a crash |
 | `job.status_save_failed` | `_finish` couldn't write the final status | the status it meant to save, error |
-| `job.orphaned` | At startup, jobs left `running` by a dead process are marked error | count |
+| `job.orphaned` | At startup, a job left `running` by a dead process is marked error. One row per job, under its own ids, so the job's timeline ends here | the message, `started_at` (the row's `created_at`) |
 
 ### 4.3 The reply
 

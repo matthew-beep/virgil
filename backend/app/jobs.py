@@ -358,13 +358,27 @@ async def fail_orphaned_jobs() -> None:
             update(models.Job)
             .where(models.Job.status == "running")
             .values(status="error", error="The backend restarted.", finished_at=func.now())
+            # Each job it changed, so each gets its own event.
+            .returning(models.Job.id, models.Job.user_id, models.Job.conversation_id, models.Job.created_at)
         )
+        orphans = failed.all()
         await session.execute(
             update(Conversation).where(Conversation.active_job_id.is_not(None)).values(active_job_id=None)
         )
         await session.commit()
-    if failed.rowcount:
-        record_event("job.orphaned", "warning", count=failed.rowcount)
+    # One per job, under its own ids, so the job's timeline (?job_id=…) ends here
+    # instead of just stopping where the old process died.
+    for job_id, user_id, conversation_id, created_at in orphans:
+        record_event(
+            "job.orphaned",
+            "error",
+            user_id=user_id,
+            conversation_id=conversation_id,
+            job_id=job_id,
+            message="The backend restarted.",
+            # The in-memory start time died with the process; the row's is all that's left.
+            started_at=created_at,
+        )
 
 
 async def shutdown(timeout_s: float = 5) -> None:
