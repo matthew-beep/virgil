@@ -103,3 +103,28 @@ class ConversationDetail(ConversationSummary):
     # The reply job running in this conversation, null when idle.
     active_job_id: UUID | None
     messages: list[MessageOut]
+
+
+class EventOut(BaseModel):
+    """One event-log row (docs/specs/"Event Log.md" §2). `data` holds the
+    event's own fields, which differ by kind (§4)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    at: datetime
+    kind: str
+    level: Literal["info", "warning", "error"]
+    # None only for rows with no owner (?include_unowned=true).
+    user_id: UUID | None
+    conversation_id: UUID | None
+    job_id: UUID | None
+    request_id: str | None
+    data: dict
+
+
+class EventPage(BaseModel):
+    """Newest first. Pass `next_before` as ?before= for the next page; None on the last."""
+
+    events: list[EventOut]
+    next_before: UUID | None

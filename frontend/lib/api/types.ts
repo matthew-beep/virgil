@@ -56,6 +56,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Events */
+        get: operations["list_events_api_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -206,6 +223,52 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * EventOut
+         * @description One event-log row (docs/specs/"Event Log.md" §2). `data` holds the
+         *     event's own fields, which differ by kind (§4).
+         */
+        EventOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "info" | "warning" | "error";
+            /** User Id */
+            user_id: string | null;
+            /** Conversation Id */
+            conversation_id: string | null;
+            /** Job Id */
+            job_id: string | null;
+            /** Request Id */
+            request_id: string | null;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * EventPage
+         * @description Newest first. Pass `next_before` as ?before= for the next page; None on the last.
+         */
+        EventPage: {
+            /** Events */
+            events: components["schemas"]["EventOut"][];
+            /** Next Before */
+            next_before: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -507,6 +570,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_events_api_events_get: {
+        parameters: {
+            query?: {
+                job_id?: string | null;
+                conversation_id?: string | null;
+                request_id?: string | null;
+                level?: ("info" | "warning" | "error") | null;
+                kind?: string[] | null;
+                include_unowned?: boolean;
+                before?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPage"];
+                };
             };
             /** @description Validation Error */
             422: {

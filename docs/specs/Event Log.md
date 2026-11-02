@@ -2,7 +2,7 @@
 
 Oct 18, 2026 · @Matthew Herradura
 
-Status: recording implemented Nov 1, 2026 (migration `6eeb09fb7d34`); `GET /api/events` (§6) not built yet. Design settled Oct 29, 2026: the alternatives raised in review are decided in §10. Replaces the `job_steps` table sketched in [Job Execution](Job%20Execution.md) §15.
+Status: implemented Nov 1–2, 2026 (migration `6eeb09fb7d34`, `app/event_log.py`, `app/api/events.py`). Design settled Oct 29, 2026: the alternatives raised in review are decided in §10. Replaces the `job_steps` table sketched in [Job Execution](Job%20Execution.md) §15.
 Roadmap: Phase 1b step 7. Planned before step 6 (summarizing) but built after it, so §4.7's events are added to existing code. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Depends on: the jobs machinery and request context ([Job Execution](Job%20Execution.md) §9)
 Related: [Conversations and Chat](Conversations%20and%20Chat.md) (the chat turn these events trace), `decision_log` (1c, the *why* behind an agent's choices), `audit` (Phase 4/6, §8)
@@ -180,11 +180,12 @@ WHERE kind = 'llm.call' AND data->>'name' = 'chat_reply' AND at > now() - interv
 | Parameter | |
 |---|---|
 | `job_id`, `conversation_id`, `request_id` | One turn, one conversation, everything one request caused |
-| `level`, `kind` | Errors only; one kind (`llm.call`) |
+| `level`, `kind` | Errors only; one or more kinds (`?kind=llm.call&kind=reply.saved`) |
+| `include_unowned` | Also rows with no user: a crash before auth ran. Off by default |
 | `before` | The last id of the previous page: `WHERE id < :before ORDER BY id DESC`. uuid7s sort by time, so this needs no offset and stays fast |
 | `limit` | Default 100, capped |
 
-Scoped to the current user from the start (rows with no `user_id`, like `job.orphaned`, only to an admin once there is one). This is how the dashboard and any later tooling read the log; Grafana can also read the table directly for charts.
+Returns `{events, next_before}`; `next_before` is null on the last page. Scoped to the current user; `include_unowned` adds rows with no `user_id`, and becomes admin-only once Phase 6 brings more users. No frontend calls it yet: until the jobs dashboard, it's read through FastAPI's `/docs`. This is how the dashboard and any later tooling read the log; Grafana can also read the table directly for charts.
 
 ## 7. Seeing what's happening
 

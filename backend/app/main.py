@@ -13,7 +13,9 @@ from sqlalchemy import select
 
 from app import db, event_log, jobs
 from app.api import chat, conversations, health, model
-# Aliased: app.jobs (the job machinery) is imported above.
+# Aliased: app.events (the SSE event types) and app.jobs (the job machinery)
+# share these names.
+from app.api import events as events_api
 from app.api import jobs as jobs_api
 from app.config import get_settings
 from app.models import User
@@ -77,6 +79,7 @@ app.add_middleware(
 api = APIRouter(prefix="/api")
 api.include_router(chat.router)
 api.include_router(conversations.router)
+api.include_router(events_api.router)
 api.include_router(health.router)
 api.include_router(jobs_api.router)
 api.include_router(model.router)
