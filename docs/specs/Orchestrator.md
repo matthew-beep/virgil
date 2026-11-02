@@ -1,0 +1,281 @@
+# Orchestrator
+
+Nov 1, 2026 · @Matthew Herradura
+
+Status: draft, nothing built. §2–§6 are the plan for 1c. §7 is a direction for Phase 2 onward, to be confirmed by the comparison in §7.5. Open items are in §9.
+Roadmap: Phase 1c, then Phases 2–4. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
+Depends on: [Job Execution](Job%20Execution.md) (a turn's calls all run inside one job), [Conversations and Chat](Conversations%20and%20Chat.md) (the prompt and its budget), [Event Log](Event%20Log.md)
+Related: [Virgil Agentic Architecture — Consolidated Design](../planning/Virgil%20Agentic%20Architecture%20—%20Consolidated%20Design.md) (the original design for the decision object and tool contract), the `agents` repo (`docs/STREAMING.md`, `docs/REGISTRY.md`)
+
+The step that decides what a turn should do next, and the record of why. In 1c it makes one decision per turn and always answers. From Phase 2 that decision can send work to tools.
+
+## 1. Problem
+
+A chat turn today makes one model call: it streams a reply. Nothing can look anything up, and nothing records why a turn went the way it did. The event log records *what* happened; it has no reasoning to record.
+
+1c adds the decision step and its log with no tools registered, so the plumbing is proven before tool execution adds a variable.
+
+**In 1c the decision can't change the reply.** It adds a model call per turn and leaves a log row. That's the point of this step, not a side effect: the payoff starts with the first tool in Phase 2.
+
+## 2. A turn in 1c
+
+The new steps sit inside `run_turn`, between the budget check and the reply call. Everything else stays as it is.
+
+```
+build the prompt (summarize if needed)
+show a status line
+decision call: non-streaming, thinking off, returns the form    NEW
+save a decision_log row and record an event                     NEW
+reply call: streams, same prompt as today
+save the reply (summarize if needed)
+done, title on the first reply, end
+```
+
+**Exactly one call per turn streams: the final reply, with no tools attached.** Carried over from the `agents` repo, where the rule came from an Ollama bug with streaming and tools together. It's kept because it also means a reply can't turn into a tool call midway.
+
+New code: `app/orchestrator/decision.py` (the `Decision` model, the instructions, the call) and `llm.complete_json()`. `llm.py` stays the only module that talks to llama-server. `app/` otherwise stays flat: `tools/`, `memory/` and the rest arrive with their phases.
+
+## 3. The decision
+
+### 3.1 The form
+
+```json
+{
+  "objective": "explain the difference between TCP and UDP",
+  "known": [],
+  "unknown": [],
+  "next_action": null,
+  "confidence": 1.0
+}
+```
+
+- Sent as a JSON schema in `response_format`, so llama-server only allows output of this shape.
+- In 1c `next_action` can only be `null`, enforced by the schema. Phase 2 widens it.
+- `round` is set by our code, not the model.
+- `known` and `unknown` get a cap on their length, so a padded form can't run long.
+
+### 3.2 Where the instructions go
+
+The system prompt stays as it is today, shared with the reply call. The decision instructions are added to the end of the latest user message, on the decision call only.
+
+The reason is the prompt cache. llama-server has one slot, so a decision prompt that differs early from the reply prompt would reprocess the whole history twice per turn. Keeping the two identical up to the end of the latest message should let the reply reuse the cache. **Untested**: it's the first thing to check in the build (§8), using `prompt_n` and `cache_n`.
+
+As far as we know, llama-server uses the schema only to constrain the output, so descriptions inside it may not reach the model. Not confirmed; the instructions carry the meaning either way.
+
+### 3.3 The instructions
+
+Draft, tuned in build step 2. Tool or agent lists and their rules arrive with Phase 2 (§7.4).
+
+```
+---
+Decide the next step for this turn. Don't answer the user here.
+
+Fill in:
+- objective: what the user wants, in one line.
+- known: facts stated in this conversation or returned by tools.
+  Never your general knowledge.
+- unknown: facts you still need to answer well. Leave it empty if you
+  can answer now. Don't list things that wouldn't change the answer.
+- next_action: null.
+- confidence: 0 to 1, how sure you are of this next step. Use under 0.7
+  if the request is ambiguous.
+```
+
+### 3.4 What the first test showed
+
+Five calls against the live model on Nov 1, 2026 (`UD-Q4_K_M`, `-c 16384`), with a one-sentence instruction and a JSON schema. Short prompts with no conversation history, so these are early signs, not a benchmark.
+
+| Message | Thinking | Time | Output tokens | Confidence | Result |
+|---|---|---|---|---|---|
+| "hey, how's it going?" | off | 2.0 s | 89 | 1.0 | Listed the user's mood as `unknown` |
+| "What's the difference between TCP and UDP?" | off | 3.0 s | 173 | 1.0 | Put the answer's facts in `known` |
+| "it's been running for two hours" | off | 2.7 s | 158 | 0.5 | Unsure, with four unknowns |
+| "hey, how's it going?" | on | 2.6 s | 149 | 1.0 | Valid |
+| "What's the difference between TCP and UDP?" | on | 5.6 s | 337 | 1.0 | Valid |
+
+- All five returned valid JSON, including thinking and a schema in the same call, which the architecture doc flagged as a risk for Phase 4.
+- The schema enforces the shape, not the meaning. The padding in `known` and `unknown` is what §3.3 is written to fix.
+- **Not every turn is high confidence**, as the roadmap expected: a vague message scored 0.5 (§5).
+
+## 4. `decision_log`
+
+One row per round. A turn has one round in 1c, but the shape already fits Phase 4, so it needs no reshaping then. The migration creates the table.
+
+```
+decision_log
+  id               uuid, PK
+  job_id           uuid, FK jobs       the turn: turn_id = job_id
+  round            int                 unique with job_id
+  user_id          uuid
+  conversation_id  uuid, nullable      a deleted conversation keeps its history, as jobs do
+  request_id       text, nullable
+  service          text                always 'virgil' for now
+  decision         jsonb               the full form
+  tools_called     jsonb               [] in 1c
+  final_outcome    text                §5
+  latency_ms       int
+  prompt_tokens    int, nullable
+  user_feedback    text, nullable      empty until Phase 8
+  created_at       timestamptz
+```
+
+- **Written in its own short session, not through the event log's queue**, so a row can be read back as soon as it's written. A failed write is logged and ignored: it can't cost a reply.
+- **Differences from the architecture doc:** in the same schema as the other tables rather than a separate `app` schema, and no `agent_id` or `session_id` for now.
+- **The event log still gets its own events:** `decision.made` and `decision.failed`, plus an `llm.call` for the decision call.
+
+## 5. Outcomes
+
+| The form says | 1c | From Phase 4 | `final_outcome` |
+|---|---|---|---|
+| `next_action` null, confident | Normal reply | Normal reply | `resolved` |
+| `next_action` null, under 0.7, unknowns left | Normal reply | Best answer, says what it couldn't determine | `blocked_low_confidence` (proposed, §9) |
+
+The architecture doc lists a low-confidence `null` as a `Blocked` trigger, but its `final_outcome` values have nothing for it. Recording it in 1c without changing the reply would give real data for setting the 0.7 threshold before Phase 4 starts acting on it. The catch is that a row can say "blocked" when the reply looked normal.
+
+### 5.1 When a step fails
+
+| What happens | Result |
+|---|---|
+| The decision call fails or returns bad JSON | `decision.failed` event, no row, and the reply still happens |
+| The `decision_log` write fails | Logged and ignored, and the reply still happens |
+| Stop is pressed during the decision call | Cancelled like any other part of the job; Regenerate covers it |
+| The reply call fails | As today |
+
+## 6. Cost
+
+**Every message takes at least 2 model calls**, up from 1. A conversation's first reply adds the title call, and summarizing adds another when it runs.
+
+The first token arrives later, about 2–3 s in the test above. The reply itself should generate at the same speed. A long conversation could make the wait worse if the cache doesn't work as §3.2 expects. Fixing the padding in the form should help, since the form's length is a large part of that time.
+
+Ways to get back to one call, none of them in 1c:
+
+| Option | How it works | Trade-off |
+|---|---|---|
+| Pre-router | Simple rules skip the decision on obvious messages | Already on the roadmap; needs real `decision_log` data first |
+| Native calling first | Attach tools and stream: the model answers right away or requests a tool | No form on simple turns, and streaming with tools is untested on llama-server |
+| An `answer` field in the form | Skip the second call | Can't stream normally and loses the Think toggle. Rejected |
+
+`decision_log` and the event log will show the real delay. If it feels bad, native streaming goes into the comparison in §7.5.
+
+## 7. From Phase 2: agents and tools
+
+A direction, not a decision: §7.5 confirms it.
+
+### 7.1 Two jobs, two formats
+
+- **"Where are we, and what's needed next?"** The JSON form. It tracks progress and goes in `decision_log`. Stall detection, the low-confidence rule and the logged reasoning all run on its `known`, `unknown` and `confidence`.
+- **"Which exact tool, with what arguments?"** Native tool calling, the format the model's chat template is built for. Putting tool names and arguments in the form would rebuild what native calling already provides.
+
+The `agents` repo uses native calling alone and rejected a JSON planner. What it rejected was a classifier that only picked a branch, and it has no equivalent of the form's fields. Native calling there is proven in practice, on Ollama; JSON tool selection isn't proven at all, which is why §7.5 exists.
+
+The model only ever requests a tool. Our code validates it, checks it's allowed, and runs it.
+
+### 7.2 What an agent is
+
+As in the `agents` repo's `docs/REGISTRY.md`: not special code, a config entry run through one shared loop.
+
+| Piece | Example |
+|---|---|
+| Name | `docs_agent` |
+| Description, which the orchestrator reads to choose it | "Search the homelab documentation." |
+| System prompt | "Answer using what your tools return. If nothing relevant comes back, say so." |
+| Tools | `search_docs` |
+
+Each agent gets only its own tools, in the `tools` field of its model call. The orchestrator gets no `tools`: it sees agents as a text list, and the schema limits `next_action` to real agent names. The registry is the one source for both, so adding an agent updates them together.
+
+The first agent gets defined at the start of Phase 2, when there's a real tool to give it. 1c doesn't need one.
+
+### 7.3 The loop
+
+```
+Round 1: decision call (sees the conversation)
+   ├─ next_action null, confident ──────────────→ final reply
+   ├─ next_action null, low confidence, unknowns → blocked reply
+   └─ next_action names an agent
+         agent runs its own native tool loop
+         findings join the evidence, tagged by source
+         stuck, or at the round cap? ── yes ─────→ blocked reply
+         no: round 2+ decision call (sees the objective and evidence)
+```
+
+| Call | Sees | Tools attached | Returns |
+|---|---|---|---|
+| Decision, round 1 | Conversation, instructions, agent list | None, schema only | The form |
+| Decision, round 2+ | Objective and evidence, thinking on | None, schema only | The form |
+| Agent | Its system prompt and the `query`, **not the conversation** | Its own, natively | Tool requests, then findings as text |
+| Final reply | Conversation and evidence | None | Streamed answer |
+
+Since an agent can't see the conversation, `query` has to stand alone: "memory use of the Immich containers", not "how much memory is it using?"
+
+Only the question and the final answer join the conversation history. Tool failures go back to the agent as results, and an agent that fails or hits its cap becomes evidence, so the next decision can try another route.
+
+A round's loop also ends on: no change in `known` and `unknown` between rounds (`blocked_stalled`), 6 rounds (`blocked_cap`), too much evidence for the budget (`blocked_token_budget`), or a step that would change something (`action_pending`).
+
+### 7.4 Instructions with agents
+
+The §3.3 text, plus a list from the registry and these rules:
+
+```
+Agents you can send work to:
+- infra_agent: Live state of services, containers, host and GPU.
+- docs_agent: Search the homelab documentation.
+
+Rules:
+- Current state (is it running, how much memory) always needs an agent.
+  Never answer that from memory or from earlier in the conversation.
+- General knowledge questions need no agent.
+- The agent can't see this conversation, so the query must stand alone:
+  name the service and say what you need.
+```
+
+The list goes at the end of the prompt with the other instructions, to protect the cache. The architecture doc puts tool schemas in the stable prefix, which would make the decision and reply prompts differ early. Untested.
+
+### 7.5 Comparison before Phase 2
+
+Using `search_docs` and real questions, compare:
+
+| Option | How it works | Concern |
+|---|---|---|
+| **A: JSON then native, each round** | The form assesses progress, then a native call picks the tool | An extra call every tool round; the `tools` list may hurt the cache |
+| **B: Two layers** (leaning this way) | The form picks an agent and a query; the agent runs a native tool loop | Stall detection only sees outer rounds; the inner loop needs its own cap |
+| **C: JSON only** | The form names the tool and its arguments | Tool choice may be worse; rebuilds native calling |
+
+Measure tool choice, total calls and time per turn, and cache reuse. Also try streaming with tools on llama-server (§6), and whether it enforces argument shapes on native calls.
+
+The sharpest test is that `docs_agent` has one tool, and one question usually means one search: under B, a simple lookup takes at least 2 extra model calls. Agents may only earn their place for multi-step work like GitHub in Phase 3, with simple tools called directly from the form.
+
+## 8. Build order for 1c
+
+1. `llm.complete_json()`, and test the cache behavior (§3.2).
+2. The `Decision` model; tune the instructions on real messages.
+3. Migration and model for `decision_log`.
+4. Wire it into `run_turn`; add events and the status line.
+5. Exit check: send a message, get a streamed reply, find one real row.
+
+## 9. Open questions
+
+- **Low-confidence decisions in 1c (§5):** proposed: answer normally and record `blocked_low_confidence`. Not yet confirmed.
+- **Tool selection (§7.5):** build 1c with the form and `next_action` as `null` only; settle this before Phase 2.
+- **Approval with agents:** `mutating` is a property of a tool, but under option B the tool is chosen inside the agent. So the check has to run there, in our code, just before the tool runs. That pauses a nested loop, and resuming it after approval is the hardest part of this design.
+- **Progress in the UI:** a multi-round turn makes several non-streaming calls before the reply starts, and 2–3 s only covers a short non-thinking call. It will need visible progress; the `agents` repo's `agent_start`, `tool_call` and `agent_end` events are the starting point.
+- **`@tool` decorator or plain registry:** the architecture doc has a decorator, and the `agents` repo's `docs/REGISTRY.md` argues against building one early. Settle in Phase 2.
+
+## 10. Alternatives considered
+
+### 10.1 Separate router and planner — rejected
+
+The architecture doc already settled on one decision step: round 1 of the loop is the router. Separate passes would each add a call, at 2–3 s or more.
+
+### 10.2 A provider adapter — not needed
+
+`llm.py` is already the only module that talks to llama-server, through the OpenAI SDK, so changing backends is mostly a config change.
+
+### 10.3 Building the tool registry and executor now — too early
+
+There are no tools in 1c. They arrive in Phase 2 with `search_docs`.
+
+### 10.4 What to take from the `agents` repo
+
+- **Reuse:** the one-streaming-call rule, the registry, feeding tool failures back to the model, and the activity events with timings.
+- **Don't copy:** the orchestrator goes to the final reply at `MAX_ROUNDS` without saying the work is incomplete, which `Blocked` exists to prevent. `ollama.py` and its `tool_name` messages are tied to Ollama's API.
+- **Stale reference:** [Legacy Repos Reference](../reference/Legacy%20Repos%20Reference.md) describes that repo as of Jul 5 ("half-refactored", "don't port"). Commits on Jul 12 and Jul 21 came after that: the loop is real now, and `base.py` has a round cap. Read the code rather than that section.
