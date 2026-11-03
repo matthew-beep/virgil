@@ -19,6 +19,7 @@ from sqlalchemy import (
     Index,
     MetaData,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -146,6 +147,39 @@ class Job(Base):
     error: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     finished_at: Mapped[datetime | None]
+
+
+class DecisionLog(Base):
+    """One decision a turn made, and why: the form the model filled in.
+
+    See docs/specs/Orchestrator.md §4. Written right after the decision call;
+    the event log records what happened, this records the reasoning.
+    """
+
+    __tablename__ = "decision_log"
+    __table_args__ = (
+        # Also what makes looking up a job's rows fast.
+        UniqueConstraint("job_id", "round"),
+        # Deleting a conversation nulls these two; Postgres doesn't index foreign
+        # keys on its own, so without these every delete scans this table.
+        Index(None, "conversation_id"),
+        Index(None, "message_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    # The turn.
+    job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id"))
+    # Which decision within the turn. Always 1 until the loop has more rounds.
+    round: Mapped[int]
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    # SET NULL, not CASCADE: a deleted conversation's decisions stay as history.
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("conversations.id", ondelete="SET NULL"))
+    # The question this turn answers. Regenerate gives two jobs the same one.
+    message_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("messages.id", ondelete="SET NULL"))
+    # The whole form, so changing the form needs no migration.
+    decision: Mapped[dict] = mapped_column(JSONB)
+    latency_ms: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class LogEvent(Base):

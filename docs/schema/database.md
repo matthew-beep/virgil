@@ -13,6 +13,10 @@ erDiagram
     users ||--o{ jobs : user_id
     conversations |o--o{ jobs : conversation_id
     conversations ||--o{ messages : conversation_id
+    jobs ||--o{ decision_log : job_id
+    users ||--o{ decision_log : user_id
+    conversations |o--o{ decision_log : conversation_id
+    messages |o--o{ decision_log : message_id
     events {
         uuid id PK
         timestamptz at
@@ -58,6 +62,17 @@ erDiagram
         text model
         boolean stopped
         boolean truncated
+        timestamptz created_at
+    }
+    decision_log {
+        uuid id PK
+        uuid job_id FK
+        integer round
+        uuid user_id FK
+        uuid conversation_id FK
+        bigint message_id FK
+        jsonb decision
+        integer latency_ms
         timestamptz created_at
     }
 ```
@@ -250,6 +265,50 @@ CREATE TABLE messages (
 	CONSTRAINT fk_messages_conversation_id_conversations FOREIGN KEY(conversation_id) REFERENCES conversations (id) ON DELETE CASCADE
 );
 CREATE INDEX ix_messages_conversation_id_id ON messages (conversation_id, id);
+```
+
+</details>
+
+### `decision_log`
+
+| Column | Type | Null | Default | Keys |
+|---|---|---|---|---|
+| `id` | UUID |  | `gen_random_uuid()` | PK |
+| `job_id` | UUID |  |  | FK → `jobs.id` |
+| `round` | INTEGER |  |  |  |
+| `user_id` | UUID |  |  | FK → `users.id` |
+| `conversation_id` | UUID | yes |  | FK → `conversations.id` on delete set null |
+| `message_id` | BIGINT | yes |  | FK → `messages.id` on delete set null |
+| `decision` | JSONB |  |  |  |
+| `latency_ms` | INTEGER |  |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
+
+Indexes:
+- `ix_decision_log_conversation_id` on (conversation_id)
+- `ix_decision_log_message_id` on (message_id)
+
+<details><summary>DDL</summary>
+
+```sql
+CREATE TABLE decision_log (
+	id UUID DEFAULT gen_random_uuid() NOT NULL,
+	job_id UUID NOT NULL,
+	round INTEGER NOT NULL,
+	user_id UUID NOT NULL,
+	conversation_id UUID,
+	message_id BIGINT,
+	decision JSONB NOT NULL,
+	latency_ms INTEGER NOT NULL,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	CONSTRAINT pk_decision_log PRIMARY KEY (id),
+	CONSTRAINT uq_decision_log_job_id UNIQUE (job_id, round),
+	CONSTRAINT fk_decision_log_job_id_jobs FOREIGN KEY(job_id) REFERENCES jobs (id),
+	CONSTRAINT fk_decision_log_user_id_users FOREIGN KEY(user_id) REFERENCES users (id),
+	CONSTRAINT fk_decision_log_conversation_id_conversations FOREIGN KEY(conversation_id) REFERENCES conversations (id) ON DELETE SET NULL,
+	CONSTRAINT fk_decision_log_message_id_messages FOREIGN KEY(message_id) REFERENCES messages (id) ON DELETE SET NULL
+);
+CREATE INDEX ix_decision_log_conversation_id ON decision_log (conversation_id);
+CREATE INDEX ix_decision_log_message_id ON decision_log (message_id);
 ```
 
 </details>
