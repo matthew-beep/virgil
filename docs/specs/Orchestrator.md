@@ -2,7 +2,7 @@
 
 Nov 1, 2026 · @Matthew Herradura
 
-Status: draft, nothing built. §2–§6 are the plan for 1c. §7 is a direction for Phase 2 onward, to be confirmed by the comparison in §7.5. Open items are in §9.
+Status: draft. 1c is split in two: part 1 shows the form and saves nothing (§2, §8); part 2 adds `decision_log` (§4, §5). §2–§6 are the plan for 1c. §7 is a direction for Phase 2 onward, to be confirmed by the comparison in §7.5. Open items are in §9.
 Roadmap: Phase 1c, then Phases 2–4. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Depends on: [Job Execution](Job%20Execution.md) (a turn's calls all run inside one job), [Conversations and Chat](Conversations%20and%20Chat.md) (the prompt and its budget), [Event Log](Event%20Log.md)
 Related: [Virgil Agentic Architecture — Consolidated Design](../planning/Virgil%20Agentic%20Architecture%20—%20Consolidated%20Design.md) (the original design for the decision object and tool contract), the `agents` repo (`docs/STREAMING.md`, `docs/REGISTRY.md`)
@@ -25,13 +25,15 @@ The new steps sit inside `run_turn`, between the budget check and the reply call
 build the prompt (summarize if needed)
 show a status line
 decision call: non-streaming, thinking off, returns the form    NEW
-save a decision_log row and record an event                     NEW
+log the form and send it to the frontend                        NEW
 reply call: streams, same prompt as today
 save the reply (summarize if needed)
 done, title on the first reply, end
 ```
 
 **Exactly one call per turn streams: the final reply, with no tools attached.** Carried over from the `agents` repo, where the rule came from an Ollama bug with streaming and tools together. It's kept because it also means a reply can't turn into a tool call midway.
+
+That's part 1. The form goes to the backend log and to a `decision` stream event, shown in a collapsed panel under the reply. Like thinking, it isn't stored, so it's gone on reload. Part 2 swaps in the `decision_log` row and the events in §4.
 
 New code: `app/orchestrator/decision.py` (the `Decision` model, the instructions, the call) and `llm.complete_json()`. `llm.py` stays the only module that talks to llama-server. `app/` otherwise stays flat: `tools/`, `memory/` and the rest arrive with their phases.
 
@@ -99,6 +101,8 @@ Five calls against the live model on Nov 1, 2026 (`UD-Q4_K_M`, `-c 16384`), with
 
 ## 4. `decision_log`
 
+Part 2 of 1c: nothing here is built in part 1.
+
 One row per round. A turn has one round in 1c, but the shape already fits Phase 4, so it needs no reshaping then. The migration creates the table.
 
 ```
@@ -125,6 +129,8 @@ decision_log
 
 ## 5. Outcomes
 
+Part 2 of 1c, since `final_outcome` lives on the row. In part 1 every turn gets a normal reply.
+
 | The form says | 1c | From Phase 4 | `final_outcome` |
 |---|---|---|---|
 | `next_action` null, confident | Normal reply | Normal reply | `resolved` |
@@ -136,7 +142,7 @@ The architecture doc lists a low-confidence `null` as a `Blocked` trigger, but i
 
 | What happens | Result |
 |---|---|
-| The decision call fails or returns bad JSON | `decision.failed` event, no row, and the reply still happens |
+| The decision call fails or returns bad JSON | Part 1: a warning in the backend log, and the reply still happens. Part 2: `decision.failed` event, no row, and the reply still happens |
 | The `decision_log` write fails | Logged and ignored, and the reply still happens |
 | Stop is pressed during the decision call | Cancelled like any other part of the job; Regenerate covers it |
 | The reply call fails | As today |
@@ -246,15 +252,23 @@ The sharpest test is that `docs_agent` has one tool, and one question usually me
 
 ## 8. Build order for 1c
 
-1. `llm.complete_json()`, and test the cache behavior (§3.2).
-2. The `Decision` model; tune the instructions on real messages.
-3. Migration and model for `decision_log`.
-4. Wire it into `run_turn`; add events and the status line.
-5. Exit check: send a message, get a streamed reply, find one real row.
+**Part 1: show the form, save nothing**
+
+1. `llm.complete_json()` and the `Decision` model.
+2. Wire it into `run_turn`, with the status line and the backend log line.
+3. The `decision` stream event and a collapsed panel in the chat.
+4. Test the cache behavior (§3.2) on a long conversation; tune the instructions on real messages.
+5. Exit check: send a message, see the form in the panel and the log, and get the normal streamed reply. If the decision call fails, the reply still arrives.
+
+**Part 2: keep it**
+
+6. Migration and model for `decision_log`, by Phase 2 at the latest.
+7. Write the row and record the events (§4).
+8. Exit check: send a message, get a streamed reply, find one real row.
 
 ## 9. Open questions
 
-- **Low-confidence decisions in 1c (§5):** proposed: answer normally and record `blocked_low_confidence`. Not yet confirmed.
+- **Low-confidence decisions in 1c (§5):** proposed: answer normally and record `blocked_low_confidence`. Not yet confirmed, and not needed until part 2.
 - **Tool selection (§7.5):** build 1c with the form and `next_action` as `null` only; settle this before Phase 2.
 - **Approval with agents:** `mutating` is a property of a tool, but under option B the tool is chosen inside the agent. So the check has to run there, in our code, just before the tool runs. That pauses a nested loop, and resuming it after approval is the hardest part of this design.
 - **Progress in the UI:** a multi-round turn makes several non-streaming calls before the reply starts, and 2–3 s only covers a short non-thinking call. It will need visible progress; the `agents` repo's `agent_start`, `tool_call` and `agent_end` events are the starting point.
