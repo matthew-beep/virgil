@@ -26,8 +26,9 @@ class Decision(BaseModel):
     objective: str
     known: list[str] = Field(max_length=8)
     unknown: list[str] = Field(max_length=8)
-    # Can only be null until there's something to send work to (Phase 2).
-    next_action: None
+    # Only shown so far: `ask_user` doesn't change the reply yet. Agents arrive
+    # in Phase 2.
+    next_action: Literal["ask_user"] | None
     confidence: float
 
 

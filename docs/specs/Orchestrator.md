@@ -52,7 +52,7 @@ New code: `app/orchestrator/decision.py` (the instructions and the call), the `D
 ```
 
 - Sent as a JSON schema in `response_format`, so llama-server only allows output of this shape.
-- In 1c `next_action` can only be `null`, enforced by the schema. Phase 2 widens it.
+- In 1c `next_action` can only be `null` or `ask_user`, enforced by the schema. `ask_user` is shown in the panel and doesn't change the reply yet (§9). Phase 2 adds agents.
 - `round` is set by our code, not the model.
 - `known` and `unknown` get a cap on their length, so a padded form can't run long.
 
@@ -79,7 +79,8 @@ Fill in:
 - unknown: facts you'd have to ask for or look up to answer well. If you
   already know it, it isn't unknown. Don't list things that wouldn't
   change the answer, or questions about your own abilities.
-- next_action: null.
+- next_action: "ask_user" only if you can't give a useful answer without
+  something only the user can tell you. Otherwise null.
 - confidence: 0 to 1, how sure you are that you can answer well with what
   you have now. Use under 0.7 if the request is ambiguous or you're
   missing something you need.
@@ -271,6 +272,7 @@ The sharpest test is that `docs_agent` has one tool, and one question usually me
 ## 9. Open questions
 
 - **Low-confidence decisions in 1c (§5):** proposed: answer normally and record `blocked_low_confidence`. Not yet confirmed, and not needed until part 2.
+- **Asking the user:** low confidence can mean the request is ambiguous, a tool could find the answer, or nothing can, and only the first calls for a question. So the model chooses `ask_user` directly, rather than a question following from the 0.7 score. If it picks well, the reply call gets an instruction to ask, which may narrow the low-confidence `Blocked` path in §5. Being watched in the panel first.
 - **Tool selection (§7.5):** build 1c with the form and `next_action` as `null` only; settle this before Phase 2.
 - **Approval with agents:** `mutating` is a property of a tool, but under option B the tool is chosen inside the agent. So the check has to run there, in our code, just before the tool runs. That pauses a nested loop, and resuming it after approval is the hardest part of this design.
 - **Progress in the UI:** a multi-round turn makes several non-streaming calls before the reply starts, and 2–3 s only covers a short non-thinking call. It will need visible progress; the `agents` repo's `agent_start`, `tool_call` and `agent_end` events are the starting point.

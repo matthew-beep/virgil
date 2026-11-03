@@ -355,7 +355,7 @@ export interface components {
             /** Unknown */
             unknown: string[];
             /** Next Action */
-            next_action: null;
+            next_action: "ask_user" | null;
             /** Confidence */
             confidence: number;
         };

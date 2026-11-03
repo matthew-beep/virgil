@@ -937,8 +937,16 @@
             "type": "array"
           },
           "next_action": {
-            "title": "Next Action",
-            "type": "null"
+            "anyOf": [
+              {
+                "const": "ask_user",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Action"
           },
           "confidence": {
             "title": "Confidence",

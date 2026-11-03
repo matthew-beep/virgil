@@ -30,7 +30,8 @@ Fill in:
 - unknown: facts you'd have to ask for or look up to answer well. If you
   already know it, it isn't unknown. Don't list things that wouldn't
   change the answer, or questions about your own abilities.
-- next_action: null.
+- next_action: "ask_user" only if you can't give a useful answer without
+  something only the user can tell you. Otherwise null.
 - confidence: 0 to 1, how sure you are that you can answer well with what
   you have now. Use under 0.7 if the request is ambiguous or you're
   missing something you need."""
