@@ -74,13 +74,15 @@ Decide the next step for this turn. Don't answer the user here.
 
 Fill in:
 - objective: what the user wants, in one line.
-- known: facts stated in this conversation or returned by tools.
-  Never your general knowledge.
-- unknown: facts you still need to answer well. Leave it empty if you
-  can answer now. Don't list things that wouldn't change the answer.
+- known: facts the user stated or tools returned. Not your general
+  knowledge, not who you are, and not a restatement of the request.
+- unknown: facts you'd have to ask for or look up to answer well. If you
+  already know it, it isn't unknown. Don't list things that wouldn't
+  change the answer, or questions about your own abilities.
 - next_action: null.
-- confidence: 0 to 1, how sure you are of this next step. Use under 0.7
-  if the request is ambiguous.
+- confidence: 0 to 1, how sure you are that you can answer well with what
+  you have now. Use under 0.7 if the request is ambiguous or you're
+  missing something you need.
 ```
 
 ### 3.4 What the first test showed

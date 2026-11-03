@@ -52,7 +52,8 @@ class DoneEvent(TypedDict, total=False):
     ctx_used: int  # tokens now occupying the context window (history + reply)
     ctx_max: int  # the server's context size (-c)
     ttft_ms: int  # request start -> first thinking/token chunk
-    total_ms: int
+    total_ms: int  # the reply call only; the decision call is decision_ms
+    decision_ms: int  # the turn's decision call. Absent if it failed
     prompt_tokens: int  # prompt tokens actually processed (cache hits excluded)
     prompt_per_sec: float
     gen_tokens: int

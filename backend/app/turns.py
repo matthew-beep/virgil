@@ -13,6 +13,7 @@ room in the context window is saved too, with `messages.truncated = true`.
 
 import asyncio
 import logging
+import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from uuid import UUID
@@ -189,8 +190,12 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
         # Shown and logged, not saved, and it can't change the reply yet. Caught
         # here so a failed decision doesn't reach the reply's error handling below.
         yield status_event("Deciding…")
+        decision_ms: int | None = None
         try:
-            yield decision_event(await decide(prompt))
+            decision_start = time.perf_counter()
+            decision = await decide(prompt)
+            decision_ms = int((time.perf_counter() - decision_start) * 1000)
+            yield decision_event(decision)
         except (openai.APIError, ValidationError) as exc:
             logger.warning("decision step failed: %s", exc)
 
@@ -208,6 +213,8 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
 
             if dropped:
                 event["dropped_messages"] = dropped
+            if decision_ms is not None:
+                event["decision_ms"] = decision_ms
             _record_done(turn, event, prompt_tokens, budget)
             settled = True
             reply = "".join(answer)

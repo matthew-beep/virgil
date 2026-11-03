@@ -1000,6 +1000,10 @@
             "title": "Total Ms",
             "type": "integer"
           },
+          "decision_ms": {
+            "title": "Decision Ms",
+            "type": "integer"
+          },
           "prompt_tokens": {
             "title": "Prompt Tokens",
             "type": "integer"

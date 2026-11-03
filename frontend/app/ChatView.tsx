@@ -221,6 +221,7 @@ function AssistantMessage({
 
 function StatsLine({ stats }: { stats: DoneEvent }) {
   const parts = [
+    stats.decision_ms != null && `decision ${(stats.decision_ms / 1000).toFixed(1)}s`,
     stats.ctx_used != null &&
       `ctx ${stats.ctx_used.toLocaleString()}${stats.ctx_max ? ` / ${stats.ctx_max.toLocaleString()}` : ""}`,
     `ttft ${Math.round(stats.ttft_ms ?? 0)}ms`,

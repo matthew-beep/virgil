@@ -385,6 +385,8 @@ export interface components {
             ttft_ms?: number;
             /** Total Ms */
             total_ms?: number;
+            /** Decision Ms */
+            decision_ms?: number;
             /** Prompt Tokens */
             prompt_tokens?: number;
             /** Prompt Per Sec */
