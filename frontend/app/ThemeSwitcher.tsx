@@ -44,12 +44,14 @@ export default function ThemeSwitcher({ model }: { model?: string }) {
   return (
     <div ref={footRef} className="sb-foot">
       <span className={model ? "sb-dot ok" : "sb-dot"} />
-      homelab
-      {model && (
-        <span className="sb-model" title={model}>
-          {model}
-        </span>
-      )}
+      <span className="sb-foot-text">
+        homelab
+        {model && (
+          <span className="sb-model" title={model}>
+            {model}
+          </span>
+        )}
+      </span>
 
       <Menu>
         <MenuTrigger className="sb-foot-more" aria-label="Theme">

@@ -82,7 +82,8 @@ frontend/
   app/                     Next routes and components — render + call hooks
     providers.tsx          QueryClientProvider + ApiProvider; the only place NEXT_PUBLIC_BACKEND_URL is read
     page.tsx               / → redirect to /c/new
-    c/layout.tsx           Sidebar + ChatView — stays mounted across /c/... navigation
+    layout.tsx             Sidebar — stays mounted across every route
+    c/layout.tsx           ChatView — stays mounted across /c/... navigation
     c/[id]/page.tsx        renders nothing; makes /c/new and /c/{id} valid URLs
     ChatView.tsx, Sidebar.tsx, HealthStatus.tsx
 ```

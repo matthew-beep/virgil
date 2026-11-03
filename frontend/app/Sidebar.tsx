@@ -1,11 +1,11 @@
 "use client";
 
-// Sidebar card from "Virgil Chat Variations" (2a/2c). Only Dashboard and Chat
-// exist so far; the rest of the nav is visual only.
+// The "Paper & Key" sidebar: flat on the desk, with one raised key that slides to
+// the active link. See "docs/specs/Virgil Hub Style Guide.md".
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { useActiveConversationId } from "@/hooks/useActiveConversationId";
 import { useConversations } from "@/hooks/useConversations";
@@ -17,73 +17,107 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "./Menu";
 import { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle } from "./Popover";
 import ThemeSwitcher from "./ThemeSwitcher";
 
-// `match` decides which item is highlighted for the current path.
-const NAV: { icon: string; label: string; href?: string; match?: (path: string) => boolean }[] = [
-  { icon: "◔", label: "Dashboard", href: "/", match: (p) => p === "/" },
-  { icon: "✳", label: "Chat", href: "/c/new", match: (p) => p.startsWith("/c/") },
-  { icon: "▤", label: "Documents" },
-  { icon: "◎", label: "Research" },
-  { icon: "▦", label: "Files" },
+const NAV: { icon: string; label: string; href: string }[] = [
+  { icon: "M4 11l8-7 8 7v9H4z", label: "Home", href: "/" },
+  { icon: "M12 5v14M5 12h14", label: "New chat", href: "/c/new" },
 ];
 
 export default function Sidebar() {
   const pathname = usePathname();
   const activeId = useActiveConversationId();
-  const conversations = useConversations().data ?? [];
+  const conversations = useConversations().data;
   // Green once the backend reports a model name — proof llama-server is up.
   const model = useModel().data?.name ?? undefined;
 
+  const railRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const keyRef = useRef<HTMLSpanElement>(null);
+
+  // The active link changed, or the list moved it (a reply bumps its conversation
+  // to the top). Before paint, so the key is never drawn in the old spot.
+  useLayoutEffect(() => {
+    placeKey(railRef.current!, listRef.current!, keyRef.current!, true);
+  }, [pathname, activeId, conversations]);
+
+  // Scrolling and resizing move the link under the key: follow it without sliding.
+  useEffect(() => {
+    const rail = railRef.current!;
+    const list = listRef.current!;
+    const follow = () => placeKey(rail, list, keyRef.current!, false);
+    list.addEventListener("scroll", follow, { passive: true });
+    const resize = new ResizeObserver(follow);
+    resize.observe(rail);
+    return () => {
+      list.removeEventListener("scroll", follow);
+      resize.disconnect();
+    };
+  }, []);
+
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" aria-label="Navigation">
       <div className="sb-head">
+        <svg width="18" height="18" viewBox="0 0 24 24" className="sb-icon" aria-hidden="true">
+          <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+          <path d="M9.5 4.5v15" />
+        </svg>
         <span className="wordmark">Virgil</span>
       </div>
 
-      <div className="sb-new">
-        <Link href="/c/new" className="sb-new-btn">
-          <span className="sb-plus">+</span>New chat
-        </Link>
-      </div>
+      <div ref={railRef} className="sb-rail">
+        <span ref={keyRef} className="sb-key" aria-hidden="true" />
 
-      <nav className="sb-nav">
-        {NAV.map((n) => {
-          const active = n.match?.(pathname) ?? false;
-          const props = {
-            className: active ? "sb-item active" : "sb-item",
-            "aria-current": active ? ("page" as const) : undefined,
-          };
-          const body = (
-            <>
-              <span className="sb-icon">{n.icon}</span>
+        <nav className="sb-nav">
+          {NAV.map((n) => (
+            <Link
+              key={n.href}
+              href={n.href}
+              className="sb-item"
+              aria-current={pathname === n.href ? "page" : undefined}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" className="sb-icon" aria-hidden="true">
+                <path d={n.icon} />
+              </svg>
               {n.label}
-            </>
-          );
-          return n.href ? (
-            <Link key={n.label} href={n.href} {...props}>
-              {body}
             </Link>
-          ) : (
-            <div key={n.label} {...props}>
-              {body}
-            </div>
-          );
-        })}
-      </nav>
+          ))}
+        </nav>
 
-      <div className="sb-convs">
-        {groupByDay(conversations).map(([label, items]) => (
-          <div key={label}>
-            <div className="sb-group">{label}</div>
-            {items.map((c) => (
-              <ConversationRow key={c.id} conversation={c} active={c.id === activeId} />
-            ))}
-          </div>
-        ))}
+        <div ref={listRef} className="sb-convs">
+          {!!conversations?.length && <div className="sb-group">Conversations</div>}
+          {conversations?.map((c) => (
+            <ConversationRow key={c.id} conversation={c} active={c.id === activeId} />
+          ))}
+        </div>
       </div>
 
       <ThemeSwitcher model={model} />
     </aside>
   );
+}
+
+// Put the key on the rail's active link. A link inside the scrolling list can be
+// partly or fully out of view, so the key is clipped to the list's edges there;
+// otherwise it would ride up over Home and New chat. The clip leaves room for the
+// key's shadow on any side that isn't cut.
+function placeKey(rail: HTMLElement, list: HTMLElement, key: HTMLElement, slide: boolean) {
+  const target = rail.querySelector('[aria-current="page"]');
+  if (!target) {
+    key.style.opacity = "0";
+    return;
+  }
+  const box = target.getBoundingClientRect();
+  const view = list.getBoundingClientRect();
+  const inList = list.contains(target);
+  const above = inList ? view.top - box.top : 0;
+  const below = inList ? box.bottom - view.bottom : 0;
+  const SHADOW = 24;
+
+  // Appearing for the first time isn't a move, so it doesn't slide in from the top.
+  key.style.transition = slide && key.style.opacity === "1" ? "" : "none";
+  key.style.transform = `translateY(${box.top - rail.getBoundingClientRect().top}px)`;
+  key.style.height = `${box.height}px`;
+  key.style.clipPath = `inset(${above > 0 ? above : -SHADOW}px ${-SHADOW}px ${below > 0 ? below : -SHADOW}px)`;
+  key.style.opacity = "1";
 }
 
 // One conversation in the list: the link, and a ⋮ menu (shown on hover or
@@ -113,7 +147,11 @@ function ConversationRow({ conversation: c, active }: { conversation: Conversati
         aria-current={active ? "page" : undefined}
         title={c.title ?? undefined}
       >
-        {c.title || "Untitled"}
+        <span className="sb-glyph" aria-hidden="true">
+          ·
+        </span>
+        <span className="sb-conv-title">{c.title || "Untitled"}</span>
+        <span className="sb-when">{formatWhen(c.updated_at)}</span>
       </Link>
 
       <Menu>
@@ -162,19 +200,10 @@ function ConversationRow({ conversation: c, active }: { conversation: Conversati
   );
 }
 
-// Today / Yesterday / Earlier, by last activity. The list arrives newest first,
-// so groups come out in order.
-function groupByDay(conversations: ConversationSummary[]): [string, ConversationSummary[]][] {
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  const startOfYesterday = new Date(startOfToday);
-  startOfYesterday.setDate(startOfYesterday.getDate() - 1);
-
-  const groups = new Map<string, ConversationSummary[]>();
-  for (const c of conversations) {
-    const updated = new Date(c.updated_at);
-    const label = updated >= startOfToday ? "Today" : updated >= startOfYesterday ? "Yesterday" : "Earlier";
-    groups.set(label, [...(groups.get(label) ?? []), c]);
-  }
-  return [...groups];
+// The time for something from today, otherwise the date. Local to this browser.
+function formatWhen(iso: string): string {
+  const date = new Date(iso);
+  return date.toDateString() === new Date().toDateString()
+    ? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false })
+    : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }

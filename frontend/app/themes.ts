@@ -26,6 +26,8 @@ export type ThemeTokens = {
   "surface-well": string; // wells inside a card (lists, agenda, code)
   "surface-sunk": string; // wells sitting on the desk (search, ask bar)
   "surface-tray": string; // pressed-tray cards
+  "surface-tile": string; // outline tiles on a card
+  "surface-sel": string; // hovered rows
   "surface-scrim": string; // modal backdrop
 
   // Hairlines
@@ -33,6 +35,8 @@ export type ThemeTokens = {
   line: string;
   "line-strong": string;
   "line-hover": string;
+  edge: string; // the sidebar's right edge
+  scrollbar: string;
 
   // Ink ramp, highest contrast first
   "ink-1": string;
@@ -66,7 +70,8 @@ export type ThemeTokens = {
 
   // Elevation (box-shadow values)
   "shadow-raise": string; // cards
-  "shadow-raise-sm": string; // rows in wells, active nav row, chips
+  "shadow-raise-sm": string; // rows in wells, chips
+  "shadow-nav-key": string; // the sidebar's sliding key, the account card
   "shadow-lift": string; // notes/events resting in a tray or well, popovers
   "shadow-sink": string; // wells, inputs, empty checkboxes
   "shadow-press": string; // pressed trays
@@ -86,7 +91,7 @@ export type ThemeTokens = {
 
 const shape = {
   "card-border": "none",
-  "radius-card": "26px",
+  "radius-card": "24px",
   "radius-control": "13px",
 } as const;
 
@@ -106,12 +111,16 @@ const light: ThemeTokens = {
   "surface-well": "#ECE9E1",
   "surface-sunk": "#DFDBD2",
   "surface-tray": "#E2DED4",
+  "surface-tile": "rgba(255, 255, 255, 0.4)",
+  "surface-sel": "rgba(40, 32, 20, 0.07)",
   "surface-scrim": "rgba(28, 27, 25, 0.35)",
 
   "line-faint": "#E4E0D7",
-  line: "#DCD8CE",
+  line: "rgba(40, 32, 20, 0.1)",
   "line-strong": "#D0CBC0",
   "line-hover": "#A8A296",
+  edge: "rgba(40, 32, 20, 0.13)",
+  scrollbar: "rgba(40, 32, 20, 0.2)",
 
   "ink-1": "#1C1B19",
   "ink-2": "#2E2C28",
@@ -130,7 +139,7 @@ const light: ThemeTokens = {
   "accent-line": "rgba(53, 87, 201, 0.33)",
   "accent-fill": "rgba(53, 87, 201, 0.10)",
 
-  ok: "#2E8B57",
+  ok: "#1F8C50",
   "ok-fg": "#1F6E43",
   "ok-fill": "rgba(46, 139, 87, 0.12)",
   "ok-line": "rgba(46, 139, 87, 0.35)",
@@ -140,13 +149,14 @@ const light: ThemeTokens = {
   "danger-line": "rgba(194, 65, 58, 0.35)",
 
   "shadow-raise":
-    "inset 0 1px 0 #FFFFFF, inset 0 -2px 0 rgba(40,32,20,0.05), 0 1px 2px rgba(40,32,20,0.08), 0 14px 32px -12px rgba(40,32,20,0.28)",
+    "inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(40,32,20,0.08), 0 16px 36px -14px rgba(40,32,20,0.3)",
   "shadow-raise-sm": "inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(40,32,20,0.12)",
+  "shadow-nav-key": "inset 0 1px 0 #FFFFFF, 0 1px 2px rgba(40,32,20,0.12), 0 8px 18px -12px rgba(40,32,20,0.22)",
   "shadow-lift":
     "inset 0 1px 0 #FFFFFF, 0 1px 1px rgba(40,32,20,0.10), 0 6px 14px -8px rgba(40,32,20,0.35)",
   "shadow-sink": "inset 0 2px 5px rgba(40,32,20,0.16), inset 0 -1px 0 rgba(255,255,255,0.9)",
   "shadow-press": "inset 0 3px 8px rgba(40,32,20,0.22), inset 0 -1px 0 rgba(255,255,255,0.7)",
-  "shadow-key": "inset 0 1px 0 rgba(255,255,255,0.18), 0 2px 0 #0E0D0C",
+  "shadow-key": "inset 0 1px 0 rgba(255,255,255,0.18), 0 2px 0 #0E0D0C, 0 6px 14px -6px rgba(0,0,0,0.45)",
   "shadow-key-accent": "inset 0 1px 0 rgba(255,255,255,0.25), 0 2px 0 rgba(0,0,0,0.18)",
 
   ...shape,
@@ -159,17 +169,21 @@ const dark: ThemeTokens = {
   desk: "#141311",
   "desk-wash": "none",
 
-  "surface-card": "#201E1B",
+  "surface-card": "#1D1B19",
   "surface-raised": "#2A2824",
   "surface-well": "#181715",
   "surface-sunk": "#100F0E",
   "surface-tray": "#171614",
+  "surface-tile": "rgba(255, 255, 255, 0.025)",
+  "surface-sel": "rgba(255, 255, 255, 0.065)",
   "surface-scrim": "rgba(0, 0, 0, 0.6)",
 
   "line-faint": "#252320",
-  line: "#2E2B27",
+  line: "rgba(255, 255, 255, 0.07)",
   "line-strong": "#3A3632",
   "line-hover": "#5A554D",
+  edge: "rgba(255, 255, 255, 0.09)",
+  scrollbar: "rgba(255, 255, 255, 0.13)",
 
   "ink-1": "#EEEAE2",
   "ink-2": "#D6D1C6",
@@ -198,13 +212,14 @@ const dark: ThemeTokens = {
   "danger-line": "rgba(240, 122, 110, 0.4)",
 
   "shadow-raise":
-    "inset 0 1px 0 rgba(255,255,255,0.07), inset 0 -2px 0 rgba(0,0,0,0.25), 0 1px 2px rgba(0,0,0,0.5), 0 16px 34px -12px rgba(0,0,0,0.7)",
+    "inset 0 1px 0 rgba(255,255,255,0.05), 0 1px 2px rgba(0,0,0,0.5), 0 18px 40px -16px rgba(0,0,0,0.7)",
   "shadow-raise-sm": "inset 0 1px 0 rgba(255,255,255,0.06), 0 1px 2px rgba(0,0,0,0.5)",
+  "shadow-nav-key": "inset 0 1px 0 rgba(255,255,255,0.06), 0 1px 2px rgba(0,0,0,0.5), 0 8px 18px -12px rgba(0,0,0,0.5)",
   "shadow-lift":
     "inset 0 1px 0 rgba(255,255,255,0.07), 0 1px 1px rgba(0,0,0,0.5), 0 8px 16px -8px rgba(0,0,0,0.7)",
   "shadow-sink": "inset 0 2px 6px rgba(0,0,0,0.55), inset 0 -1px 0 rgba(255,255,255,0.05)",
   "shadow-press": "inset 0 3px 9px rgba(0,0,0,0.6), inset 0 -1px 0 rgba(255,255,255,0.05)",
-  "shadow-key": "inset 0 1px 0 #FFFFFF, 0 2px 0 rgba(0,0,0,0.6)",
+  "shadow-key": "inset 0 1px 0 #FFFFFF, 0 2px 0 rgba(0,0,0,0.6), 0 6px 14px -6px rgba(0,0,0,0.45)",
   "shadow-key-accent": "inset 0 1px 0 rgba(255,255,255,0.3), 0 2px 0 rgba(0,0,0,0.4)",
 
   ...shape,

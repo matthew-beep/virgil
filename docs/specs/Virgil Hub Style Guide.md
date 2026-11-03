@@ -54,7 +54,7 @@ In code all three are self-hosted by `next/font` in `layout.tsx` and read throug
 | `--well` | `#ECE9E1` | Wells inside cards |
 | `--well-deep` | `#DFDBD2` | Wells sitting on the desk (search, ask bar) |
 | `--tray` | `#E2DED4` | Pressed-tray cards (variant C) |
-| `--line` | `#DCD8CE` | Hour lines, property dividers |
+| `--line` | `rgba(40,32,20,0.1)` | Hour lines, property dividers |
 | `--ink-1` | `#1C1B19` | Primary text |
 | `--ink-2` | `#2E2C28` | Note body |
 | `--ink-3` | `#3E3B35` | Nav labels |
@@ -66,7 +66,7 @@ In code all three are self-hosted by `next/font` in `layout.tsx` and read throug
 | `--on-key` | `#F8F6F1` | Text on key |
 | `--accent` | `#3557C9` | Ink blue (alternates: clay `#B4583A`, sage `#4F7A55`, plum `#7A4F8F`) |
 | `--accent-soft` | accent at 33% alpha | Wiki-link underline |
-| `--ok` | `#2E8B57` | Status dot |
+| `--ok` | `#1F8C50` | Status dot |
 
 ### Dark — charcoal
 
@@ -75,12 +75,12 @@ Same structure; the shadows flip from warm brown to black. The key inverts: in d
 | Token | Charcoal | Ink (alt ground) |
 |---|---|---|
 | `--desk` | `#141311` | `#0E1117` |
-| `--card` | `#201E1B` | `#181C23` |
+| `--card` | `#1D1B19` | `#181C23` |
 | `--card-hi` | `#2A2824` | `#20252E` |
 | `--well` | `#181715` | `#12151B` |
 | `--well-deep` | `#100F0E` | `#0B0D12` |
 | `--tray` | `#171614` | `#111419` |
-| `--line` | `#2E2B27` | `#262C36` |
+| `--line` | `rgba(255,255,255,0.07)` | `#262C36` |
 | `--ink-1` | `#EEEAE2` | `#E8ECF2` |
 | `--ink-2` | `#D6D1C6` | `#CBD2DC` |
 | `--ink-3` | `#BDB8AC` | `#AEB6C2` |
@@ -116,7 +116,7 @@ The heart of the look. Every surface uses exactly one of these.
 | Element | Radius |
 |---|---|
 | Card (large note) | 28px |
-| Card | 26px |
+| Card | 24px |
 | Side-column card | 24px |
 | Well inside card, ask bar | 18px |
 | Note in tray | 16px |
@@ -132,7 +132,7 @@ All spacing is in multiples of 2px; card padding is 22–28px, gaps between card
 
 ## Layout — navigator shell (Layout E)
 
-- **Sidebar** (≈272px, sits on `--desk`, no card): logo tile (key) + serif wordmark → search well (`--well-deep`, `--sink`) → two buttons side by side (*New note* raised, *Ask Virgil* key) → nav (active row = `--card` + `--raise-sm`) → *Recent notes* (title + mono path) → account card at the bottom (`--raise-sm`, status dot).
+- **Sidebar** (256px, flat on `--desk`, 1px `--edge` on its right, per the canvas's "★ Baseline · Paper & Key"): wordmark → Home and New chat → conversation list → raised account card. One raised key slides to the active link; links have no fill of their own. Topic groups join the list once topics exist.
 - **Main** sits directly on the desk. Header: mono eyebrow + serif display + ask bar (sunk). Below: a two-column grid of cards, `repeat(auto-fit, minmax(340px, 1fr))`, 22px gap.
 - On narrow screens the sidebar stacks above main; the grid collapses to one column.
 

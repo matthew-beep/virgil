@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Geist, JetBrains_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
 import Providers from "./providers";
+import Sidebar from "./Sidebar";
 import { themeScript } from "./themes";
 
 // next/font self-hosts these, so no runtime CDN request. tokens/fonts.css reads the variables.
@@ -26,7 +27,14 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
-        <Providers>{children}</Providers>
+        <Providers>
+          {/* Here, not in each route, so the sidebar stays mounted and its key can slide
+              from Home to a conversation. */}
+          <main>
+            <Sidebar />
+            {children}
+          </main>
+        </Providers>
       </body>
     </html>
   );

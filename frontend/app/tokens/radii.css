@@ -1,7 +1,7 @@
 :root {
   /* Theme shape (mirrored in themes.ts) */
   --card-border: none;
-  --radius-card: 26px;
+  --radius-card: 24px;
   --radius-control: 13px; /* buttons, inputs */
 
   --r-xs: 7px; /* chips, tags, checkboxes */

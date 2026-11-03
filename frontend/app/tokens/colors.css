@@ -13,13 +13,17 @@
   --surface-well: #ECE9E1;
   --surface-sunk: #DFDBD2;
   --surface-tray: #E2DED4;
+  --surface-tile: rgba(255, 255, 255, 0.4); /* outline tiles on the card */
+  --surface-sel: rgba(40, 32, 20, 0.07); /* hovered rows */
   --surface-scrim: rgba(28, 27, 25, 0.35);
 
   /* ---- Hairlines (rules inside surfaces, never card outlines) ---- */
   --line-faint: #E4E0D7;
-  --line: #DCD8CE;
+  --line: rgba(40, 32, 20, 0.1);
   --line-strong: #D0CBC0;
   --line-hover: #A8A296;
+  --edge: rgba(40, 32, 20, 0.13); /* the sidebar's right edge */
+  --scrollbar: rgba(40, 32, 20, 0.2);
 
   /* ---- Ink ramp. --ink-5 is the quietest readable; --ink-done is below 4.5:1. ---- */
   --ink-1: #1C1B19;
@@ -42,7 +46,7 @@
   --accent-fill: rgba(53, 87, 201, 0.10);
 
   /* ---- Semantic ---- */
-  --ok: #2E8B57;
+  --ok: #1F8C50;
   --ok-fg: #1F6E43;
   --ok-fill: rgba(46, 139, 87, 0.12);
   --ok-line: rgba(46, 139, 87, 0.35);
@@ -63,17 +67,21 @@
 
     --desk: #141311;
 
-    --surface-card: #201E1B;
+    --surface-card: #1D1B19;
     --surface-raised: #2A2824;
     --surface-well: #181715;
     --surface-sunk: #100F0E;
     --surface-tray: #171614;
+    --surface-tile: rgba(255, 255, 255, 0.025);
+    --surface-sel: rgba(255, 255, 255, 0.065);
     --surface-scrim: rgba(0, 0, 0, 0.6);
 
     --line-faint: #252320;
-    --line: #2E2B27;
+    --line: rgba(255, 255, 255, 0.07);
     --line-strong: #3A3632;
     --line-hover: #5A554D;
+    --edge: rgba(255, 255, 255, 0.09);
+    --scrollbar: rgba(255, 255, 255, 0.13);
 
     --ink-1: #EEEAE2;
     --ink-2: #D6D1C6;
