@@ -42,33 +42,43 @@ export default function ThemeSwitcher({ model }: { model?: string }) {
   }
 
   return (
-    <div ref={footRef} className="sb-foot">
-      <span className={model ? "sb-dot ok" : "sb-dot"} />
-      <span className="sb-foot-text">
-        homelab
-        {model && (
-          <span className="sb-model" title={model}>
-            {model}
-          </span>
-        )}
-      </span>
+    <>
+      <div className="sb-status">
+        <span className={model ? "sb-dot ok" : "sb-dot"} />
+        {model ? "Model ready" : "No model loaded"}
+      </div>
+      <div ref={footRef} className="sb-foot">
+        <span className="sb-avatar" aria-hidden="true">
+          H
+        </span>
+        <span className="sb-foot-text">
+          homelab
+          {model && (
+            <span className="sb-model" title={model}>
+              {model}
+            </span>
+          )}
+        </span>
 
-      <Menu>
-        <MenuTrigger className="sb-foot-more" aria-label="Theme">
-          ⋮
-        </MenuTrigger>
-        {/* Above the foot, right edges lined up. */}
-        <MenuContent anchor={footRef} side="top" align="end" sideOffset={4}>
-          <MenuRadioGroup value={theme} onValueChange={(value) => choose(value as Choice)}>
-            {CHOICES.map(({ value, label }) => (
-              <MenuRadioItem key={value} value={value}>
-                {label}
-              </MenuRadioItem>
-            ))}
-          </MenuRadioGroup>
-        </MenuContent>
-      </Menu>
-    </div>
+        <Menu>
+          <MenuTrigger className="sb-foot-more" aria-label="Theme">
+            <svg width="16" height="16" viewBox="0 0 24 24" className="sb-icon" aria-hidden="true">
+              <path d="M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6L4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 7a5 5 0 110 10 5 5 0 010-10z" />
+            </svg>
+          </MenuTrigger>
+          {/* Above the foot, right edges lined up. */}
+          <MenuContent anchor={footRef} side="top" align="end" sideOffset={4}>
+            <MenuRadioGroup value={theme} onValueChange={(value) => choose(value as Choice)}>
+              {CHOICES.map(({ value, label }) => (
+                <MenuRadioItem key={value} value={value}>
+                  {label}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </MenuContent>
+        </Menu>
+      </div>
+    </>
   );
 }
 

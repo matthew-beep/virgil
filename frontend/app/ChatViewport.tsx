@@ -79,6 +79,8 @@ export default function ChatViewport({ ref, children }: { ref: Ref<ChatViewportH
   useEffect(() => {
     const el = scrollerRef.current!;
     const observer = new ResizeObserver(() => {
+      // Unmounting: React has cleared the ref, but this effect's cleanup hasn't run yet.
+      if (!scrollerRef.current) return;
       const grew = el.scrollHeight > lastHeight.current;
       lastHeight.current = el.scrollHeight;
       if (userToggle.current) {

@@ -13,8 +13,7 @@
   --surface-well: #ECE9E1;
   --surface-sunk: #DFDBD2;
   --surface-tray: #E2DED4;
-  --surface-tile: rgba(255, 255, 255, 0.4); /* outline tiles on the card */
-  --surface-sel: rgba(40, 32, 20, 0.07); /* hovered rows */
+  --surface-sel: rgba(40, 32, 20, 0.07); /* hovered rows, the avatar */
   --surface-scrim: rgba(28, 27, 25, 0.35);
 
   /* ---- Hairlines (rules inside surfaces, never card outlines) ---- */
@@ -72,7 +71,6 @@
     --surface-well: #181715;
     --surface-sunk: #100F0E;
     --surface-tray: #171614;
-    --surface-tile: rgba(255, 255, 255, 0.025);
     --surface-sel: rgba(255, 255, 255, 0.065);
     --surface-scrim: rgba(0, 0, 0, 0.6);
 

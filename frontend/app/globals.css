@@ -303,15 +303,26 @@ main > .card {
   }
 }
 
-/* Account / model card at the bottom — ⋮ opens the theme menu above it. */
-.sb-foot {
-  position: relative;
+/* Status line, then the raised account card. The sun opens the theme menu above it. */
+.sb-status {
   flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
+  height: 32px;
   margin-top: var(--space-3);
-  padding: 10px 44px 10px 12px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.sb-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 8px 6px 8px 8px;
   border-radius: 15px;
   background: var(--surface-raised);
   box-shadow: var(--shadow-nav-key);
@@ -320,7 +331,20 @@ main > .card {
   color: var(--ink-1);
 }
 
+.sb-avatar {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-sel);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .sb-foot-text {
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -328,21 +352,15 @@ main > .card {
 }
 
 .sb-foot-more {
-  position: absolute;
-  top: 50%;
-  right: 10px;
-  transform: translateY(-50%);
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
+  flex: none;
   display: grid;
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
-  color: var(--ink-4);
-  font-size: 14px;
-  line-height: 1;
   cursor: pointer;
 }
 
@@ -350,7 +368,6 @@ main > .card {
 .sb-foot-more[data-popup-open] {
   background: var(--surface-well);
   box-shadow: var(--shadow-sink);
-  color: var(--ink-1);
 }
 
 .sb-foot-more:focus-visible {
@@ -410,7 +427,7 @@ main > .card {
   text-overflow: ellipsis;
 }
 
-/* ---- Health: hairline rows in an outline tile ---- */
+/* ---- Health: hairline rows in a raised tile ---- */
 
 .health {
   margin: 0;
@@ -471,13 +488,13 @@ main > .card {
   padding: 36px 40px 64px;
 }
 
-/* An outline tile: the card's quietest container. */
+/* A raised tile: paper lifted off the card. */
 .dash-panel {
   max-width: 360px;
   padding: 18px 20px 6px;
-  border: 1px solid var(--line);
   border-radius: var(--r-well);
-  background: var(--surface-tile);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-nav-key);
 }
 
 .dash-panel-title {
@@ -558,14 +575,16 @@ main > .card {
   color: var(--ink-5);
 }
 
-/* What you typed sits in a well; Virgil's answer is ink on the card. */
+/* What you typed is a raised bubble; Virgil's answer is ink on the card. */
 .user {
   align-self: flex-end;
   max-width: 78%;
-  padding: 12px 16px;
-  border-radius: var(--r-well);
-  background: var(--surface-well);
-  box-shadow: var(--shadow-sink);
+  padding: 12px 14px;
+  border-radius: 16px 16px 6px 16px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-raise-sm);
+  font-size: 15px;
+  line-height: 1.55;
   color: var(--ink-1);
   white-space: pre-wrap;
 }
@@ -774,13 +793,11 @@ main > .card {
   gap: var(--space-2);
   width: calc(100% - 2 * var(--space-3));
   max-width: 680px;
-  min-height: var(--field-h);
   margin: var(--space-3) auto 24px;
   padding: 6px 6px 6px 18px;
-  border-radius: var(--r-well);
+  border-radius: 20px;
   background: var(--surface-well);
-  /* Quiet hairline always; a touch stronger when focused. */
-  box-shadow: var(--shadow-sink), 0 0 0 1px var(--line);
+  box-shadow: var(--shadow-sink);
   transition: box-shadow var(--dur-hover) linear;
 }
 
@@ -789,12 +806,12 @@ main > .card {
 }
 
 /* Grows with its text (height set from scrollHeight in ChatView). One line plus
-   padding is the 40px of the buttons beside it, so a single line sits centered. */
+   padding is the 46px of the send key beside it, so a single line sits centered. */
 .composer textarea {
   flex: 1;
   min-width: 0;
   max-height: 200px;
-  padding: 9px 0;
+  padding: 12px 0;
   border: none;
   outline: none;
   resize: none;
@@ -805,9 +822,14 @@ main > .card {
   line-height: 22px;
 }
 
-/* 36px tall against the 40px buttons: lift it to their center line. */
+/* 36px tall against the 46px key: lift it to the key's center line. */
 .composer .toggle {
-  margin-bottom: 2px;
+  margin-bottom: 5px;
+}
+
+/* Stop swaps in for the key at the same height, so the composer doesn't jump. */
+.composer .btn {
+  min-height: 46px;
 }
 
 .composer textarea::placeholder {
@@ -901,6 +923,18 @@ main > .card {
   color: var(--ink-5);
   cursor: default;
   transform: none;
+}
+
+/* The send key: always lit, even with nothing to send yet. Empty, it just doesn't press. */
+.btn.send {
+  width: 46px;
+  padding: 0;
+}
+
+.btn.send:disabled {
+  background: var(--key);
+  box-shadow: var(--shadow-key);
+  color: var(--on-key);
 }
 
 .btn.danger {

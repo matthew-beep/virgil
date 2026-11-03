@@ -26,8 +26,7 @@ export type ThemeTokens = {
   "surface-well": string; // wells inside a card (lists, agenda, code)
   "surface-sunk": string; // wells sitting on the desk (search, ask bar)
   "surface-tray": string; // pressed-tray cards
-  "surface-tile": string; // outline tiles on a card
-  "surface-sel": string; // hovered rows
+  "surface-sel": string; // hovered rows, the avatar
   "surface-scrim": string; // modal backdrop
 
   // Hairlines
@@ -71,7 +70,7 @@ export type ThemeTokens = {
   // Elevation (box-shadow values)
   "shadow-raise": string; // cards
   "shadow-raise-sm": string; // rows in wells, chips
-  "shadow-nav-key": string; // the sidebar's sliding key, the account card
+  "shadow-nav-key": string; // the sidebar's sliding key, the account card, raised tiles
   "shadow-lift": string; // notes/events resting in a tray or well, popovers
   "shadow-sink": string; // wells, inputs, empty checkboxes
   "shadow-press": string; // pressed trays
@@ -111,7 +110,6 @@ const light: ThemeTokens = {
   "surface-well": "#ECE9E1",
   "surface-sunk": "#DFDBD2",
   "surface-tray": "#E2DED4",
-  "surface-tile": "rgba(255, 255, 255, 0.4)",
   "surface-sel": "rgba(40, 32, 20, 0.07)",
   "surface-scrim": "rgba(28, 27, 25, 0.35)",
 
@@ -174,7 +172,6 @@ const dark: ThemeTokens = {
   "surface-well": "#181715",
   "surface-sunk": "#100F0E",
   "surface-tray": "#171614",
-  "surface-tile": "rgba(255, 255, 255, 0.025)",
   "surface-sel": "rgba(255, 255, 255, 0.065)",
   "surface-scrim": "rgba(0, 0, 0, 0.6)",
 

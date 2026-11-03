@@ -154,9 +154,17 @@ export default function ChatView() {
             <input type="checkbox" checked={think} onChange={(e) => setThink(e.target.checked)} />
             think
           </label>
-          <button type="submit" className={streaming ? "btn" : "btn primary"} disabled={!streaming && !input.trim()}>
-            {streaming ? "Stop" : "Send"}
-          </button>
+          {streaming ? (
+            <button type="submit" className="btn">
+              Stop
+            </button>
+          ) : (
+            <button type="submit" className="btn primary send" aria-label="Send" disabled={!input.trim()}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                <path d="M12 19V5M5 12l7-7 7 7" />
+              </svg>
+            </button>
+          )}
         </form>
       )}
     </section>
