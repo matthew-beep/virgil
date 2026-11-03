@@ -13,6 +13,7 @@ type Schemas = components["schemas"];
 export type ChatRequest = Schemas["ChatRequest"];
 export type ChatStarted = Schemas["ChatStarted"];
 export type ChatEvent = Schemas["ChatEvent"];
+export type Decision = Schemas["Decision"];
 export type DoneEvent = Schemas["DoneEvent"];
 export type ConversationSummary = Schemas["ConversationSummary"];
 export type ConversationDetail = Schemas["ConversationDetail"];

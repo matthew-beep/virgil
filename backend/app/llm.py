@@ -121,6 +121,27 @@ async def complete(messages: list[dict], max_tokens: int) -> str:
     return resp.choices[0].message.content or ""
 
 
+async def complete_json(
+    messages: list[dict], schema: dict, max_tokens: int
+) -> tuple[str, dict | None]:
+    """One non-streaming completion with thinking off, its output limited to
+    this JSON schema. Returns the raw text and llama-server's `timings` block.
+
+    Errors are raised as `openai` exceptions, like stream_chat.
+    """
+    resp = await get_client().chat.completions.create(
+        model="default",
+        messages=messages,
+        max_tokens=max_tokens,
+        response_format={
+            "type": "json_schema",
+            "json_schema": {"name": "decision", "schema": schema},
+        },
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
+    )
+    return resp.choices[0].message.content or "", getattr(resp, "timings", None)
+
+
 async def count_prompt(messages: list[dict], think: bool) -> int:
     """How many tokens these messages take in the context window as a chat request.
 

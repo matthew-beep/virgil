@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, NetworkError, cancelJob, sendMessage, streamJob, type DoneEvent, type Message } from "@/lib/api";
+import { ApiError, NetworkError, cancelJob, sendMessage, streamJob, type Decision, type DoneEvent, type Message } from "@/lib/api";
 
 import { useApi } from "./ApiProvider";
 import { queryKeys } from "./queryKeys";
@@ -15,6 +15,8 @@ export type ChatMessage = {
   key: string;
   role: "user" | "assistant";
   content: string;
+  // The form from the turn's decision call. Live only.
+  decision?: Decision;
   thinking?: string;
   stats?: DoneEvent;
   error?: string;
@@ -154,6 +156,9 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
           switch (event.type) {
             case "status":
               updateLast((m) => ({ ...m, status: event.message }));
+              break;
+            case "decision":
+              updateLast((m) => ({ ...m, status: undefined, decision: event.decision }));
               break;
             case "thinking":
               updateLast((m) => ({ ...m, status: undefined, thinking: (m.thinking ?? "") + event.content }));

@@ -20,6 +20,7 @@ from uuid import UUID
 import httpx
 import openai
 from sqlalchemy import func, select, update
+from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import context, jobs, llm
@@ -28,8 +29,9 @@ from app.config import get_settings
 from app.context import SYSTEM_PROMPT
 from app.db import get_sessionmaker
 from app.event_log import record_event
-from app.events import Event, error_event, status_event
+from app.events import Event, decision_event, error_event, status_event
 from app.models import Conversation, Message
+from app.orchestrator.decision import decide
 from app.schemas import ChatRequest
 from app.titles import generate_title, placeholder_title
 
@@ -183,6 +185,14 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
                 prompt, dropped = await context.drop_oldest(prompt, turn.think, prompt_tokens.n_ctx)
                 prompt_tokens = await _count_prompt(prompt, turn.think)
                 _record(turn, "context.dropped", "warning", messages=dropped)
+
+        # Shown and logged, not saved, and it can't change the reply yet. Caught
+        # here so a failed decision doesn't reach the reply's error handling below.
+        yield status_event("Deciding…")
+        try:
+            yield decision_event(await decide(prompt))
+        except (openai.APIError, ValidationError) as exc:
+            logger.warning("decision step failed: %s", exc)
 
         budget = _thinking_budget(prompt_tokens) if turn.think else None
         async for event in llm.stream_chat(prompt, turn.think, budget):

@@ -15,7 +15,20 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+
+class Decision(BaseModel):
+    """The form a turn's decision call fills in. Its JSON schema limits what the
+    model can output; what each field means is in the instructions
+    (app/orchestrator/decision.py). See docs/specs/Orchestrator.md §3."""
+
+    objective: str
+    known: list[str] = Field(max_length=8)
+    unknown: list[str] = Field(max_length=8)
+    # Can only be null until there's something to send work to (Phase 2).
+    next_action: None
+    confidence: float
 
 
 class ChatRequest(BaseModel):

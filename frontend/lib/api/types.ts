@@ -341,6 +341,33 @@ export interface components {
              */
             type: "cancelled";
         };
+        /**
+         * Decision
+         * @description The form a turn's decision call fills in. Its JSON schema limits what the
+         *     model can output; what each field means is in the instructions
+         *     (app/orchestrator/decision.py). See docs/specs/Orchestrator.md §3.
+         */
+        Decision: {
+            /** Objective */
+            objective: string;
+            /** Known */
+            known: string[];
+            /** Unknown */
+            unknown: string[];
+            /** Next Action */
+            next_action: null;
+            /** Confidence */
+            confidence: number;
+        };
+        /** DecisionEvent */
+        DecisionEvent: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "decision";
+            decision: components["schemas"]["Decision"];
+        };
         /** DoneEvent */
         DoneEvent: {
             /**
@@ -417,7 +444,7 @@ export interface components {
             /** Content */
             content: string;
         };
-        ChatEvent: components["schemas"]["StatusEvent"] | components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["CancelledEvent"] | components["schemas"]["EndEvent"];
+        ChatEvent: components["schemas"]["StatusEvent"] | components["schemas"]["DecisionEvent"] | components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["CancelledEvent"] | components["schemas"]["EndEvent"];
     };
     responses: never;
     parameters: never;

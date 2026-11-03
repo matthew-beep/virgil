@@ -185,6 +185,12 @@ function AssistantMessage({
 }) {
   return (
     <div className="assistant">
+      {msg.decision && (
+        <details className="thinking">
+          <summary>Decision · {msg.decision.confidence}</summary>
+          <div>{JSON.stringify(msg.decision, null, 2)}</div>
+        </details>
+      )}
       {msg.thinking && (
         <details className="thinking" open={streaming && !msg.content}>
           <summary>Thinking</summary>

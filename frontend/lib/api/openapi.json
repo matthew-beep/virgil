@@ -913,6 +913,66 @@
         "title": "CancelledEvent",
         "type": "object"
       },
+      "Decision": {
+        "description": "The form a turn's decision call fills in. Its JSON schema limits what the\nmodel can output; what each field means is in the instructions\n(app/orchestrator/decision.py). See docs/specs/Orchestrator.md \u00a73.",
+        "properties": {
+          "objective": {
+            "title": "Objective",
+            "type": "string"
+          },
+          "known": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Known",
+            "type": "array"
+          },
+          "unknown": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Unknown",
+            "type": "array"
+          },
+          "next_action": {
+            "title": "Next Action",
+            "type": "null"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "number"
+          }
+        },
+        "required": [
+          "objective",
+          "known",
+          "unknown",
+          "next_action",
+          "confidence"
+        ],
+        "title": "Decision",
+        "type": "object"
+      },
+      "DecisionEvent": {
+        "properties": {
+          "type": {
+            "const": "decision",
+            "title": "Type",
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
+          }
+        },
+        "required": [
+          "type",
+          "decision"
+        ],
+        "title": "DecisionEvent",
+        "type": "object"
+      },
       "DoneEvent": {
         "properties": {
           "type": {
@@ -1061,6 +1121,9 @@
         "anyOf": [
           {
             "$ref": "#/components/schemas/StatusEvent"
+          },
+          {
+            "$ref": "#/components/schemas/DecisionEvent"
           },
           {
             "$ref": "#/components/schemas/ThinkingEvent"

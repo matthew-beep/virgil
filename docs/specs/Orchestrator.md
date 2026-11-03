@@ -35,7 +35,7 @@ done, title on the first reply, end
 
 That's part 1. The form goes to the backend log and to a `decision` stream event, shown in a collapsed panel under the reply. Like thinking, it isn't stored, so it's gone on reload. Part 2 swaps in the `decision_log` row and the events in §4.
 
-New code: `app/orchestrator/decision.py` (the `Decision` model, the instructions, the call) and `llm.complete_json()`. `llm.py` stays the only module that talks to llama-server. `app/` otherwise stays flat: `tools/`, `memory/` and the rest arrive with their phases.
+New code: `app/orchestrator/decision.py` (the instructions and the call), the `Decision` model in `app/schemas.py` (the stream event needs it too), and `llm.complete_json()`. `llm.py` stays the only module that talks to llama-server. `app/` otherwise stays flat: `tools/`, `memory/` and the rest arrive with their phases.
 
 ## 3. The decision
 
