@@ -106,40 +106,38 @@ Five calls against the live model on Nov 1, 2026 (`UD-Q4_K_M`, `-c 16384`), with
 
 Part 2 of 1c: nothing here is built in part 1.
 
-One row per round. A turn has one round in 1c, but the shape already fits Phase 4, so it needs no reshaping then. The migration creates the table.
+One row per decision. A turn has one in 1c. The migration creates the table.
 
 ```
 decision_log
   id               uuid, PK
   job_id           uuid, FK jobs       the turn: turn_id = job_id
-  round            int                 unique with job_id
-  user_id          uuid
-  conversation_id  uuid, nullable      a deleted conversation keeps its history, as jobs do
-  request_id       text, nullable
-  service          text                always 'virgil' for now
+  round            int                 unique with job_id; always 1 in 1c
+  user_id          uuid, FK users
+  conversation_id  uuid, nullable      FK, SET NULL: a deleted conversation keeps its history, as jobs do
+  message_id       bigint, nullable    FK, SET NULL: the question this turn answers
   decision         jsonb               the full form
-  tools_called     jsonb               [] in 1c
-  final_outcome    text                §5
   latency_ms       int
-  prompt_tokens    int, nullable
-  user_feedback    text, nullable      empty until Phase 8
   created_at       timestamptz
 ```
 
-- **Written in its own short session, not through the event log's queue**, so a row can be read back as soon as it's written. A failed write is logged and ignored: it can't cost a reply.
-- **Differences from the architecture doc:** in the same schema as the other tables rather than a separate `app` schema, and no `agent_id` or `session_id` for now.
+- **`message_id`:** nothing else links a job to its message, and matching on time breaks on regenerate, where a second job answers the same question. Rows can't be reliably filled in later, so it's there from the start. `start_turn` passes the id along on `Turn`. Deleting a conversation deletes its messages, so those rows lose the wording; the form's `objective` still says roughly what was asked.
+- **The form is JSON, so changing it needs no migration.** Old rows keep their old shape. The table doesn't have to wait for the form to settle.
+- **Written right after the decision call, in its own short session, not through the event log's queue**, so a row can be read back as soon as it's written. A failed write is logged and ignored: it can't cost a reply.
+- **Columns left for later:** each arrives in its own small migration once something fills it. `final_outcome` when an outcome can differ (§5), the step columns with the first tool or agent (§7.6), `user_feedback` in Phase 8. `prompt_tokens`, `request_id` and `service` aren't planned: `job_id` already leads to the event log.
+- **Differences from the architecture doc:** in the same schema as the other tables rather than a separate `app` schema, and no `session_id` for now.
 - **The event log still gets its own events:** `decision.made` and `decision.failed`, plus an `llm.call` for the decision call.
 
 ## 5. Outcomes
 
-Part 2 of 1c, since `final_outcome` lives on the row. In part 1 every turn gets a normal reply.
+Every turn gets a normal reply in 1c, so `final_outcome` waits until an outcome can differ (Phase 4).
 
 | The form says | 1c | From Phase 4 | `final_outcome` |
 |---|---|---|---|
 | `next_action` null, confident | Normal reply | Normal reply | `resolved` |
 | `next_action` null, under 0.7, unknowns left | Normal reply | Best answer, says what it couldn't determine | `blocked_low_confidence` (proposed, §9) |
 
-The architecture doc lists a low-confidence `null` as a `Blocked` trigger, but its `final_outcome` values have nothing for it. Recording it in 1c without changing the reply would give real data for setting the 0.7 threshold before Phase 4 starts acting on it. The catch is that a row can say "blocked" when the reply looked normal.
+The architecture doc lists a low-confidence `null` as a `Blocked` trigger, but its `final_outcome` values have nothing for it. No label is needed in 1c: `confidence` and `unknown` are in the row's `decision`, which gives real data for setting the 0.7 threshold before Phase 4 starts acting on it, and no row says "blocked" when the reply looked normal.
 
 ### 5.1 When a step fails
 
@@ -253,6 +251,48 @@ Measure tool choice, total calls and time per turn, and cache reuse. Also try st
 
 The sharpest test is that `docs_agent` has one tool, and one question usually means one search: under B, a simple lookup takes at least 2 extra model calls. Agents may only earn their place for multi-step work like GitHub in Phase 3, with simple tools called directly from the form.
 
+### 7.6 Logging the steps
+
+A direction for Phase 2, not built in 1c. It replaces the `tools_called` column in the architecture doc, and the roadmap's Phase 2 exit criteria would need updating to match.
+
+**Every model call that decides something gets its own write-once row, whoever made it**: the orchestrator's forms, and each agent response that chooses tools. The row is written right after that response and before its tools run, so a hung or crashed tool still leaves a record of what was chosen and how far the turn got.
+
+```
+You: "why is Immich slow?"
+├─ orchestrator decides ─► row 1: form, next_action: infra_agent
+├─ infra_agent decides ──► row 2: tool_calls: get_container_stats(immich)
+│    └─ tool runs
+├─ infra_agent decides ──► row 3: tool_calls: get_host_metrics()
+│    └─ tool runs
+├─ infra_agent decides ──► row 4: findings
+├─ orchestrator decides ─► row 5: form, next_action: null
+└─ reply streams
+```
+
+An agent uses native tool calling and doesn't fill in the form, so its rows hold a different shape in `decision`. One response can request several tools:
+
+```json
+{
+  "query": "memory use of the Immich containers",
+  "tool_calls": [
+    {"name": "get_container_stats", "args": {"service": "immich"}},
+    {"name": "get_host_metrics", "args": {}}
+  ]
+}
+```
+
+This adds an `agent` column (null for the orchestrator) and a step number ordering the turn's rows, which changes the `round` uniqueness rule. If §7.5 drops agents, the rule still holds and `agent` goes unused.
+
+**Prompts aren't saved whole.** Each step's prompt repeats the one before, and tool results can be large. A close match can be rebuilt from the pieces: the system prompt from the agent's config (later edits won't show on old rows), the query, the tool calls, and each tool result cut to a size limit. For orchestrator rows, the conversation is already in `messages`, reached through `message_id`.
+
+**Why one row per step:** it makes a turn's steps readable, and it shows what repeats. Grouping turns by their sequence of tool names (not arguments, which differ by service, and not `objective`, which is free text) finds the common paths. With enough real volume, a common path can become, in rough order of effort:
+
+1. A line in the instructions or a playbook (Phase 4).
+2. A direct route that skips the model's choice: the roadmap's deterministic pre-router.
+3. One combined tool, such as `diagnose_service(name)`.
+
+Tool names therefore have to stay in a structured field. The same rows can show an agent repeating itself, which §7.5's option B otherwise can't see.
+
 ## 8. Build order for 1c
 
 **Part 1: show the form, save nothing**
@@ -265,14 +305,15 @@ The sharpest test is that `docs_agent` has one tool, and one question usually me
 
 **Part 2: keep it**
 
-6. Migration and model for `decision_log`, by Phase 2 at the latest.
+6. Migration and model for `decision_log`, by Phase 2 at the latest. `Turn` gets the question's `message_id`.
 7. Write the row and record the events (§4).
 8. Exit check: send a message, get a streamed reply, find one real row.
 
 ## 9. Open questions
 
-- **Low-confidence decisions in 1c (§5):** proposed: answer normally and record `blocked_low_confidence`. Not yet confirmed, and not needed until part 2.
 - **Asking the user:** low confidence can mean the request is ambiguous, a tool could find the answer, or nothing can, and only the first calls for a question. So the model chooses `ask_user` directly, rather than a question following from the 0.7 score. If it picks well, the reply call gets an instruction to ask, which may narrow the low-confidence `Blocked` path in §5. Being watched in the panel first.
+- **`final_outcome` for a low-confidence turn (§5):** `blocked_low_confidence` is proposed for Phase 4, when it changes the reply.
+- **Logging agent steps (§7.6):** settle the columns and the size limit on tool results with the first tool in Phase 2.
 - **Tool selection (§7.5):** build 1c with the form and `next_action` as `null` only; settle this before Phase 2.
 - **Approval with agents:** `mutating` is a property of a tool, but under option B the tool is chosen inside the agent. So the check has to run there, in our code, just before the tool runs. That pauses a nested loop, and resuming it after approval is the hardest part of this design.
 - **Progress in the UI:** a multi-round turn makes several non-streaming calls before the reply starts, and 2–3 s only covers a short non-thinking call. It will need visible progress; the `agents` repo's `agent_start`, `tool_call` and `agent_end` events are the starting point.
