@@ -7,8 +7,8 @@ leaks between requests. A job started with `asyncio.create_task` copies the
 context, so its log lines keep the id of the request that created it.
 
 The ids show up in log lines, the X-Request-ID response header, and every
-event-log row (app/event_log.py). decision_log (1c) and audit rows (Phase 6)
-will read the same contextvars. See docs/specs/"Job Execution.md" §9.
+event-log row (app/event_log.py). Audit rows (Phase 6) will read the same
+contextvars. See docs/specs/"Job Execution.md" §9.
 """
 
 import json

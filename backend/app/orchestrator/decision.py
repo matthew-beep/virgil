@@ -1,17 +1,33 @@
 """The decision step: one model call that fills in a form before the reply.
 
 The form tracks what a turn is after and what it still needs. For now nothing
-acts on it and nothing saves it: it goes to the log and the stream, and the
-reply is unchanged. See docs/specs/Orchestrator.md §2-§3.
+acts on it: it's saved to decision_log and sent to the stream, and the reply is
+unchanged. See docs/specs/Orchestrator.md §2-§5.
+
+Nothing that goes wrong here can cost the reply, so `decide` handles its own
+failures and returns None.
 """
 
+import asyncio
 import logging
 import time
+from dataclasses import dataclass
+from uuid import UUID
+
+import openai
+from pydantic import ValidationError
 
 from app import llm
+from app.db import get_sessionmaker
+from app.event_log import record_event
+from app.models import DecisionLog
 from app.schemas import Decision
 
 logger = logging.getLogger("virgil.decision")
+
+# Longer than this (no free connection, a hung server) and the row is given up
+# on, so the reply doesn't wait behind it. The pool alone would wait 30 s.
+WRITE_TIMEOUT_S = 5
 
 # A form that hits this comes back as cut-off JSON, which fails validation.
 MAX_TOKENS = 400
@@ -37,23 +53,88 @@ Fill in:
   missing something you need."""
 
 
-async def decide(prompt: list[dict]) -> Decision:
-    """Fill in the form for this prompt. `prompt` isn't changed: the reply uses it.
+@dataclass
+class Decided:
+    decision: Decision
+    latency_ms: int
 
-    Raises `openai` exceptions if the call fails, ValidationError if the form
-    doesn't parse. Either way the raw output, if any, has been logged first.
+
+async def decide(
+    prompt: list[dict], *, job_id: UUID, user_id: UUID, conversation_id: UUID, message_id: int
+) -> Decided | None:
+    """Fill in the form for this prompt and save it. `prompt` isn't changed: the
+    reply uses it. None if the call failed or the form didn't parse.
+
+    Stop, the deadline and shutdown still pass through: cancellation isn't an
+    Exception, and it cuts the turn short here like anywhere else.
     """
+    ids = {"user_id": user_id, "conversation_id": conversation_id}
     last = prompt[-1]
     messages = [*prompt[:-1], {**last, "content": last["content"] + INSTRUCTIONS}]
 
     start = time.perf_counter()
-    raw, timings = await llm.complete_json(messages, Decision.model_json_schema(), MAX_TOKENS)
+    try:
+        raw, timings = await llm.complete_json(messages, Decision.model_json_schema(), MAX_TOKENS)
+    except openai.APIError as exc:
+        logger.warning("decision call failed: %s", exc)
+        error = {"error_type": type(exc).__name__, "error": str(exc)}
+        record_event("llm.call", "error", **ids, name="decision", status="error", total_ms=_ms_since(start), **error)
+        record_event("decision.failed", "warning", **ids, **error)
+        return None
+    latency_ms = _ms_since(start)
     timings = timings or {}
-    logger.info(
-        "decision latency_ms=%d prompt_n=%s cache_n=%s form=%s",
-        (time.perf_counter() - start) * 1000,
-        timings.get("prompt_n"),
-        timings.get("cache_n"),
-        raw,
+    logger.info("decision form=%s", raw)
+    record_event(
+        "llm.call",
+        **ids,
+        name="decision",
+        status="ok",
+        total_ms=latency_ms,
+        prompt_n=timings.get("prompt_n"),
+        cache_n=timings.get("cache_n"),
+        gen_tokens=timings.get("predicted_n"),
     )
-    return Decision.model_validate_json(raw)
+
+    try:
+        decision = Decision.model_validate_json(raw)
+    except ValidationError as exc:
+        logger.warning("decision form didn't parse: %s", exc)
+        record_event(
+            "decision.failed", "warning", **ids, error_type="ValidationError", error=str(exc), raw=raw[:500]
+        )
+        return None
+
+    record_event(
+        "decision.made", **ids, next_action=decision.next_action, confidence=decision.confidence, latency_ms=latency_ms
+    )
+    row = DecisionLog(
+        job_id=job_id,
+        round=1,
+        user_id=user_id,
+        conversation_id=conversation_id,
+        message_id=message_id,
+        decision=decision.model_dump(),
+        latency_ms=latency_ms,
+    )
+    await _save(row, ids)
+    return Decided(decision, latency_ms)
+
+
+async def _save(row: DecisionLog, ids: dict) -> None:
+    """Write the row in its own short session. A failure is logged and ignored.
+
+    Every Exception, not just SQLAlchemyError: an unreachable database raises a
+    plain OSError or TimeoutError, and neither may reach the reply.
+    """
+    try:
+        async with asyncio.timeout(WRITE_TIMEOUT_S):
+            async with get_sessionmaker()() as session:
+                session.add(row)
+                await session.commit()
+    except Exception as exc:
+        logger.exception("saving the decision failed")
+        record_event("decision.save_failed", "error", **ids, error_type=type(exc).__name__, error=str(exc))
+
+
+def _ms_since(start: float) -> int:
+    return int((time.perf_counter() - start) * 1000)

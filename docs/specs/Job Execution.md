@@ -24,7 +24,7 @@ Test for "should this be a job": (a) does it produce output incrementally over a
 
 A job has three layers: the **trigger** that starts it (an HTTP request now; a schedule or a button later), the **job** itself (the `jobs` row, status, body, the log of its progress), and the **runner** that executes it (an asyncio task in the backend now; possibly a separate worker later). `app/jobs.py` holds no HTTP or chat code, so any trigger calls the same `start_job`.
 
-Chat replies are the first job type (`chat_reply`). A chat job is one **turn**: in Phase 4 all of a turn's planner rounds run inside the same job, and `decision_log.turn_id` is the `job_id`.
+Chat replies are the first job type (`chat_reply`). A chat job is one **turn**: in Phase 4 all of a turn's planner rounds run inside the same job, and `decision_log.job_id` is the turn.
 
 ## 3. Schema
 
@@ -193,7 +193,7 @@ Middleware gives every request a context that its log lines, and any job it star
 - **Access log.** One line per request, written when the response finishes (so a stream's line shows its full duration): `GET /api/conversations 200 13ms 127.0.0.1`. It replaces uvicorn's access log, whose format can't carry the ids. `/api/health`, polled every 15 s, logs at DEBUG.
 - **Jobs inherit it for free.** `asyncio.create_task` copies the current context into the new task, so a job's log lines keep the `request_id` of the request that created it. The wrapper also sets a `job_id` contextvar; set inside the task, it affects only that task.
 - **Log filter.** A `logging.Filter` on the root *handler* (a logger's filters skip records from its child loggers) adds `request_id` and `job_id`, first 8 characters each, to every line: `INFO virgil.turns [req=3f2a91c0 job=9c1e44b2]  chat done: …`. Lines outside any request (startup, shutdown) have no tag.
-- **Later readers.** `decision_log` (1c) stores the full `request_id`; the `audit` rows (Phase 6) store `request_id` and `client_ip`. Both read the same contextvars. `user_id` stays a dependency (`current_user_id`), not a contextvar.
+- **Later readers.** The `audit` rows (Phase 6) store `request_id` and `client_ip`, read from the same contextvars. `decision_log` doesn't need them: its `job_id` leads to the event log. `user_id` stays a dependency (`current_user_id`), not a contextvar.
 
 ## 10. Why asyncio, and where Celery does and doesn't fit
 

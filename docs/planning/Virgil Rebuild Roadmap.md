@@ -88,7 +88,7 @@ Design: [Orchestrator](../specs/Orchestrator.md).
 
 - [ ] Orchestrator loop wired to the real model (Qwen3.6-35B-A3B, non-thinking mode) through an OpenAI-compatible client (`openai` SDK, custom `base_url`) — serving backend stays a config value, emitting the structured decision object against real conversation context. Runs inside the job task
 - [x] Part 1: show the form and save nothing: the decision call's output goes to the backend log and to a `decision` stream event, shown in a collapsed panel under the reply and gone on reload
-- [ ] Part 2: `decision_log` write: one row per round, keyed on `job_id` (`turn_id` = `job_id`). At this phase every turn has one round, so one row per turn. Table and migration `8f004f47bf34` applied Nov 2; nothing writes to it yet
+- [x] Part 2: `decision_log` write: one row per round, keyed on `job_id` (`turn_id` = `job_id`). At this phase every turn has one round, so one row per turn. Table and migration `8f004f47bf34` applied Nov 2; first real rows Nov 3. A reload doesn't read them back yet, so the panel is still live only
 
 **Exit criteria**: part 1: a chat message shows its form in the panel and the log, then gets the normal streamed reply, and a failed decision call doesn't cost the reply. Part 2: a chat message round-trips through the full loop, produces a synthesized streamed response, and leaves one real row in `decision_log` — with zero tools registered.
 

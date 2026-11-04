@@ -13,7 +13,6 @@ room in the context window is saved too, with `messages.truncated = true`.
 
 import asyncio
 import logging
-import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from uuid import UUID
@@ -21,7 +20,6 @@ from uuid import UUID
 import httpx
 import openai
 from sqlalchemy import func, select, update
-from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import context, jobs, llm
@@ -50,6 +48,8 @@ class Turn:
     conversation_id: UUID
     # No assistant message saved yet: the reply, if it succeeds, gets a title.
     is_first_reply: bool
+    # The question this turn answers. Regenerate gives two turns the same one.
+    message_id: int
     question: str
     think: bool
 
@@ -126,6 +126,7 @@ async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
         user_id=user_id,
         conversation_id=conversation.id,
         is_first_reply=not any(m.role == "assistant" for m in history),
+        message_id=history[-1].id,
         question=history[-1].content,
         think=body.think,
     )
@@ -187,17 +188,20 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
                 prompt_tokens = await _count_prompt(prompt, turn.think)
                 _record(turn, "context.dropped", "warning", messages=dropped)
 
-        # Shown and logged, not saved, and it can't change the reply yet. Caught
-        # here so a failed decision doesn't reach the reply's error handling below.
+        # Saved and shown, but it can't change the reply yet. None if it failed:
+        # the reply still goes ahead.
         yield status_event("Deciding…")
         decision_ms: int | None = None
-        try:
-            decision_start = time.perf_counter()
-            decision = await decide(prompt)
-            decision_ms = int((time.perf_counter() - decision_start) * 1000)
-            yield decision_event(decision)
-        except (openai.APIError, ValidationError) as exc:
-            logger.warning("decision step failed: %s", exc)
+        decided = await decide(
+            prompt,
+            job_id=turn.job_id,
+            user_id=turn.user_id,
+            conversation_id=turn.conversation_id,
+            message_id=turn.message_id,
+        )
+        if decided:
+            decision_ms = decided.latency_ms
+            yield decision_event(decided.decision)
 
         budget = _thinking_budget(prompt_tokens) if turn.think else None
         async for event in llm.stream_chat(prompt, turn.think, budget):

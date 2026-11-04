@@ -27,7 +27,8 @@ class StatusEvent(TypedDict):
 
 
 class DecisionEvent(TypedDict):
-    # The form from the turn's decision call. Live only, like thinking: not stored.
+    # The form from the turn's decision call. Saved in decision_log, but a reload
+    # doesn't read it back yet, so the panel is live only, like thinking.
     type: Literal["decision"]
     decision: Decision
 

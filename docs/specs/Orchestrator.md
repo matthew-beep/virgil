@@ -33,9 +33,9 @@ done, title on the first reply, end
 
 **Exactly one call per turn streams: the final reply, with no tools attached.** Carried over from the `agents` repo, where the rule came from an Ollama bug with streaming and tools together. It's kept because it also means a reply can't turn into a tool call midway.
 
-That's part 1. The form goes to the backend log and to a `decision` stream event, shown in a collapsed panel under the reply. Like thinking, it isn't stored, so it's gone on reload. Part 2 swaps in the `decision_log` row and the events in §4.
+That's part 1. The form goes to the backend log and to a `decision` stream event, shown in a collapsed panel under the reply. Part 2 adds the `decision_log` row and the events in §4. The panel stays as it is: nothing reads the row back yet, so like thinking, it's gone on reload.
 
-New code: `app/orchestrator/decision.py` (the instructions and the call), the `Decision` model in `app/schemas.py` (the stream event needs it too), and `llm.complete_json()`. `llm.py` stays the only module that talks to llama-server. `app/` otherwise stays flat: `tools/`, `memory/` and the rest arrive with their phases.
+New code: `app/orchestrator/decision.py` (the instructions, the call, its events and the row; it handles its own failures, so `run_turn` only sees a form or nothing), the `Decision` model in `app/schemas.py` (the stream event needs it too), and `llm.complete_json()`. `llm.py` stays the only module that talks to llama-server. `app/` otherwise stays flat: `tools/`, `memory/` and the rest arrive with their phases.
 
 ## 3. The decision
 
@@ -123,10 +123,10 @@ decision_log
 
 - **`message_id`:** nothing else links a job to its message, and matching on time breaks on regenerate, where a second job answers the same question. Rows can't be reliably filled in later, so it's there from the start. `start_turn` passes the id along on `Turn`. Deleting a conversation deletes its messages, so those rows lose the wording; the form's `objective` still says roughly what was asked.
 - **The form is JSON, so changing it needs no migration.** Old rows keep their old shape. The table doesn't have to wait for the form to settle.
-- **Written right after the decision call, in its own short session, not through the event log's queue**, so a row can be read back as soon as it's written. A failed write is logged and ignored: it can't cost a reply.
+- **Written right after the decision call, in its own short session, not through the event log's queue**, so a row can be read back as soon as it's written. A failed write is logged and ignored: it can't cost a reply. That means catching every `Exception`, since an unreachable database raises a plain `OSError` or `TimeoutError`, and giving up after 5 s so the reply doesn't wait on a hung database. Stop during the write loses the row, which is fine for a record that's best-effort.
 - **Columns left for later:** each arrives in its own small migration once something fills it. `final_outcome` when an outcome can differ (§5), the step columns with the first tool or agent (§7.6), `user_feedback` in Phase 8. `prompt_tokens`, `request_id` and `service` aren't planned: `job_id` already leads to the event log.
 - **Differences from the architecture doc:** in the same schema as the other tables rather than a separate `app` schema, and no `session_id` for now.
-- **The event log still gets its own events:** `decision.made` and `decision.failed`, plus an `llm.call` for the decision call.
+- **The event log still gets its own events:** `decision.made`, `decision.failed` and `decision.save_failed`, plus an `llm.call` for the decision call ([Event Log](Event%20Log.md) §4.3).
 
 ## 5. Outcomes
 
@@ -144,7 +144,7 @@ The architecture doc lists a low-confidence `null` as a `Blocked` trigger, but i
 | What happens | Result |
 |---|---|
 | The decision call fails or returns bad JSON | Part 1: a warning in the backend log, and the reply still happens. Part 2: `decision.failed` event, no row, and the reply still happens |
-| The `decision_log` write fails | Logged and ignored, and the reply still happens |
+| The `decision_log` write fails or takes over 5 s | `decision.save_failed` event, no row, and the panel and reply still happen |
 | Stop is pressed during the decision call | Cancelled like any other part of the job; Regenerate covers it |
 | The reply call fails | As today |
 

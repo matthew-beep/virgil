@@ -92,10 +92,14 @@ The middleware records only what nothing else can see (§4.6). Everything else i
 
 ### 4.3 The reply
 
-`turns.py` `run_turn`.
+`turns.py` `run_turn`; the `decision` events come from `orchestrator/decision.py`.
 
 | Event | When | `data` |
 |---|---|---|
+| `llm.call` (name `decision`) | The decision call returns or fails | total ms, `prompt_n`, `cache_n`, gen tokens, status |
+| `decision.made` | The form parsed | next action, confidence, latency ms |
+| `decision.failed` | The call failed or the form didn't parse. No row, and the reply still happens | error type, error, the start of the raw output if there was one |
+| `decision.save_failed` | The `decision_log` write failed or timed out. The reply still happens | error type, error |
 | `llm.first_token` (name `chat_reply`) | The first thinking or answer chunk arrives. Tells "the model answered, then stopped" from "it never answered" | which kind of chunk |
 | `llm.call` (name `chat_reply`) | The stream ends, successfully or not | model, ttft ms, total ms, ctx used / max, gen tokens, tok/s, finish reason, think, status |
 | `reply.saved` | The assistant message is written | length, `truncated`, model |
@@ -149,10 +153,11 @@ Specified in [Conversations and Chat](Conversations%20and%20Chat.md) §4.4–4.5
 
 ## 5. What a turn looks like
 
-A normal first turn, about seven rows:
+A normal first turn, about nine rows:
 
 ```
-message.sent → job.started → llm.call (chat_reply) → reply.saved → job.finished
+message.sent → job.started → llm.call (decision) → decision.made
+  → llm.call (chat_reply) → reply.saved → job.finished
   → llm.call (title) → title.set
 ```
 

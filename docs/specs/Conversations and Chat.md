@@ -227,7 +227,7 @@ Runs in the job, after prompt assembly, before the request:
 
 Step 3 is what catches turns the after-reply check missed: a stopped or failed reply, or a pasted message much longer than usual.
 
-**Logged every turn**, in the `chat done` line: `n_ctx`, the pre-request count, llama-server's own count (`cache_n + prompt_n`), `summarized_up_to_id`, `dropped_messages` and the thinking budget. When an answer misses something said earlier, that shows whether the model saw it at all (a context problem, not a model one). The two counts should agree; a gap means the pre-request count is wrong, most likely `/apply-template` rendering with a different `enable_thinking` than the request. llama-server never truncates silently: a prompt over `n_ctx` is refused with "request (N tokens) exceeds the available context size" (`server-context.cpp`, `b11206`), so the gap is a counting bug to fix, not a lost prompt. `decision_log` (Phase 7) records the same per turn once it exists.
+**Logged every turn**, in the `chat done` line: `n_ctx`, the pre-request count, llama-server's own count (`cache_n + prompt_n`), `summarized_up_to_id`, `dropped_messages` and the thinking budget. When an answer misses something said earlier, that shows whether the model saw it at all (a context problem, not a model one). The two counts should agree; a gap means the pre-request count is wrong, most likely `/apply-template` rendering with a different `enable_thinking` than the request. llama-server never truncates silently: a prompt over `n_ctx` is refused with "request (N tokens) exceeds the available context size" (`server-context.cpp`, `b11206`), so the gap is a counting bug to fix, not a lost prompt.
 
 #### Size check (in `POST /api/chat`, before anything is saved)
 
