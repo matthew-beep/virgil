@@ -95,6 +95,20 @@ label:has(input:focus-visible) {
   text-shadow: var(--text-glow);
 }
 
+/* No container: the chat card sits directly on the art, a peer of the sidebar. */
+.stage.bare {
+  padding: 0;
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+.stage.bare .chat {
+  border-radius: var(--r-side);
+}
+
 .stage.scrolls {
   overflow: hidden auto;
   padding-bottom: 40px;
@@ -254,23 +268,55 @@ label:has(input:focus-visible) {
   flex-direction: column;
   min-height: 0;
   padding: 14px 10px 12px;
+  overflow: hidden;
   border-radius: var(--r-side);
   background: var(--side-glass);
   backdrop-filter: var(--blur-side);
   box-shadow: var(--shadow-side);
+  transition: width var(--t-panel) var(--ease);
 }
 
 .sb-head {
   flex: none;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   height: 36px;
   padding-left: 10px;
+  transition: padding var(--t-panel) var(--ease);
+}
+
+.sb-toggle {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background var(--t-hover) var(--ease),
+    color var(--t-hover) var(--ease),
+    margin var(--t-panel) var(--ease);
+}
+
+.sb-toggle:hover {
+  background: var(--wash);
+  color: var(--ink);
 }
 
 .wordmark {
-  font: 400 28px/1 var(--font-serif);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: 400 28px/1.1 var(--font-serif);
   letter-spacing: -0.01em;
+  white-space: nowrap;
+  transition: opacity var(--t-hover) var(--ease);
 }
 
 .sb-icon {
@@ -327,6 +373,10 @@ label:has(input:focus-visible) {
   gap: 2px;
 }
 
+.sb-label {
+  transition: opacity var(--t-hover) var(--ease);
+}
+
 .sb-item,
 .sb-conv {
   display: flex;
@@ -340,7 +390,9 @@ label:has(input:focus-visible) {
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
-  transition: color var(--t-hover) var(--ease);
+  transition:
+    color var(--t-hover) var(--ease),
+    padding var(--t-panel) var(--ease);
 }
 
 .sb-item[aria-current="page"],
@@ -354,6 +406,9 @@ label:has(input:focus-visible) {
   min-height: 0;
   margin-top: 16px;
   overflow: hidden auto;
+  transition:
+    opacity var(--t-hover) var(--ease),
+    visibility var(--t-hover);
 }
 
 .sb-group {
@@ -449,6 +504,45 @@ label:has(input:focus-visible) {
   }
 }
 
+/* Collapsed: an icon rail. CSS on the attribute themeScript sets, so a collapsed
+   sidebar is already narrow on first paint. Labels stay in the page for screen readers
+   while they're transparent; the conversation list has no useful icon, so it hides. */
+:root[data-sidebar="collapsed"] .sidebar {
+  width: var(--sidebar-rail-w);
+}
+
+:root[data-sidebar="collapsed"] .sb-head {
+  padding-left: 0;
+}
+
+:root[data-sidebar="collapsed"] .wordmark {
+  flex: 0 0 0;
+  opacity: 0;
+}
+
+:root[data-sidebar="collapsed"] .sb-toggle {
+  margin-right: 7px;
+}
+
+:root[data-sidebar="collapsed"] .sb-item {
+  padding-left: 13.5px;
+}
+
+:root[data-sidebar="collapsed"] .sb-label,
+:root[data-sidebar="collapsed"] .account-chip .account-text,
+:root[data-sidebar="collapsed"] .account-chip .account-chev {
+  opacity: 0;
+}
+
+:root[data-sidebar="collapsed"] .sb-convs {
+  visibility: hidden;
+  opacity: 0;
+}
+
+:root[data-sidebar="collapsed"] .account-chip {
+  padding-left: 7px;
+}
+
 /* The account chip and its menu (AccountCard.tsx). */
 .account-chip {
   flex: none;
@@ -459,13 +553,16 @@ label:has(input:focus-visible) {
   height: 48px;
   margin-top: 8px;
   padding: 0 9px;
+  overflow: hidden;
   border: 0;
   border-radius: 12px;
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--track);
   cursor: pointer;
   text-align: left;
-  transition: background var(--t-hover) var(--ease);
+  transition:
+    background var(--t-hover) var(--ease),
+    padding var(--t-panel) var(--ease);
 }
 
 .account-chip[data-popup-open] {
@@ -506,6 +603,8 @@ label:has(input:focus-visible) {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  white-space: nowrap;
+  transition: opacity var(--t-hover) var(--ease);
 }
 
 .account-name {
@@ -528,16 +627,18 @@ label:has(input:focus-visible) {
   stroke: var(--muted);
   stroke-width: 2.2;
   stroke-linecap: round;
-  transition: transform var(--t-menu) var(--ease);
+  transition:
+    transform var(--t-menu) var(--ease),
+    opacity var(--t-hover) var(--ease);
 }
 
 .account-chip[data-popup-open] .account-chev {
   transform: rotate(180deg);
 }
 
-/* As wide as the chip it opens from. */
+/* As wide as the chip it opens from, or the open sidebar's chip when collapsed. */
 .account-menu {
-  width: var(--anchor-width);
+  width: max(var(--anchor-width), 228px);
   min-width: 0;
   transform-origin: 50% 100%;
 }
@@ -1544,6 +1645,11 @@ label:has(input:focus-visible) {
 @media (prefers-reduced-motion: reduce) {
   .sb-key,
   .sb-wash,
+  .sidebar,
+  .sb-head,
+  .sb-item,
+  .sb-toggle,
+  .account-chip,
   .menu {
     transition: none;
   }

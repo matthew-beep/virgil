@@ -14,12 +14,12 @@
   --off: #6E6A62; /* disabled send */
 
   /* Glass and keys */
-  /* The design's values are 0.7 and 0.6, chosen over art that's mostly black. Over a
-     full scene that lets too much through, so the default fill is higher. Settings
-     changes it; the card stays a little clearer than the sidebar. */
-  --panel-fill: 0.94;
-  --card-glass: rgb(30 28 25 / calc(var(--panel-fill) * 0.857));
-  --side-glass: rgb(24 22 20 / var(--panel-fill));
+  /* Settings changes both fills. The sidebar is the design's value. Cards are more
+     solid than its 0.6 so text stays readable over video. */
+  --card-fill: 0.8;
+  --sidebar-fill: 0.7;
+  --card-glass: rgb(30 28 25 / var(--card-fill));
+  --side-glass: rgb(24 22 20 / var(--sidebar-fill));
   --raised-key: #2E2C28;
   --bubble: #2A2824; /* opaque panels: popovers */
   --on-primary: #1C1B19; /* the primary key's fill is --ink */
@@ -100,6 +100,7 @@
   --frame: 20px;
   --column-gap: 16px;
   --sidebar-w: 248px;
+  --sidebar-rail-w: 64px; /* collapsed */
   --reading-w: 720px;
 
   /* Motion. The same values for Motion components are in app/Rise.tsx. */
@@ -109,6 +110,7 @@
   --t-press: 140ms;
   --t-menu: 300ms;
   --t-art: 500ms;
+  --t-panel: 480ms;
   --stagger: 28ms;
 
   /* Background */
@@ -126,8 +128,9 @@
   --placeholder: #6B675E;
   --off: #A39C8D;
 
-  --card-glass: rgb(248 246 241 / calc(var(--panel-fill) * 0.925));
-  --side-glass: rgb(248 246 241 / var(--panel-fill));
+  --sidebar-fill: 0.8;
+  --card-glass: rgb(248 246 241 / var(--card-fill));
+  --side-glass: rgb(248 246 241 / var(--sidebar-fill));
   --raised-key: #FAF8F4;
   --bubble: #E6E2D9;
   --on-primary: #F8F6F1;

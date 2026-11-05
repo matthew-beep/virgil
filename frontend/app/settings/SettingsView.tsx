@@ -3,7 +3,7 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 
-import { DEFAULT_ART_OPACITY, DEFAULT_PANEL_FILL, useAppearance } from "../Appearance";
+import { DEFAULT_ART_OPACITY, DEFAULT_CARD_FILL, DEFAULT_SIDEBAR_FILL, useAppearance } from "../Appearance";
 import { BACKGROUNDS } from "../backgrounds";
 import Rise from "../Rise";
 import type { ThemeChoice } from "../themes";
@@ -21,11 +21,13 @@ const OPACITY_PRESETS = [
   { label: "Full", value: 100 },
 ];
 
-const FILL_PRESETS = [
-  { label: "Glassy", value: 70 },
-  { label: "Default", value: DEFAULT_PANEL_FILL },
-  { label: "Solid", value: 100 },
-];
+function fillPresets(fallback: number) {
+  return [
+    { label: "Clear", value: 40 },
+    { label: "Default", value: fallback },
+    { label: "Solid", value: 100 },
+  ];
+}
 
 export default function SettingsView() {
   const a = useAppearance();
@@ -111,12 +113,20 @@ export default function SettingsView() {
             presets={opacityPresets}
           />
           <Slider
-            id="panel-fill"
-            title="Panel fill"
-            description="How solid the sidebar and cards are. Lower lets more of the background through."
-            value={a.panelFill}
-            onChange={a.setPanelFill}
-            presets={FILL_PRESETS}
+            id="sidebar-fill"
+            title="Sidebar fill"
+            description="How solid the sidebar is. Lower lets more of the background through."
+            value={a.sidebarFill}
+            onChange={a.setSidebarFill}
+            presets={fillPresets(DEFAULT_SIDEBAR_FILL[a.theme])}
+          />
+          <Slider
+            id="card-fill"
+            title="Card fill"
+            description="How solid cards are, including the chat. Lower can make text harder to read."
+            value={a.cardFill}
+            onChange={a.setCardFill}
+            presets={fillPresets(DEFAULT_CARD_FILL)}
           />
           <Row title="Background moves" description="Off keeps a still picture, and is easier on the GPU.">
             <button

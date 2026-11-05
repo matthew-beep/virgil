@@ -13,6 +13,7 @@ import { useDeleteConversation } from "@/hooks/useDeleteConversation";
 import { ApiError, type ConversationSummary } from "@/lib/api";
 
 import AccountCard from "./AccountCard";
+import { useAppearance } from "./Appearance";
 import { formatWhen } from "./formatWhen";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "./Menu";
 import { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle } from "./Popover";
@@ -33,6 +34,7 @@ export default function Sidebar() {
   const pathname = usePathname();
   const activeId = useActiveConversationId();
   const conversations = useConversations().data;
+  const { sidebarCollapsed: collapsed, setSidebarCollapsed } = useAppearance();
 
   const railRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -42,15 +44,15 @@ export default function Sidebar() {
   // The active link changed, or the list moved it (a reply bumps its conversation
   // to the top). Before paint, so the key is never drawn in the old spot.
   useLayoutEffect(() => {
-    placeKey(railRef.current!, listRef.current!, keyRef.current!, true);
-  }, [pathname, activeId, conversations]);
+    placeKey(railRef.current!, listRef.current!, keyRef.current!, true, collapsed);
+  }, [pathname, activeId, conversations, collapsed]);
 
   // Scrolling and resizing move the link under the key: follow it without sliding.
   useEffect(() => {
     const rail = railRef.current!;
     const list = listRef.current!;
     const follow = () => {
-      placeKey(rail, list, keyRef.current!, false);
+      placeKey(rail, list, keyRef.current!, false, collapsed);
       washRef.current!.style.opacity = "0";
     };
     list.addEventListener("scroll", follow, { passive: true });
@@ -60,7 +62,7 @@ export default function Sidebar() {
       list.removeEventListener("scroll", follow);
       resize.disconnect();
     };
-  }, []);
+  }, [collapsed]);
 
   // The wash goes to whichever row the pointer is on, except the one under the key.
   function moveWash(e: React.PointerEvent) {
@@ -78,6 +80,19 @@ export default function Sidebar() {
     <aside className="sidebar" aria-label="Navigation">
       <div className="sb-head">
         <span className="wordmark">Virgil</span>
+        <button
+          type="button"
+          className="sb-toggle"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!collapsed}
+          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          onClick={() => setSidebarCollapsed(!collapsed)}
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" className="sb-icon" aria-hidden="true">
+            <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+            <path d="M9.5 4.5v15" />
+          </svg>
+        </button>
       </div>
 
       <div
@@ -96,12 +111,13 @@ export default function Sidebar() {
               href={n.href}
               className="sb-item"
               data-row
+              title={collapsed ? n.label : undefined}
               aria-current={pathname === n.href ? "page" : undefined}
             >
               <svg width="17" height="17" viewBox="0 0 24 24" className="sb-icon" aria-hidden="true">
                 <path d={n.icon} />
               </svg>
-              {n.label}
+              <span className="sb-label">{n.label}</span>
             </Link>
           ))}
         </nav>
@@ -123,9 +139,10 @@ export default function Sidebar() {
 // partly or fully out of view, so the key is clipped to the list's edges there;
 // otherwise it would ride up over Home and New chat. The clip leaves room for the
 // key's shadow on any side that isn't cut.
-function placeKey(rail: HTMLElement, list: HTMLElement, key: HTMLElement, slide: boolean) {
+function placeKey(rail: HTMLElement, list: HTMLElement, key: HTMLElement, slide: boolean, collapsed: boolean) {
   const target = rail.querySelector('[aria-current="page"]');
-  if (!target) {
+  // Collapsed, the list is hidden, so a conversation has no row to sit on.
+  if (!target || (collapsed && list.contains(target))) {
     key.style.opacity = "0";
     return;
   }

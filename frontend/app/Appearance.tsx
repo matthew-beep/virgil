@@ -11,13 +11,14 @@ import {
   type ThemeName,
 } from "./themes";
 
-// Theme, background, opacity and panel fill: remembered per browser, like a window
+// Theme, background, opacity, fills and the sidebar's state: remembered per browser, like a window
 // size, not per account. Lives here rather than in hooks/ because it's only about this
 // screen and touches the DOM and localStorage.
 
 // The art is a night scene, so the light theme lets the paper win (see tokens.css).
 export const DEFAULT_ART_OPACITY: Record<ThemeName, number> = { dark: 70, light: 30 };
-export const DEFAULT_PANEL_FILL = 94;
+export const DEFAULT_SIDEBAR_FILL: Record<ThemeName, number> = { dark: 70, light: 80 };
+export const DEFAULT_CARD_FILL = 80;
 
 type Appearance = {
   // False until the saved values are read, so the wrong art never starts loading.
@@ -29,10 +30,14 @@ type Appearance = {
   setBackground: (id: string) => void;
   artOpacity: number;
   setArtOpacity: (value: number) => void;
-  panelFill: number;
-  setPanelFill: (value: number) => void;
+  sidebarFill: number;
+  setSidebarFill: (value: number) => void;
+  cardFill: number;
+  setCardFill: (value: number) => void;
   moving: boolean;
   setMoving: (moving: boolean) => void;
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: (collapsed: boolean) => void;
 };
 
 const AppearanceContext = createContext<Appearance | null>(null);
@@ -69,15 +74,19 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
   }, [themeChoice]);
 
   const artOpacity = saved.artOpacity?.[theme] ?? DEFAULT_ART_OPACITY[theme];
-  const panelFill = saved.panelFill ?? DEFAULT_PANEL_FILL;
+  const sidebarFill = saved.sidebarFill ?? DEFAULT_SIDEBAR_FILL[theme];
+  const cardFill = saved.cardFill ?? DEFAULT_CARD_FILL;
+  const sidebarCollapsed = saved.sidebarCollapsed ?? false;
 
   useLayoutEffect(() => {
     if (!ready) return;
     const root = document.documentElement;
     root.dataset.theme = theme;
     root.style.setProperty("--art-opacity", String(artOpacity / 100));
-    root.style.setProperty("--panel-fill", String(panelFill / 100));
-  }, [ready, theme, artOpacity, panelFill]);
+    root.style.setProperty("--sidebar-fill", String(sidebarFill / 100));
+    root.style.setProperty("--card-fill", String(cardFill / 100));
+    root.dataset.sidebar = sidebarCollapsed ? "collapsed" : "expanded";
+  }, [ready, theme, artOpacity, sidebarFill, cardFill, sidebarCollapsed]);
 
   const value = useMemo<Appearance>(() => {
     function update(patch: SavedAppearance) {
@@ -99,12 +108,16 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
       setBackground: (background) => update({ background }),
       artOpacity,
       setArtOpacity: (opacity) => update({ artOpacity: { ...saved.artOpacity, [theme]: opacity } }),
-      panelFill,
-      setPanelFill: (fill) => update({ panelFill: fill }),
+      sidebarFill,
+      setSidebarFill: (fill) => update({ sidebarFill: fill }),
+      cardFill,
+      setCardFill: (fill) => update({ cardFill: fill }),
       moving: saved.moving ?? true,
       setMoving: (moving) => update({ moving }),
+      sidebarCollapsed,
+      setSidebarCollapsed: (collapsed) => update({ sidebarCollapsed: collapsed }),
     };
-  }, [ready, themeChoice, theme, saved, artOpacity, panelFill]);
+  }, [ready, themeChoice, theme, saved, artOpacity, sidebarFill, cardFill, sidebarCollapsed]);
 
   return <AppearanceContext.Provider value={value}>{children}</AppearanceContext.Provider>;
 }

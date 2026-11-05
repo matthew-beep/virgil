@@ -15,7 +15,7 @@ Warm glass over a background you choose. Calm by default; things move when somet
 | Colors, type, blur, radii, layout, motion | `frontend/app/tokens.css`, dark on `:root`, light under `data-theme="light"` |
 | Choosing the theme | `app/themes.ts` (before first paint), `app/ThemeSwitcher.tsx` |
 | The background | `app/Background.tsx`; the choices are in `app/backgrounds.ts`, the files in `public/background/` |
-| Saved settings (theme, background, opacity, panel fill) | `app/Appearance.tsx`, per browser in localStorage |
+| Saved settings (theme, background, opacity, fills, collapsed sidebar) | `app/Appearance.tsx`, per browser in localStorage |
 | The Settings page | `app/settings/SettingsView.tsx` |
 | Motion values for Motion components | `app/Rise.tsx` |
 
@@ -37,7 +37,9 @@ Layers, bottom to top: art, main container (`.stage`), side glass (`.sidebar`), 
 |---|---|
 | Virgil's chat replies are Newsreader prose, not Geist in a bubble | The system board's rule for Virgil's writing wins over the prototype's chat. Long answers with code and tables also read better without a 72% wide bubble. |
 | Light theme's art defaults to 30% opacity, not 70, and each theme remembers its own | Most of the art is dark, and dark text over it at 70% is unreadable. |
-| Sidebar and cards default to 94% and 80% fill, not 70% and 60% | The design's art is mostly black, so its glass looks nearly solid. Video is a full scene, so the same values look washed out. The Panel fill setting goes back to the design's values at 70. |
+| Cards default to 80% fill, not 60%; the sidebar keeps the design's 70% | Video is brighter than the design's mostly black art, and cards hold the text. Settings changes both. |
+| Conversations has no main container or screen header, just the chat card | Chosen once the design was on screen: the chat gets the full height. Home and Settings keep the container. |
+| The sidebar collapses to a 64px icon rail, at the panel timing (480 ms) | Not in the design. The conversation list hides, because its rows all share one icon. |
 | Theme has a System option; no Your image, Step away or Leaves move in Settings | System already existed. The others aren't built; "Background moves" stands in for Leaves move. |
 | The account menu has Settings and a theme switch only | Switch user, Devices, Step away and Sign out have nothing behind them yet. |
 | Conversation list stays in the sidebar, no Ask Virgil panel | There are no pages for a panel to sit beside yet. |

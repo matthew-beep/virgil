@@ -58,8 +58,7 @@ export default function ChatView() {
   }, [input, status]);
 
   // The title comes from the server (placeholder, then generated) via the list.
-  const conversations = useConversations().data;
-  const summary = conversations?.find((c) => c.id === conversationId);
+  const summary = useConversations().data?.find((c) => c.id === conversationId);
   const title = summary?.title ?? (conversationId === "new" ? "New chat" : "");
 
   function handleSubmit(e: React.FormEvent) {
@@ -89,15 +88,7 @@ export default function ChatView() {
   }
 
   return (
-    <div className="stage">
-      <Rise className="screen-head">
-        <div className="screen-head-text">
-          <span className="meta">
-            {conversations ? `${conversations.length} ${conversations.length === 1 ? "thread" : "threads"}` : "\u00A0"}
-          </span>
-          <h1 className="screen-title">Conversations</h1>
-        </div>
-      </Rise>
+    <div className="stage bare">
       <Rise className="card chat">
         <header className="chat-head">
           <span className="chat-title">{title}</span>
