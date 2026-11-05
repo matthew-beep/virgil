@@ -61,11 +61,11 @@ app = FastAPI(title="Virgil", lifespan=lifespan)
 # Added before CORS, so CORS wraps it and adds its headers to the middleware's own
 # 500 too. Preflights, which CORS answers itself, get no id or access line.
 app.add_middleware(RequestContextMiddleware)
-# The Next.js dev server runs on a different origin (port 3000), so the browser
-# needs CORS permission to call this API.
+# The Next.js dev server runs on a different origin (port 3000, or 3001 when another
+# project has 3000), so the browser needs CORS permission to call this API.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=["http://localhost:3000", "http://localhost:3001"],
     allow_methods=["*"],
     allow_headers=["*"],
     # Lets the frontend read the id, e.g. to show it next to an error.

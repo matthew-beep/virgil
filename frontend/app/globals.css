@@ -506,7 +506,8 @@ main > .card {
 /* ---- Messages ---- */
 
 /* Positions the Jump to latest button over the list.
-   Soft fade at the bottom so text eases into the card instead of clipping hard. */
+   Soft fade at the bottom so text eases into the card instead of clipping hard. No
+   taller than .messages' bottom padding, so it never dims text scrolled to the end. */
 .viewport {
   position: relative;
   flex: 1;
@@ -521,7 +522,7 @@ main > .card {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 72px;
+  height: 28px;
   pointer-events: none;
   background: linear-gradient(to bottom, transparent, var(--surface-card));
   z-index: 1;
@@ -620,7 +621,9 @@ main > .card {
   transition: transform var(--dur-panel) var(--ease-shutter);
 }
 
-.thinking[open] summary::before {
+/* The direct summary only: an open panel mustn't turn the arrows nested inside it. */
+.thinking[open] > summary::before,
+.thinking details[open] > summary::before {
   transform: rotate(90deg);
 }
 
@@ -637,6 +640,39 @@ main > .card {
   font: var(--text-body-sm);
   color: var(--ink-4);
   white-space: pre-wrap;
+}
+
+/* A saved decision, readable: what the turn is after, then what it's missing. */
+.thinking .decision {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  white-space: normal;
+}
+
+.decision p,
+.decision h4,
+.decision ul {
+  margin: 0;
+}
+
+.decision ul {
+  margin-top: var(--space-1);
+  padding-left: var(--space-4);
+}
+
+.decision h4 {
+  font: var(--text-meta);
+  color: var(--ink-5);
+}
+
+.decision-objective {
+  color: var(--ink-1);
+}
+
+.decision-meta {
+  font: var(--text-mono);
+  color: var(--ink-5);
 }
 
 /* Timings and token counts are mono. */

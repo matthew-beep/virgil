@@ -33,7 +33,7 @@ done, title on the first reply, end
 
 **Exactly one call per turn streams: the final reply, with no tools attached.** Carried over from the `agents` repo, where the rule came from an Ollama bug with streaming and tools together. It's kept because it also means a reply can't turn into a tool call midway.
 
-That's part 1. The form goes to the backend log and to a `decision` stream event, shown in a collapsed panel under the reply. Part 2 adds the `decision_log` row and the events in §4. The panel stays as it is: nothing reads the row back yet, so like thinking, it's gone on reload.
+That's part 1. The form goes to the backend log and to a `decision` stream event, shown in a collapsed panel under the reply. Part 2 adds the `decision_log` row and the events in §4, and the panel becomes a readable `Decided in 4.0s` line that survives a reload (§4.1).
 
 New code: `app/orchestrator/decision.py` (the instructions, the call, its events and the row; it handles its own failures, so `run_turn` only sees a form or nothing), the `Decision` model in `app/schemas.py` (the stream event needs it too), and `llm.complete_json()`. `llm.py` stays the only module that talks to llama-server. `app/` otherwise stays flat: `tools/`, `memory/` and the rest arrive with their phases.
 
@@ -127,6 +127,17 @@ decision_log
 - **Columns left for later:** each arrives in its own small migration once something fills it. `final_outcome` when an outcome can differ (§5), the step columns with the first tool or agent (§7.6), `user_feedback` in Phase 8. `prompt_tokens`, `request_id` and `service` aren't planned: `job_id` already leads to the event log.
 - **Differences from the architecture doc:** in the same schema as the other tables rather than a separate `app` schema, and no `session_id` for now.
 - **The event log still gets its own events:** `decision.made`, `decision.failed` and `decision.save_failed`, plus an `llm.call` for the decision call ([Event Log](Event%20Log.md) §4.3).
+
+### 4.1 Reading it back
+
+`GET /api/conversations/{id}` returns each reply's decisions as `MessageOut.decisions`: not a column, built from the conversation's rows. A row points at the question, so a reply takes the rows of the message before it.
+
+- **Regenerate:** a question can have rows from several turns. Its reply takes only the newest `job_id`'s rows; the older ones stay in the table. Deleting them would make the read simpler, but regenerate only runs after a turn with no reply, so it would remove the attempts most worth inspecting.
+- **A known mismatch:** messages don't store a `job_id`, so if a regenerated turn's decision call fails, its reply shows the previous attempt's decision. Rare, and only in a collapsed line.
+- **`decision` is a plain dict in the API:** rows keep the form's shape from when they were written, so an old row can't fail validation and stop a conversation from loading. The frontend treats every field as optional.
+- **A list, though a turn has one decision today:** agent steps (§7.6) can join it without changing the API. They'll need `message_id` on their rows, and ordering by step number instead of `round`.
+
+Live, the same panel fills from the `decision` stream event, which carries `latency_ms`.
 
 ## 5. Outcomes
 

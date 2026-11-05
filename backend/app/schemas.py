@@ -12,7 +12,7 @@ in `events.py`; the script adds them to the spec.
 """
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -91,6 +91,17 @@ class ModelInfo(BaseModel):
 # fields declared here — a column added to models.py never leaks by accident.
 
 
+class DecisionOut(BaseModel):
+    """One saved decision_log row. `decision` stays a plain dict: rows keep the
+    form's shape from when they were written, and an old row mustn't fail
+    validation and stop its conversation from loading."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    decision: dict[str, Any]
+    latency_ms: int
+
+
 class MessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -101,6 +112,9 @@ class MessageOut(BaseModel):
     stopped: bool
     truncated: bool
     created_at: datetime
+    # On a reply: the decisions of the turn that wrote it. Not a column, filled in
+    # by GET /api/conversations/{id}.
+    decisions: list[DecisionOut] = []
 
 
 class ConversationSummary(BaseModel):

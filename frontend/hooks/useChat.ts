@@ -9,14 +9,18 @@ import { useApi } from "./ApiProvider";
 import { queryKeys } from "./queryKeys";
 import { useConversation } from "./useConversation";
 
+// One decision the turn behind a reply made. A saved row keeps the form's shape from
+// when it was written, so any field can be missing.
+export type TurnDecision = { decision: Partial<Decision>; latency_ms: number };
+
 // One message as shown on screen. Thinking text and stats come from the stream and
 // aren't stored, so they exist only for replies streamed in this session.
 export type ChatMessage = {
   key: string;
   role: "user" | "assistant";
   content: string;
-  // The form from the turn's decision call. Live only.
-  decision?: Decision;
+  // From the stream while the reply runs, from decision_log once it's loaded.
+  decisions?: TurnDecision[];
   thinking?: string;
   stats?: DoneEvent;
   error?: string;
@@ -158,7 +162,11 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
               updateLast((m) => ({ ...m, status: event.message }));
               break;
             case "decision":
-              updateLast((m) => ({ ...m, status: undefined, decision: event.decision }));
+              updateLast((m) => ({
+                ...m,
+                status: undefined,
+                decisions: [...(m.decisions ?? []), { decision: event.decision, latency_ms: event.latency_ms }],
+              }));
               break;
             case "thinking":
               updateLast((m) => ({ ...m, status: undefined, thinking: (m.thinking ?? "") + event.content }));
@@ -348,7 +356,14 @@ function withoutFailedReply(messages: ChatMessage[]): ChatMessage[] {
 }
 
 function fromSaved(m: Message): ChatMessage {
-  return { key: String(m.id), role: m.role, content: m.content, stopped: m.stopped, truncated: m.truncated };
+  return {
+    key: String(m.id),
+    role: m.role,
+    content: m.content,
+    decisions: m.decisions as TurnDecision[],
+    stopped: m.stopped,
+    truncated: m.truncated,
+  };
 }
 
 function describe(err: unknown): string {

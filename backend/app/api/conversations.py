@@ -5,6 +5,8 @@ query filters by user_id; a conversation that isn't yours is 404, the same as
 one that doesn't exist. See docs/specs/"Conversations and Chat.md".
 """
 
+from collections.abc import Iterable
+from itertools import pairwise
 from typing import Annotated
 from uuid import UUID
 
@@ -16,8 +18,8 @@ from sqlalchemy.orm import selectinload
 from app.auth import CurrentUserId
 from app.db import SessionDep
 from app.event_log import record_event
-from app.models import Conversation
-from app.schemas import ConversationDetail, ConversationSummary
+from app.models import Conversation, DecisionLog
+from app.schemas import ConversationDetail, ConversationSummary, DecisionOut, MessageOut
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
@@ -76,7 +78,32 @@ async def get_conversation(
     conversation_id: ConversationIdPath, session: SessionDep, user_id: CurrentUserId
 ) -> ConversationDetail:
     conversation = await get_owned_conversation(session, conversation_id, user_id, with_messages=True)
-    return ConversationDetail.model_validate(conversation)
+    detail = ConversationDetail.model_validate(conversation)
+    rows = await session.scalars(
+        select(DecisionLog)
+        .where(DecisionLog.conversation_id == conversation_id, DecisionLog.message_id.is_not(None))
+        .order_by(DecisionLog.created_at, DecisionLog.round)
+    )
+    _attach_decisions(detail.messages, rows)
+    return detail
+
+
+def _attach_decisions(messages: list[MessageOut], rows: Iterable[DecisionLog]) -> None:
+    """Give each reply the decisions of the turn behind it. `rows` is oldest first.
+
+    A row points at the question, so a reply takes the rows of the message before
+    it. A regenerated question has rows from several turns: its reply came from
+    the newest, so the older ones are left out. They stay in the table.
+    """
+    by_question: dict[int, list[DecisionLog]] = {}
+    for row in rows:
+        by_question.setdefault(row.message_id, []).append(row)
+
+    for question, reply in pairwise(messages):
+        turn = by_question.get(question.id)
+        if turn and reply.role == "assistant":
+            newest_job = turn[-1].job_id
+            reply.decisions = [DecisionOut.model_validate(row) for row in turn if row.job_id == newest_job]
 
 
 @router.delete(

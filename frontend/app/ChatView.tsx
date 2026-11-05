@@ -7,7 +7,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { useActiveConversationId } from "@/hooks/useActiveConversationId";
-import { useChat, type ChatMessage } from "@/hooks/useChat";
+import { useChat, type ChatMessage, type TurnDecision } from "@/hooks/useChat";
 import { useConversations } from "@/hooks/useConversations";
 import type { DoneEvent } from "@/lib/api";
 
@@ -193,12 +193,7 @@ function AssistantMessage({
 }) {
   return (
     <div className="assistant">
-      {msg.decision && (
-        <details className="thinking">
-          <summary>Decision · {msg.decision.confidence}</summary>
-          <div>{JSON.stringify(msg.decision, null, 2)}</div>
-        </details>
-      )}
+      {msg.decisions?.map((step, i) => <DecisionPanel key={i} step={step} />)}
       {msg.thinking && (
         <details className="thinking" open={streaming && !msg.content}>
           <summary>Thinking</summary>
@@ -224,6 +219,45 @@ function AssistantMessage({
       {msg.error && <div className="error">{msg.error}</div>}
       {msg.stats && <StatsLine stats={msg.stats} />}
     </div>
+  );
+}
+
+function DecisionPanel({ step }: { step: TurnDecision }) {
+  const { objective, known = [], unknown = [], next_action, confidence } = step.decision;
+  return (
+    <details className="thinking">
+      <summary>Decided in {(step.latency_ms / 1000).toFixed(1)}s</summary>
+      <div className="decision">
+        {objective && <p className="decision-objective">{objective}</p>}
+        {unknown.length > 0 && (
+          <section>
+            <h4>Still unknown</h4>
+            <ul>
+              {unknown.map((item, i) => (
+                <li key={i}>{item}</li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {known.length > 0 && (
+          <details>
+            <summary>
+              {known.length} known {known.length === 1 ? "fact" : "facts"}
+            </summary>
+            <ul>
+              {known.map((item, i) => (
+                <li key={i}>{item}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+        <p className="decision-meta">
+          {/* Nothing acts on ask_user yet: the reply went ahead anyway. */}
+          {next_action === "ask_user" && "wanted to ask you first · "}
+          {confidence != null && `confidence ${confidence}`}
+        </p>
+      </div>
+    </details>
   );
 }
 

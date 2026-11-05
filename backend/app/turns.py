@@ -201,7 +201,7 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
         )
         if decided:
             decision_ms = decided.latency_ms
-            yield decision_event(decided.decision)
+            yield decision_event(decided.decision, decided.latency_ms)
 
         budget = _thinking_budget(prompt_tokens) if turn.think else None
         async for event in llm.stream_chat(prompt, turn.think, budget):

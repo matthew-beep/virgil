@@ -27,10 +27,11 @@ class StatusEvent(TypedDict):
 
 
 class DecisionEvent(TypedDict):
-    # The form from the turn's decision call. Saved in decision_log, but a reload
-    # doesn't read it back yet, so the panel is live only, like thinking.
+    # The form from the turn's decision call, also saved in decision_log. After a
+    # reload it comes from there instead (MessageOut.decisions).
     type: Literal["decision"]
     decision: Decision
+    latency_ms: int
 
 
 class ThinkingEvent(TypedDict):
@@ -101,9 +102,9 @@ def status_event(message: str) -> StatusEvent:
     return {"type": "status", "message": message}
 
 
-def decision_event(decision: Decision) -> DecisionEvent:
+def decision_event(decision: Decision, latency_ms: int) -> DecisionEvent:
     # The dump is what goes in the job's log and out as JSON.
-    return {"type": "decision", "decision": decision.model_dump()}
+    return {"type": "decision", "decision": decision.model_dump(), "latency_ms": latency_ms}
 
 
 def thinking_event(content: str) -> ThinkingEvent:

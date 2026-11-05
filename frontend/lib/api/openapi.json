@@ -611,6 +611,26 @@
         "title": "ConversationSummary",
         "description": "One sidebar entry."
       },
+      "DecisionOut": {
+        "properties": {
+          "decision": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Decision"
+          },
+          "latency_ms": {
+            "type": "integer",
+            "title": "Latency Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision",
+          "latency_ms"
+        ],
+        "title": "DecisionOut",
+        "description": "One saved decision_log row. `decision` stays a plain dict: rows keep the\nform's shape from when they were written, and an old row mustn't fail\nvalidation and stop its conversation from loading."
+      },
       "EventOut": {
         "properties": {
           "id": {
@@ -812,6 +832,14 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionOut"
+            },
+            "type": "array",
+            "title": "Decisions",
+            "default": []
           }
         },
         "type": "object",
@@ -972,11 +1000,16 @@
           },
           "decision": {
             "$ref": "#/components/schemas/Decision"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
           }
         },
         "required": [
           "type",
-          "decision"
+          "decision",
+          "latency_ms"
         ],
         "title": "DecisionEvent",
         "type": "object"

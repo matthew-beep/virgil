@@ -225,6 +225,20 @@ export interface components {
             updated_at: string;
         };
         /**
+         * DecisionOut
+         * @description One saved decision_log row. `decision` stays a plain dict: rows keep the
+         *     form's shape from when they were written, and an old row mustn't fail
+         *     validation and stop its conversation from loading.
+         */
+        DecisionOut: {
+            /** Decision */
+            decision: {
+                [key: string]: unknown;
+            };
+            /** Latency Ms */
+            latency_ms: number;
+        };
+        /**
          * EventOut
          * @description One event-log row (docs/specs/"Event Log.md" §2). `data` holds the
          *     event's own fields, which differ by kind (§4).
@@ -309,6 +323,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Decisions
+             * @default []
+             */
+            decisions: components["schemas"]["DecisionOut"][];
         };
         /**
          * ModelInfo
@@ -367,6 +386,8 @@ export interface components {
              */
             type: "decision";
             decision: components["schemas"]["Decision"];
+            /** Latency Ms */
+            latency_ms: number;
         };
         /** DoneEvent */
         DoneEvent: {
