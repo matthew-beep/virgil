@@ -292,7 +292,7 @@ An agent uses native tool calling and doesn't fill in the form, so its rows hold
 }
 ```
 
-This adds an `agent` column (null for the orchestrator) and a step number ordering the turn's rows, which changes the `round` uniqueness rule. If §7.5 drops agents, the rule still holds and `agent` goes unused.
+This adds an `agent` column (null for the orchestrator) and a step number ordering the turn's rows, which changes the `round` uniqueness rule. If §7.5 drops agents, the rule still holds and `agent` goes unused. [Agent Loop](Agent%20Loop.md) §3.3 replaces these columns for now: steps go in the existing table with no migration, with `kind` and `agent` inside the JSON.
 
 **Prompts aren't saved whole.** Each step's prompt repeats the one before, and tool results can be large. A close match can be rebuilt from the pieces: the system prompt from the agent's config (later edits won't show on old rows), the query, the tool calls, and each tool result cut to a size limit. For orchestrator rows, the conversation is already in `messages`, reached through `message_id`.
 
