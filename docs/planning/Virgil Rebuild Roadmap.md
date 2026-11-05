@@ -94,7 +94,9 @@ Design: [Orchestrator](../specs/Orchestrator.md).
 
 ## Phase 2 — First Tool: `search_docs`
 
-Low-risk on purpose — wraps already-working code rather than writing new retrieval logic, and exercises the loop's "one tool call" branch for the first time.
+Design: [RAG](../specs/RAG.md). Planned in parallel; the loop is now being built first on live tools ([Agent Loop](../specs/Agent%20Loop.md)).
+
+Low-risk on purpose — wraps already-working code rather than writing new retrieval logic.
 
 - [ ] Migrate `documents`, `document_chunks` from `schema.sql`
 - [ ] Migrate `db/qdrant.py` client wrapper as-is; apply the payload-vs-content split (point ID = `document_chunks.id`, payload holds filtering metadata only, content stays in Postgres)
@@ -106,6 +108,8 @@ Low-risk on purpose — wraps already-working code rather than writing new retri
 **Exit criteria**: a knowledge question resolves via one `search_docs` call, tagged `documented` provenance, with a `decision_log` row showing `tools_called: ["search_docs"]`.
 
 ## Phase 3 — Live Infrastructure Tools
+
+Design: [Agent Loop](../specs/Agent%20Loop.md). Comes before Phase 2 as of Nov 4, 2026, to prove the loop without RAG. The backend runs on the Mac, so host and container tools need a source on central.
 
 New build, not a migration — neither repo has this today. Small, high-value set first; expand later as real questions surface gaps.
 
@@ -186,7 +190,7 @@ Don't block the phases above on these — they either need infrastructure that d
 - **Jobs dashboard / running indicators** — sidebar spinners for conversations with a running reply, and a dashboard of running jobs (from the in-memory registry) with a one-line progress each, plus jobs that finished since you last looked (`jobs` table and a "seen" marker), each linking to its events. Polling `GET /api/jobs?state=active|unseen` first; a "jobs changed" push only if the lag matters ([Job Execution](../specs/Job%20Execution.md) §14, [Event Log](../specs/Event%20Log.md) §7)
 - **Step away pond** — the ASCII koi pond from `~/projects/koi-pond` as a full-screen step-away view on Home. Frontend only. Design: [Step Away Pond](../specs/Step%20Away%20Pond.md).
 - **Usage analytics** — page views and clicks, once there's more than one user or a reason to ask which features get used: a batched `track()` in the frontend, `POST /api/ui-events`, its own `ui_events` table through the event log's writer ([Event Log](../specs/Event%20Log.md) §8)
-- **Library service** (separate Postgres DB, shared Qdrant instance with a distinct `library_ambient` collection, `search_library` tool, `documented`/`source: library` provenance) — starts once the library service's own design pass happens; not before
+- **Library service** (separate Postgres DB, shared Qdrant instance with a distinct `library_ambient` collection, `search_library` tool, `documented`/`source: library` provenance) — starts once the library service's own design pass happens; not before. Questions for that pass: [Library Service](../specs/Library%20Service.md)
 - **Inference gateway** — OpenAI-compatible surface for other projects (e.g. Tally) hitting the llama-server instances; scoped separately from Virgil's own orchestrator
 - **Dedicated cross-service observability service** — only once there's more than one producer (Virgil + library service + inference gateway) writing logs
 - **Deterministic pre-router** — mined from real `decision_log` patterns once there's real volume; never hand-built upfront
