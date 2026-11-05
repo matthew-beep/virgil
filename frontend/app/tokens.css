@@ -1,0 +1,185 @@
+/* Paper & Key, refined. See "docs/specs/Paper and Key.md".
+   Dark on :root; light swaps the theme-dependent set. themeScript (themes.ts) sets
+   data-theme on <html> before first paint. */
+:root {
+  color-scheme: dark;
+
+  /* Text */
+  --ground: #141311;
+  --ink: #EEEAE2;
+  --ink-soft: #E0DBD0; /* Virgil's prose */
+  --body: #D6D1C6;
+  --muted: #A29D92;
+  --placeholder: #8A857B;
+  --off: #6E6A62; /* disabled send */
+
+  /* Glass and keys */
+  /* The design's values are 0.7 and 0.6, chosen over art that's mostly black. Over a
+     full scene that lets too much through, so the default fill is higher. Settings
+     changes it; the card stays a little clearer than the sidebar. */
+  --panel-fill: 0.94;
+  --card-glass: rgb(30 28 25 / calc(var(--panel-fill) * 0.857));
+  --side-glass: rgb(24 22 20 / var(--panel-fill));
+  --raised-key: #2E2C28;
+  --bubble: #2A2824; /* opaque panels: popovers */
+  --on-primary: #1C1B19; /* the primary key's fill is --ink */
+  --avatar: #5A4E3A;
+  --avatar-ring: #1E1C1A;
+  --switch-off: #3A3733;
+
+  /* Wash and lines */
+  --wash: rgba(255, 255, 255, 0.065);
+  --wash-soft: rgba(255, 255, 255, 0.038); /* sidebar hover */
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.09);
+  --track: rgba(255, 255, 255, 0.075); /* progress tracks, input rings */
+  --rule: rgba(255, 255, 255, 0.165); /* Virgil's margin rule */
+  --dot-idle: rgba(255, 255, 255, 0.2);
+  --highlight: rgba(255, 255, 255, 0.07); /* inset top light */
+  --scrollbar: rgba(255, 255, 255, 0.135);
+
+  /* Virgil: suggestions, fresh changes, offers only */
+  --virgil: #8FA8FF;
+  --virgil-text: #B8C6FF;
+  --virgil-fill: rgba(143, 168, 255, 0.1);
+
+  /* Status */
+  --done: #5BC48A;
+  --done-wash: rgba(91, 196, 138, 0.12);
+  --attention: #F07A6E;
+  --attention-wash: rgba(240, 122, 110, 0.12);
+
+  /* The ring's blocks */
+  --ring-fill: rgba(255, 255, 255, 0.04);
+  --ring-line: rgba(255, 255, 255, 0.1);
+  --block-top: #46423D;
+  --block-left: #3A3733;
+  --block-right: #2E2B28;
+  --block-line: #6E6A62;
+  --block-fresh-top: #3A4470;
+  --block-fresh-left: #2C3458;
+  --block-fresh-right: #232A48;
+  --block-hot-top: #D6D1C6;
+  --block-hot-left: #EEEAE2;
+  --block-hot-right: #E0DBD0;
+
+  /* Main container */
+  --container-0: rgba(20, 19, 17, 0);
+  --container-1: rgba(20, 19, 17, 0.1);
+  --container-2: rgba(20, 19, 17, 0.42);
+  --container-edge: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --text-glow: 0 0 14px rgba(20, 19, 17, 0.95), 0 0 4px rgba(20, 19, 17, 0.85);
+
+  /* Shadows */
+  --shadow-side: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.5), 0 20px 44px -14px rgba(0, 0, 0, 0.75);
+  --shadow-card: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 24px -18px rgba(0, 0, 0, 0.75);
+  --shadow-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-nav-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.42), 0 8px 18px -12px rgba(0, 0, 0, 0.75);
+  --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 0 rgba(0, 0, 0, 0.5), 0 8px 18px -8px rgba(0, 0, 0, 0.6);
+  --shadow-float: 0 0 0 1px var(--line), 0 18px 40px -16px rgba(0, 0, 0, 0.75);
+
+  /* Type */
+  --font-serif: var(--font-newsreader), Georgia, serif;
+  --font-ui: var(--font-geist), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, Menlo, monospace;
+
+  /* Blur */
+  --blur-side: blur(14px) saturate(120%);
+  --blur-card: blur(10px) saturate(130%);
+
+  /* Radii */
+  --r-container: 26px;
+  --r-side: 22px;
+  --r-card: 18px;
+  --r-well: 12px;
+  --r-key: 10px;
+  --r-pill: 999px;
+  --r-status: 6px;
+
+  /* Layout */
+  --frame: 20px;
+  --column-gap: 16px;
+  --sidebar-w: 248px;
+  --reading-w: 720px;
+
+  /* Motion. The same values for Motion components are in app/Rise.tsx. */
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --t-hover: 220ms;
+  --t-nav-key: 460ms;
+  --t-press: 140ms;
+  --t-menu: 300ms;
+  --t-art: 500ms;
+  --stagger: 28ms;
+
+  /* Background */
+  --art-opacity: 0.7;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --ground: #E8E5DD;
+  --ink: #1C1B19;
+  --ink-soft: #2A2825;
+  --body: #3E3B35;
+  --muted: #55524B;
+  --placeholder: #6B675E;
+  --off: #A39C8D;
+
+  --card-glass: rgb(248 246 241 / calc(var(--panel-fill) * 0.925));
+  --side-glass: rgb(248 246 241 / var(--panel-fill));
+  --raised-key: #FAF8F4;
+  --bubble: #E6E2D9;
+  --on-primary: #F8F6F1;
+  --avatar: #D9CBB0;
+  --avatar-ring: #F8F6F1;
+  --switch-off: #E3DED4;
+
+  --wash: rgba(40, 32, 20, 0.088);
+  --wash-soft: rgba(40, 32, 20, 0.051);
+  --line: rgba(40, 32, 20, 0.1);
+  --line-strong: rgba(40, 32, 20, 0.121);
+  --track: rgba(40, 32, 20, 0.101);
+  --rule: rgba(40, 32, 20, 0.223);
+  --dot-idle: rgba(40, 32, 20, 0.27);
+  --highlight: #FFFFFF;
+  --scrollbar: rgba(40, 32, 20, 0.182);
+
+  --virgil: #3557C9;
+  --virgil-text: #2C47A8;
+  --virgil-fill: rgba(53, 87, 201, 0.1);
+
+  --done: #3F7A45;
+  --done-wash: rgba(63, 122, 69, 0.12);
+  --attention: #9E3626;
+  --attention-wash: rgba(158, 54, 38, 0.12);
+
+  --ring-fill: rgba(40, 32, 20, 0.054);
+  --ring-line: rgba(40, 32, 20, 0.135);
+  --block-top: #FFFFFF;
+  --block-left: #E3DED4;
+  --block-right: #D6D0C4;
+  --block-line: #A39C8D;
+  --block-fresh-top: #E6EAF8;
+  --block-fresh-left: #C3CCEE;
+  --block-fresh-right: #AEB9E6;
+  --block-hot-top: #3E3B35;
+  --block-hot-left: #1C1B19;
+  --block-hot-right: #2A2825;
+
+  --container-0: rgba(232, 229, 221, 0);
+  --container-1: rgba(232, 229, 221, 0.1);
+  --container-2: rgba(232, 229, 221, 0.42);
+  --container-edge: inset 0 1px 0 rgba(40, 32, 20, 0.081), inset 0 0 0 1px rgba(40, 32, 20, 0.068);
+  --text-glow: 0 0 14px rgba(232, 229, 221, 0.95), 0 0 4px rgba(232, 229, 221, 0.85);
+
+  --shadow-side: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.2), 0 20px 44px -14px rgba(40, 32, 20, 0.3);
+  --shadow-card: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.12), 0 10px 24px -18px rgba(40, 32, 20, 0.3);
+  --shadow-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.2);
+  --shadow-nav-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.17), 0 8px 18px -12px rgba(40, 32, 20, 0.3);
+  --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 rgba(40, 32, 20, 0.2), 0 8px 18px -8px rgba(40, 32, 20, 0.24);
+  --shadow-float: 0 0 0 1px var(--line), 0 18px 40px -16px rgba(40, 32, 20, 0.3);
+
+  /* Dark text needs a pale ground, and the art is a night scene: let the paper win. */
+  --art-opacity: 0.3;
+}

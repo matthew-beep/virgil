@@ -1,5 +1,7 @@
 # Virgil Design System
 
+> **Superseded by [Paper & Key](Paper%20and%20Key.md)** (Nov 4, 2026). Kept for the reasoning; the values and code paths below are out of date.
+
 Sep 28, 2026 · @Matthew Herradura
 
 Reference for Virgil's visual language, written up from the Claude Design project ([Virgil Design System](https://claude.ai/design/p/85b16c9f-69a5-46f2-9fe2-1edf97f729a3?file=Virgil+Design+System.dc.html)). The direction is called **Aurora**: dark glass cards floating on a near-black desk. The design project is the source of truth for values (`tokens/*.css`, `components/core/`). This doc covers the reasoning behind them, where the sources disagree with each other, and how to bring the system into `frontend/`.

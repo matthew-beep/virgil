@@ -1,9 +1,0 @@
-/* Serif for voice (greetings, titles, headings), sans for work, mono for times, tags,
-   paths and code. All three are self-hosted by next/font in layout.tsx (exposed as
-   --font-newsreader / --font-geist / --font-jetbrains), so nothing loads from a CDN at
-   runtime. Mirrored in themes.ts. */
-:root {
-  --font-display: var(--font-newsreader), Georgia, serif;
-  --font-body: var(--font-geist), system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, Menlo, monospace;
-}

@@ -1,10 +1,13 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MotionConfig } from "motion/react";
 import { useState } from "react";
 
 import { ApiProvider } from "@/hooks/ApiProvider";
 import { createApiClient } from "@/lib/api";
+
+import { AppearanceProvider } from "./Appearance";
 
 // The one place the backend URL is read. Everything below gets the client from
 // context (hooks/ApiProvider.tsx).
@@ -17,7 +20,12 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(() => new QueryClient());
   return (
     <QueryClientProvider client={queryClient}>
-      <ApiProvider client={api}>{children}</ApiProvider>
+      <ApiProvider client={api}>
+        {/* "user": with reduced motion on, Motion components skip movement. */}
+        <MotionConfig reducedMotion="user">
+          <AppearanceProvider>{children}</AppearanceProvider>
+        </MotionConfig>
+      </ApiProvider>
     </QueryClientProvider>
   );
 }

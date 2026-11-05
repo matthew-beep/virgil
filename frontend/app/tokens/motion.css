@@ -1,7 +1,0 @@
-:root {
-  /* Mechanical, not bouncy: panels slide, nothing fades or overshoots. */
-  --ease-shutter: cubic-bezier(0.32, 0.72, 0, 1);
-  --dur-panel: 200ms;
-  --dur-hover: 140ms;
-  --dur-nav-key: 460ms; /* the sidebar key sliding between links */
-}

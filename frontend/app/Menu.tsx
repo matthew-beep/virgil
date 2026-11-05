@@ -26,12 +26,14 @@ export function MenuContent({
   side = "bottom",
   sideOffset = 4,
   anchor,
+  className,
   children,
 }: {
   align?: BaseMenu.Positioner.Props["align"];
   side?: BaseMenu.Positioner.Props["side"];
   sideOffset?: number;
   anchor?: BaseMenu.Positioner.Props["anchor"];
+  className?: string;
   children: React.ReactNode;
 }) {
   // Portal: rendered into <body>, so the sidebar's overflow and backdrop-filter
@@ -45,7 +47,7 @@ export function MenuContent({
         side={side}
         sideOffset={sideOffset}
       >
-        <BaseMenu.Popup className="menu">{children}</BaseMenu.Popup>
+        <BaseMenu.Popup className={classes("menu", className)}>{children}</BaseMenu.Popup>
       </BaseMenu.Positioner>
     </BaseMenu.Portal>
   );
@@ -54,21 +56,6 @@ export function MenuContent({
 // `tone="danger"` for destructive actions (Design System: the danger set).
 export function MenuItem({ tone, className, ...props }: BaseMenu.Item.Props & { tone?: "danger" }) {
   return <BaseMenu.Item data-tone={tone} className={classes("menu-item", className)} {...props} />;
-}
-
-export function MenuRadioGroup(props: BaseMenu.RadioGroup.Props) {
-  return <BaseMenu.RadioGroup {...props} />;
-}
-
-export function MenuRadioItem({ className, children, ...props }: BaseMenu.RadioItem.Props) {
-  return (
-    <BaseMenu.RadioItem className={classes("menu-item", className)} {...props}>
-      {children}
-      <BaseMenu.RadioItemIndicator className="menu-item-check" keepMounted>
-        ✓
-      </BaseMenu.RadioItemIndicator>
-    </BaseMenu.RadioItem>
-  );
 }
 
 export function MenuSeparator() {

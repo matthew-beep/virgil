@@ -1,20 +1,16 @@
 import HealthStatus from "./HealthStatus";
+import HomeHeader from "./HomeHeader";
+import RecentRing from "./RecentRing";
 
-// Home. Just system health for now.
+// Home: what's real so far. Each glass surface rises on its own (see Rise.tsx).
 export default function Home() {
   return (
-    <section className="card dashboard">
-      <header className="chat-head">
-        <span className="chat-title">Home</span>
-      </header>
-      <div className="dash-body">
-        <section className="dash-panel" aria-labelledby="system-health">
-          <h2 className="dash-panel-title" id="system-health">
-            System health
-          </h2>
-          <HealthStatus />
-        </section>
+    <div className="stage scrolls">
+      <HomeHeader />
+      <div className="home-grid">
+        <HealthStatus />
+        <RecentRing />
       </div>
-    </section>
+    </div>
   );
 }

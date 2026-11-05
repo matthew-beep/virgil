@@ -1,4 +1,6 @@
 # Virgil Hub — Tactile Paper Design System
+
+> **Superseded by [Paper & Key](Paper%20and%20Key.md)** (Nov 4, 2026). Kept for the reasoning; the values and code paths below are out of date.
 ### v0.1 · Direction capture · Oct 18, 2026
 
 > **Aesthetic intent:** a personal hub that feels like objects on a desk. Warm paper cards that lift off the surface, wells and trays that sink into it, serif headings with a quiet sans for everything you scan. Calm, readable, a little physical. Replaces Industrial Glass (Athena v2) for the personal side of Virgil; the ops console screens can keep the opaque "console" palette.

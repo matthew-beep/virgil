@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -12,6 +13,8 @@ import { useConversations } from "@/hooks/useConversations";
 import type { DoneEvent } from "@/lib/api";
 
 import ChatViewport, { type ChatViewportHandle } from "./ChatViewport";
+import { formatWhen } from "./formatWhen";
+import Rise, { riseFrom, riseTo, riseTransition } from "./Rise";
 
 // The chat panel. Rendered by app/c/layout.tsx, not the page, so it stays mounted
 // when the URL changes from /c/new to /c/{id} mid-reply (see hooks/useChat.ts).
@@ -55,9 +58,9 @@ export default function ChatView() {
   }, [input, status]);
 
   // The title comes from the server (placeholder, then generated) via the list.
-  const title =
-    useConversations().data?.find((c) => c.id === conversationId)?.title ??
-    (conversationId === "new" ? "New chat" : "");
+  const conversations = useConversations().data;
+  const summary = conversations?.find((c) => c.id === conversationId);
+  const title = summary?.title ?? (conversationId === "new" ? "New chat" : "");
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -86,89 +89,106 @@ export default function ChatView() {
   }
 
   return (
-    <section className="card chat">
-      <header className="chat-head">
-        <span className="chat-title">{title}</span>
-      </header>
-      <ChatViewport ref={viewportRef}>
-        {status === "loading" && <p className="empty">Loading…</p>}
-        {status === "not-found" && (
-          <p className="empty">
-            This conversation doesn&apos;t exist. <Link href="/c/new">Start a new chat</Link>
-          </p>
-        )}
-        {status === "load-error" && <p className="empty">Couldn&apos;t load this conversation.</p>}
-        {status === "ready" && messages.length === 0 && <p className="empty">Say something to Virgil.</p>}
-
-        {status === "ready" &&
-          toTurns(messages).map((turn) => (
-            <div key={turn[0].key} className="turn">
-              {turn.map((msg) =>
-                msg.role === "user" ? (
-                  <div key={msg.key} className="user">
-                    {msg.content}
-                  </div>
-                ) : (
-                  <AssistantMessage
-                    key={msg.key}
-                    msg={msg}
-                    streaming={streaming && msg === messages[messages.length - 1]}
-                    reconnecting={reconnecting && msg === messages[messages.length - 1]}
-                  />
-                ),
-              )}
-            </div>
-          ))}
-
-        {unanswered && (
-          <div className="regenerate">
-            {/* A live failure already shows its error on the reply above. */}
-            {messages[messages.length - 1].role === "user" && <span className="error">No reply was saved.</span>}
-            <button type="button" className="btn" onClick={() => send("", think, { regenerate: true })}>
-              Regenerate
-            </button>
-          </div>
-        )}
-
-        {/* Same place as the regenerate row: under the last message. */}
-        {sendError && (
-          <div className="regenerate">
-            <span className="error">{sendError}</span>
-          </div>
-        )}
-      </ChatViewport>
-
-      {status === "ready" && (
-        <form className="composer" onSubmit={handleSubmit}>
-          <textarea
-            ref={inputRef}
-            rows={1}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Message…"
-            aria-label="Message"
-            autoFocus
-          />
-          <label className="toggle">
-            <input type="checkbox" checked={think} onChange={(e) => setThink(e.target.checked)} />
-            think
-          </label>
-          {streaming ? (
-            <button type="submit" className="btn">
-              Stop
-            </button>
-          ) : (
-            <button type="submit" className="btn primary send" aria-label="Send" disabled={!input.trim()}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M12 19V5M5 12l7-7 7 7" />
-              </svg>
-            </button>
+    <div className="stage">
+      <Rise className="screen-head">
+        <div className="screen-head-text">
+          <span className="meta">
+            {conversations ? `${conversations.length} ${conversations.length === 1 ? "thread" : "threads"}` : "\u00A0"}
+          </span>
+          <h1 className="screen-title">Conversations</h1>
+        </div>
+      </Rise>
+      <Rise className="card chat">
+        <header className="chat-head">
+          <span className="chat-title">{title}</span>
+          <span className="status-line">{summary ? `UPDATED ${formatWhen(summary.updated_at)}` : "NEW"}</span>
+        </header>
+        <ChatViewport ref={viewportRef}>
+          {status === "loading" && <p className="empty">Loading…</p>}
+          {status === "not-found" && (
+            <p className="empty">
+              This conversation doesn&apos;t exist. <Link href="/c/new">Start a new chat</Link>
+            </p>
           )}
-        </form>
-      )}
-    </section>
+          {status === "load-error" && <p className="empty">Couldn&apos;t load this conversation.</p>}
+          {status === "ready" && messages.length === 0 && <p className="empty">Say something to Virgil.</p>}
+
+          {status === "ready" &&
+            toTurns(messages).map((turn) => (
+              <div key={turn[0].key} className="turn">
+                {turn.map((msg) =>
+                  msg.role === "user" ? (
+                    <motion.div key={msg.key} className="user" initial={arrival(msg)} animate={riseTo} transition={riseTransition}>
+                      {msg.content}
+                    </motion.div>
+                  ) : (
+                    <AssistantMessage
+                      key={msg.key}
+                      msg={msg}
+                      streaming={streaming && msg === messages[messages.length - 1]}
+                      reconnecting={reconnecting && msg === messages[messages.length - 1]}
+                    />
+                  ),
+                )}
+              </div>
+            ))}
+
+          {unanswered && (
+            <div className="regenerate">
+              {/* A live failure already shows its error on the reply above. */}
+              {messages[messages.length - 1].role === "user" && <span className="error">No reply was saved.</span>}
+              <button type="button" className="btn" onClick={() => send("", think, { regenerate: true })}>
+                Regenerate
+              </button>
+            </div>
+          )}
+
+          {/* Same place as the regenerate row: under the last message. */}
+          {sendError && (
+            <div className="regenerate">
+              <span className="error">{sendError}</span>
+            </div>
+          )}
+        </ChatViewport>
+
+        {status === "ready" && (
+          <form className="composer" onSubmit={handleSubmit}>
+            <textarea
+              ref={inputRef}
+              rows={1}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Message Virgil"
+              aria-label="Message"
+              autoFocus
+            />
+            <label className="toggle">
+              <input type="checkbox" checked={think} onChange={(e) => setThink(e.target.checked)} />
+              think
+            </label>
+            {streaming ? (
+              <button type="submit" className="btn">
+                Stop
+              </button>
+            ) : (
+              <button type="submit" className="btn primary send" aria-label="Send" disabled={!input.trim()}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M12 19V5M5 12l7-7 7 7" />
+                </svg>
+              </button>
+            )}
+          </form>
+        )}
+      </Rise>
+    </div>
   );
+}
+
+// Rise when a message is sent here; history that loads just appears. On the message
+// and not its .turn, because ChatViewport measures .turn to anchor it.
+function arrival(msg: ChatMessage) {
+  return msg.key.startsWith("local-") ? riseFrom : false;
 }
 
 // A turn is a user message and the replies after it, so a sent turn can be
@@ -192,7 +212,7 @@ function AssistantMessage({
   reconnecting: boolean;
 }) {
   return (
-    <div className="assistant">
+    <motion.div className="assistant" initial={arrival(msg)} animate={riseTo} transition={riseTransition}>
       {msg.decisions?.map((step, i) => <DecisionPanel key={i} step={step} />)}
       {msg.thinking && (
         <details className="thinking" open={streaming && !msg.content}>
@@ -218,7 +238,7 @@ function AssistantMessage({
       )}
       {msg.error && <div className="error">{msg.error}</div>}
       {msg.stats && <StatsLine stats={msg.stats} />}
-    </div>
+    </motion.div>
   );
 }
 

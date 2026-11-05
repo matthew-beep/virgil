@@ -1,7 +1,7 @@
 "use client";
 
-// The "Paper & Key" sidebar: flat on the desk, with one raised key that slides to
-// the active link. See "docs/specs/Virgil Hub Style Guide.md".
+// The sidebar: side glass with one raised key that slides to the active link, and a
+// flat hover wash that follows the pointer. See "docs/specs/Paper and Key.md".
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -10,28 +10,34 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useActiveConversationId } from "@/hooks/useActiveConversationId";
 import { useConversations } from "@/hooks/useConversations";
 import { useDeleteConversation } from "@/hooks/useDeleteConversation";
-import { useModel } from "@/hooks/useModel";
 import { ApiError, type ConversationSummary } from "@/lib/api";
 
+import AccountCard from "./AccountCard";
+import { formatWhen } from "./formatWhen";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "./Menu";
 import { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle } from "./Popover";
-import ThemeSwitcher from "./ThemeSwitcher";
+
+const CONVERSATION_ICON = "M4 5h16v11H9l-5 4z";
 
 const NAV: { icon: string; label: string; href: string }[] = [
-  { icon: "M4 11l8-7 8 7v9H4z", label: "Home", href: "/" },
+  { icon: "M4 11l8-7 8 7v9H4zM10 20v-6h4v6", label: "Home", href: "/" },
   { icon: "M12 5v14M5 12h14", label: "New chat", href: "/c/new" },
+  {
+    icon: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
+    label: "Settings",
+    href: "/settings",
+  },
 ];
 
 export default function Sidebar() {
   const pathname = usePathname();
   const activeId = useActiveConversationId();
   const conversations = useConversations().data;
-  // Green once the backend reports a model name — proof llama-server is up.
-  const model = useModel().data?.name ?? undefined;
 
   const railRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const keyRef = useRef<HTMLSpanElement>(null);
+  const washRef = useRef<HTMLSpanElement>(null);
 
   // The active link changed, or the list moved it (a reply bumps its conversation
   // to the top). Before paint, so the key is never drawn in the old spot.
@@ -43,7 +49,10 @@ export default function Sidebar() {
   useEffect(() => {
     const rail = railRef.current!;
     const list = listRef.current!;
-    const follow = () => placeKey(rail, list, keyRef.current!, false);
+    const follow = () => {
+      placeKey(rail, list, keyRef.current!, false);
+      washRef.current!.style.opacity = "0";
+    };
     list.addEventListener("scroll", follow, { passive: true });
     const resize = new ResizeObserver(follow);
     resize.observe(rail);
@@ -53,17 +62,31 @@ export default function Sidebar() {
     };
   }, []);
 
+  // The wash goes to whichever row the pointer is on, except the one under the key.
+  function moveWash(e: React.PointerEvent) {
+    if (e.pointerType === "touch") return;
+    const wash = washRef.current!;
+    const row = (e.target as Element).closest<HTMLElement>("[data-row]");
+    if (!row || row.querySelector('[aria-current="page"]') || row.getAttribute("aria-current") === "page") {
+      wash.style.opacity = "0";
+      return;
+    }
+    place(railRef.current!, listRef.current!, wash, row, wash.style.opacity === "1");
+  }
+
   return (
     <aside className="sidebar" aria-label="Navigation">
       <div className="sb-head">
-        <svg width="18" height="18" viewBox="0 0 24 24" className="sb-icon" aria-hidden="true">
-          <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
-          <path d="M9.5 4.5v15" />
-        </svg>
         <span className="wordmark">Virgil</span>
       </div>
 
-      <div ref={railRef} className="sb-rail">
+      <div
+        ref={railRef}
+        className="sb-rail"
+        onPointerOver={moveWash}
+        onPointerLeave={() => (washRef.current!.style.opacity = "0")}
+      >
+        <span ref={washRef} className="sb-wash" aria-hidden="true" />
         <span ref={keyRef} className="sb-key" aria-hidden="true" />
 
         <nav className="sb-nav">
@@ -72,9 +95,10 @@ export default function Sidebar() {
               key={n.href}
               href={n.href}
               className="sb-item"
+              data-row
               aria-current={pathname === n.href ? "page" : undefined}
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" className="sb-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" className="sb-icon" aria-hidden="true">
                 <path d={n.icon} />
               </svg>
               {n.label}
@@ -90,12 +114,12 @@ export default function Sidebar() {
         </div>
       </div>
 
-      <ThemeSwitcher model={model} />
+      <AccountCard />
     </aside>
   );
 }
 
-// Put the key on the rail's active link. A link inside the scrolling list can be
+// Put the key on the rail's active link. place() also moves the hover wash. A link inside the scrolling list can be
 // partly or fully out of view, so the key is clipped to the list's edges there;
 // otherwise it would ride up over Home and New chat. The clip leaves room for the
 // key's shadow on any side that isn't cut.
@@ -105,6 +129,10 @@ function placeKey(rail: HTMLElement, list: HTMLElement, key: HTMLElement, slide:
     key.style.opacity = "0";
     return;
   }
+  place(rail, list, key, target, slide);
+}
+
+function place(rail: HTMLElement, list: HTMLElement, key: HTMLElement, target: Element, slide: boolean) {
   const box = target.getBoundingClientRect();
   const view = list.getBoundingClientRect();
   const inList = list.contains(target);
@@ -140,16 +168,16 @@ function ConversationRow({ conversation: c, active }: { conversation: Conversati
   const busy = remove.error instanceof ApiError && remove.error.status === 409;
 
   return (
-    <div ref={rowRef} className={active ? "sb-conv-row active" : "sb-conv-row"}>
+    <div ref={rowRef} data-row className={active ? "sb-conv-row active" : "sb-conv-row"}>
       <Link
         href={`/c/${c.id}`}
         className="sb-conv"
         aria-current={active ? "page" : undefined}
         title={c.title ?? undefined}
       >
-        <span className="sb-glyph" aria-hidden="true">
-          ·
-        </span>
+        <svg width="15" height="15" viewBox="0 0 24 24" className="sb-icon" aria-hidden="true">
+          <path d={CONVERSATION_ICON} />
+        </svg>
         <span className="sb-conv-title">{c.title || "Untitled"}</span>
         <span className="sb-when">{formatWhen(c.updated_at)}</span>
       </Link>
@@ -198,12 +226,4 @@ function ConversationRow({ conversation: c, active }: { conversation: Conversati
       </Popover>
     </div>
   );
-}
-
-// The time for something from today, otherwise the date. Local to this browser.
-function formatWhen(iso: string): string {
-  const date = new Date(iso);
-  return date.toDateString() === new Date().toDateString()
-    ? date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hour12: false })
-    : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }

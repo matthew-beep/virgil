@@ -4,7 +4,7 @@ Oct 6, 2026 · @Matthew Herradura
 
 Status: Convention. Built through the Phase 1a conversation UI (§5)
 Roadmap: Phase 1a — Persistence (first use). See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
-Related: [Conversations and Chat](Conversations%20and%20Chat.md) (the first endpoints built this way), [Virgil Design System](Virgil%20Design%20System.md) (how it looks)
+Related: [Conversations and Chat](Conversations%20and%20Chat.md) (the first endpoints built this way), [Paper & Key](Paper%20and%20Key.md) (how it looks)
 
 How clients are split from the backend, and how the Next.js frontend is layered so its API and state code could be reused by a React Native iOS app.
 

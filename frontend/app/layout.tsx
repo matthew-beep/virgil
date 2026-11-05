@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { Geist, JetBrains_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
+import Background from "./Background";
 import Providers from "./providers";
 import Sidebar from "./Sidebar";
 import { themeScript } from "./themes";
 
-// next/font self-hosts these, so no runtime CDN request. tokens/fonts.css reads the variables.
+// next/font self-hosts these, so no runtime CDN request. tokens.css reads the variables.
 const newsreader = Newsreader({ subsets: ["latin"], axes: ["opsz"], variable: "--font-newsreader" });
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
 const jetbrains = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains" });
@@ -20,17 +21,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    // suppressHydrationWarning: themeScript sets inline styles on <html> before
-    // React hydrates; keep them rather than treating them as a mismatch.
+    // suppressHydrationWarning: themeScript sets data-theme and inline variables on
+    // <html> before React hydrates; keep them rather than treating it as a mismatch.
     <html lang="en" className={`${newsreader.variable} ${geist.variable} ${jetbrains.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
         <Providers>
+          <Background />
           {/* Here, not in each route, so the sidebar stays mounted and its key can slide
               from Home to a conversation. */}
-          <main>
+          <main className="shell">
             <Sidebar />
             {children}
           </main>
