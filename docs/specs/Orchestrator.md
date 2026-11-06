@@ -250,6 +250,8 @@ The list goes at the end of the prompt with the other instructions, to protect t
 
 ### 7.5 Comparison before Phase 2
 
+**Mostly settled Nov 5, 2026, in favour of B** ([Agent Loop](Agent%20Loop.md) §3): the orchestrator calls only agents, and an agent can be fixed code with no model call, which removes B's extra calls on simple lookups. What's left is testing native tool calling inside model-loop agents (Agent Loop §8).
+
 Using `search_docs` and real questions, compare:
 
 | Option | How it works | Concern |
