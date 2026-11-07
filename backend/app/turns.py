@@ -30,7 +30,7 @@ from app.db import get_sessionmaker
 from app.event_log import record_event
 from app.events import Event, decision_event, error_event, status_event
 from app.models import Conversation, Message
-from app.orchestrator.decision import decide
+from app.agents.orchestrator import decide
 from app.schemas import ChatRequest
 from app.titles import generate_title, placeholder_title
 

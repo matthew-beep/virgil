@@ -92,7 +92,7 @@ The middleware records only what nothing else can see (§4.6). Everything else i
 
 ### 4.3 The reply
 
-`turns.py` `run_turn`; the `decision` events come from `orchestrator/decision.py`.
+`turns.py` `run_turn`; the `decision` events come from `agents/orchestrator.py`.
 
 | Event | When | `data` |
 |---|---|---|

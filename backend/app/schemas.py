@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 class Decision(BaseModel):
     """The form a turn's decision call fills in. Its JSON schema limits what the
     model can output; what each field means is in the instructions
-    (app/orchestrator/decision.py). See docs/specs/Orchestrator.md §3."""
+    (app/agents/orchestrator.py). See docs/specs/Orchestrator.md §3."""
 
     objective: str
     known: list[str] = Field(max_length=8)

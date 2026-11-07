@@ -1,0 +1,9 @@
+"""Every agent the orchestrator can choose, by name. To add one, define it in its
+own file and list it here."""
+
+from app.agents.base import Agent, Findings, ToolCall, run_agent
+from app.agents.services import services_agent
+
+AGENTS: dict[str, Agent] = {agent.name: agent for agent in [services_agent]}
+
+__all__ = ["AGENTS", "Agent", "Findings", "ToolCall", "run_agent"]
