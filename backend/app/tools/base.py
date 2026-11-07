@@ -1,0 +1,48 @@
+"""What every tool is, and the one way to run one.
+
+A tool does one piece of work for an agent. Agents list the tools they may use
+(app/agents/); the orchestrator never sees tools. See docs/specs/"Agent Loop.md" §3.
+"""
+
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any, Literal
+
+logger = logging.getLogger("virgil.tools")
+
+
+@dataclass(frozen=True)
+class ToolResult:
+    # The tool ran. Not whether what it checked is healthy: Qdrant being down is
+    # ok=True with that in `content`. False only when the tool itself failed.
+    ok: bool
+    content: dict[str, Any] | None = None
+    error: str | None = None
+
+
+@dataclass(frozen=True)
+class Tool:
+    # What the model sees and what gets saved, so it stays put when the function
+    # is renamed.
+    name: str
+    # The model chooses from this line, so it has to say what the tool answers.
+    description: str
+    # JSON schema for the arguments.
+    args_schema: dict[str, Any]
+    run: Callable[..., Awaitable[dict[str, Any]]]
+    # Changes something. Only agents that are allowed to act get these.
+    mutating: bool
+    # Where its evidence comes from: a live observation or written-down knowledge.
+    provenance: Literal["observed", "documented"]
+
+
+async def run_tool(tool: Tool, args: dict[str, Any]) -> ToolResult:
+    """Run a tool. A failure comes back as a result, never an exception, so the
+    next decision can see it and try something else. Bad arguments fail the same
+    way. Stop still passes through: cancellation isn't an Exception."""
+    try:
+        return ToolResult(ok=True, content=await tool.run(**args))
+    except Exception as exc:
+        logger.exception("tool %s failed", tool.name)
+        return ToolResult(ok=False, error=f"{type(exc).__name__}: {exc}")
