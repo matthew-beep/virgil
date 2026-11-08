@@ -362,9 +362,10 @@ export interface components {
         };
         /**
          * Decision
-         * @description The form a turn's decision call fills in. Its JSON schema limits what the
-         *     model can output; what each field means is in the instructions
-         *     (app/orchestrator/decision.py). See docs/specs/Orchestrator.md §3.
+         * @description The form a turn's decision call fills in, as saved and streamed. The call
+         *     itself uses a stricter subclass that limits next_action to real agents; what
+         *     each field means is in the instructions (app/agents/orchestrator.py). See
+         *     docs/specs/Orchestrator.md §3.
          */
         Decision: {
             /** Objective */
@@ -374,7 +375,7 @@ export interface components {
             /** Unknown */
             unknown: string[];
             /** Next Action */
-            next_action: "ask_user" | null;
+            next_action: string | null;
             /** Confidence */
             confidence: number;
         };

@@ -19,16 +19,18 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 
 class Decision(BaseModel):
-    """The form a turn's decision call fills in. Its JSON schema limits what the
-    model can output; what each field means is in the instructions
-    (app/agents/orchestrator.py). See docs/specs/Orchestrator.md §3."""
+    """The form a turn's decision call fills in, as saved and streamed. The call
+    itself uses a stricter subclass that limits next_action to real agents; what
+    each field means is in the instructions (app/agents/orchestrator.py). See
+    docs/specs/Orchestrator.md §3."""
 
     objective: str
     known: list[str] = Field(max_length=8)
     unknown: list[str] = Field(max_length=8)
-    # Only shown so far: `ask_user` doesn't change the reply yet. Agents arrive
-    # in Phase 2.
-    next_action: Literal["ask_user"] | None
+    # An agent's name, "ask_user", or None. A plain string here because saved rows
+    # outlive the agent list; which names the model may choose is set on the
+    # decision call itself (app/agents/orchestrator.py), from the registry.
+    next_action: str | None
     confidence: float
 
 

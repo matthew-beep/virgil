@@ -12,12 +12,14 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
+from typing import Literal
 from uuid import UUID
 
 import openai
 from pydantic import ValidationError
 
 from app import llm
+from app.agents import AGENTS
 from app.db import get_sessionmaker
 from app.event_log import record_event
 from app.models import DecisionLog
@@ -31,6 +33,17 @@ WRITE_TIMEOUT_S = 5
 
 # A form that hits this comes back as cut-off JSON, which fails validation.
 MAX_TOKENS = 400
+
+# What the model may choose: a registered agent, ask_user, or null.
+ACTIONS = (*AGENTS, "ask_user")
+
+
+class _Form(Decision):
+    """The form as the model fills it in. Its JSON schema becomes llama-server's
+    grammar, so next_action can only be a real agent: adding one to the registry
+    is all it takes to make it choosable."""
+
+    next_action: Literal[ACTIONS] | None
 
 # Goes at the end of the latest message, so the decision and reply prompts match
 # up to there and the reply can reuse the prompt cache (§3.2).
@@ -74,7 +87,7 @@ async def decide(
 
     start = time.perf_counter()
     try:
-        raw, timings = await llm.complete_json(messages, Decision.model_json_schema(), MAX_TOKENS)
+        raw, timings = await llm.complete_json(messages, _Form.model_json_schema(), MAX_TOKENS)
     except openai.APIError as exc:
         logger.warning("decision call failed: %s", exc)
         error = {"error_type": type(exc).__name__, "error": str(exc)}
@@ -96,7 +109,7 @@ async def decide(
     )
 
     try:
-        decision = Decision.model_validate_json(raw)
+        decision = _Form.model_validate_json(raw)
     except ValidationError as exc:
         logger.warning("decision form didn't parse: %s", exc)
         record_event(

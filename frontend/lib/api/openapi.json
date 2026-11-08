@@ -942,7 +942,7 @@
         "type": "object"
       },
       "Decision": {
-        "description": "The form a turn's decision call fills in. Its JSON schema limits what the\nmodel can output; what each field means is in the instructions\n(app/orchestrator/decision.py). See docs/specs/Orchestrator.md \u00a73.",
+        "description": "The form a turn's decision call fills in, as saved and streamed. The call\nitself uses a stricter subclass that limits next_action to real agents; what\neach field means is in the instructions (app/agents/orchestrator.py). See\ndocs/specs/Orchestrator.md \u00a73.",
         "properties": {
           "objective": {
             "title": "Objective",
@@ -967,7 +967,6 @@
           "next_action": {
             "anyOf": [
               {
-                "const": "ask_user",
                 "type": "string"
               },
               {
