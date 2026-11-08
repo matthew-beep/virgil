@@ -45,12 +45,20 @@ class _Form(Decision):
 
     next_action: Literal[ACTIONS] | None
 
+
+# One line per registered agent: the orchestrator chooses from its description.
+AGENT_LIST = "\n".join(f"- {agent.name}: {agent.description}" for agent in AGENTS.values())
+
 # Goes at the end of the latest message, so the decision and reply prompts match
-# up to there and the reply can reuse the prompt cache (§3.2).
-INSTRUCTIONS = """
+# up to there and the reply can reuse the prompt cache (§3.2). The agent list
+# only changes on restart, so it doesn't break the cache between turns.
+INSTRUCTIONS = f"""
 
 ---
 Decide the next step for this turn. Don't answer the user here.
+
+Agents you can send work to:
+{AGENT_LIST}
 
 Fill in:
 - objective: what the user wants, in one line.
@@ -59,11 +67,17 @@ Fill in:
 - unknown: facts you'd have to ask for or look up to answer well. If you
   already know it, it isn't unknown. Don't list things that wouldn't
   change the answer, or questions about your own abilities.
-- next_action: "ask_user" only if you can't give a useful answer without
-  something only the user can tell you. Otherwise null.
+- next_action: an agent's name if you need something it can find out.
+  "ask_user" only if you can't give a useful answer without something
+  only the user can tell you. Otherwise null.
 - confidence: 0 to 1, how sure you are that you can answer well with what
   you have now. Use under 0.7 if the request is ambiguous or you're
-  missing something you need."""
+  missing something you need.
+
+Rules:
+- Current state (is it up, is it running, what's loaded) always needs an
+  agent. Never answer that from memory or from earlier in the conversation.
+- General knowledge questions need no agent."""
 
 
 @dataclass
