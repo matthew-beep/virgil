@@ -43,7 +43,24 @@ This is everything the existing docs say about it:
 12. How much data is there? That decides how long a first index takes and whether Qdrant's size becomes a concern.
 13. How do permissions work? Immich and Seafile have their own auth, which the architecture doc leaves unresolved.
 
-## 3. What comes first
+## 3. Leads from image chat (Nov 8, 2026)
+
+These are leads, not decisions. They come from planning image attachments in chat, which shares most of its machinery with the library. Checked on Nov 8, 2026: llama-server's `/props` reports `Qwen3.6-35B-A3B-UD-Q4_K_M.gguf` with `vision: true, video: true, audio: false`.
+
+**Q11, which model captions images.** The Qwen3.6 already on central can, since vision is enabled; no second model is needed. Chat attachments need the same step (caption an image once, store the caption, send the caption instead of the image for older turns), so it should be one shared function, `describe_image(bytes) -> caption`, built for chat first. Chat use shows whether Qwen's captions are good enough before they run over a whole library.
+
+**Audio and video.** The model takes no audio, and video input is frames only, so speech needs a separate transcription step (Whisper: `faster-whisper` or `whisper.cpp`). The same `transcribe(audio) -> text` serves chat video, voice notes, library video and RAG's deferred audio/video ingestion ([RAG](RAG.md) §6).
+
+**Q4 and Q5, what goes in and whether to copy it.** Immich already runs CLIP smart search and face recognition over the photos and has a search API. For photos, the library may be able to query Immich and point at files where they live, rather than captioning and indexing them again. Captioning would then cover only what Immich doesn't: Seafile files, screenshots, documents. This needs checking against the actual Immich version and API before it is relied on, and it ties into Q13 (Immich has its own auth).
+
+**Q10, where indexing runs.** Captioning a few chat images is cheap. A first pass over a library is thousands of vision calls on the GPU that also serves chat and Jellyfin, so it should be a low-priority batch job in idle hours, never on demand (see [Central Idle Freeze](../ops/Central%20Idle%20Freeze.md)). Leaning on Immich for photos (above) shrinks this job and keeps `library_ambient` smaller (Q12).
+
+**Search, then look.** `search_library` finds an item by caption or embedding; for a detail no caption holds ("what's written on the sign?"), the agent then loads the actual image and looks at it. OpenAI-style tool results can't carry images, so the tool returns a reference and the [Agent Loop](Agent%20Loop.md) adds the image as a user-message part on the next round. That is a loop design point to settle when `search_library` is registered.
+
+**Chat attachments vs library items.** This is Q7 for images. Lean: chat attachments belong to a conversation and are stored in Virgil's database; library items are the collections on Immich and Seafile, indexed but not owned by Virgil. A "save to library" action can connect them later.
+
+## 4. What comes first
 
 - [RAG](RAG.md) settles the embedding model, the keyword search approach and the ingestion shape, all of which the library may reuse.
 - The [Agent Loop](Agent%20Loop.md) gives `search_library` something to plug into.
+- Image chat builds `describe_image`, and later Whisper transcription, both of which the library reuses (§3).
