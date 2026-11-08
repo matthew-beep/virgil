@@ -1,17 +1,21 @@
-"""The decision step: one model call that fills in a form before the reply.
+"""The orchestrator: decide what the turn needs, send agents to find it out,
+and hand the evidence to the reply.
 
-The form tracks what a turn is after and what it still needs. For now nothing
-acts on it: it's saved to decision_log and sent to the stream, and the reply is
-unchanged. See docs/specs/Orchestrator.md §2-§5.
+Each decision is one model call that fills in a form. If the form names an
+agent, the agent runs and its findings become evidence for the next decision
+and for the reply. See docs/specs/"Agent Loop.md" §3-§4 and
+docs/specs/Orchestrator.md §2-§5.
 
-Nothing that goes wrong here can cost the reply, so `decide` handles its own
-failures and returns None.
+Nothing that goes wrong here can cost the reply: `decide` handles its own
+failures and returns None, a tool failure is evidence, and a lost row is only
+logged.
 """
 
-import asyncio
+import json
 import logging
 import time
-from dataclasses import dataclass
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
 from typing import Literal
 from uuid import UUID
 
@@ -19,20 +23,20 @@ import openai
 from pydantic import ValidationError
 
 from app import llm
-from app.agents import AGENTS
-from app.db import get_sessionmaker
+from app.agents import AGENTS, Findings, run_agent
+from app.agents.steps import Steps
 from app.event_log import record_event
-from app.models import DecisionLog
+from app.events import Event, decision_event, status_event
 from app.schemas import Decision
 
 logger = logging.getLogger("virgil.decision")
 
-# Longer than this (no free connection, a hung server) and the row is given up
-# on, so the reply doesn't wait behind it. The pool alone would wait 30 s.
-WRITE_TIMEOUT_S = 5
-
 # A form that hits this comes back as cut-off JSON, which fails validation.
 MAX_TOKENS = 400
+
+# Decision calls per turn. At about 2 s each, more would hold up the reply for
+# little gain while there's one agent (Agent Loop §4.2).
+MAX_DECISIONS = 3
 
 # What the model may choose: a registered agent, ask_user, or null.
 ACTIONS = (*AGENTS, "ask_user")
@@ -49,9 +53,10 @@ class _Form(Decision):
 # One line per registered agent: the orchestrator chooses from its description.
 AGENT_LIST = "\n".join(f"- {agent.name}: {agent.description}" for agent in AGENTS.values())
 
-# Goes at the end of the latest message, so the decision and reply prompts match
-# up to there and the reply can reuse the prompt cache (§3.2). The agent list
-# only changes on restart, so it doesn't break the cache between turns.
+# Goes at the end of the latest message, after any evidence, so the decision and
+# reply prompts match up to there and the reply can reuse the prompt cache
+# (Orchestrator §3.2). The agent list only changes on restart, so it doesn't
+# break the cache between turns.
 INSTRUCTIONS = f"""
 
 ---
@@ -77,7 +82,83 @@ Fill in:
 Rules:
 - Current state (is it up, is it running, what's loaded) always needs an
   agent. Never answer that from memory or from earlier in the conversation.
+- If the evidence above already answers it, choose null: don't send an
+  agent for something it has already found out this turn.
 - General knowledge questions need no agent."""
+
+
+@dataclass
+class Evidence:
+    """What the turn's agents found. Lives only for the turn: the tool rows in
+    decision_log hold the same results."""
+
+    findings: list[Findings] = field(default_factory=list)
+    # The decision cap was reached while an agent was still wanted.
+    incomplete: bool = False
+    # All decision calls together: how long the reply waited to start.
+    decision_ms: int = 0
+
+    def text(self) -> str:
+        """The evidence as the model reads it, or "" if there is none."""
+        if not self.findings:
+            return ""
+        lines = ["", "", "---", "Evidence gathered this turn, live from Virgil's tools:"]
+        for findings in self.findings:
+            for call, result in findings.results:
+                if result.ok:
+                    lines.append(f"- {findings.agent} ran {call.name}: {json.dumps(result.content, default=str)}")
+                else:
+                    lines.append(f"- {findings.agent} ran {call.name}, which failed: {result.error}")
+        if self.incomplete:
+            lines.append("The step limit was reached before the work was finished. Say so if it matters.")
+        return "\n".join(lines)
+
+
+def with_evidence(prompt: list[dict], evidence: Evidence) -> list[dict]:
+    """The prompt with the evidence at the end of the latest message. `prompt`
+    isn't changed."""
+    text = evidence.text()
+    if not text:
+        return prompt
+    last = prompt[-1]
+    return [*prompt[:-1], {**last, "content": last["content"] + text}]
+
+
+async def gather_evidence(
+    prompt: list[dict],
+    evidence: Evidence,
+    *,
+    job_id: UUID,
+    user_id: UUID,
+    conversation_id: UUID,
+    message_id: int,
+) -> AsyncIterator[Event]:
+    """The orchestrator loop: decide, run the chosen agent, decide again with what
+    it found, until a decision chooses no agent or MAX_DECISIONS is reached.
+
+    Fills in `evidence` as it goes and yields the turn's events. Each step is
+    saved as it happens, the decision before its agent runs (Agent Loop §5),
+    so a hung tool still leaves a record of what was chosen.
+    """
+    steps = Steps(job_id, user_id, conversation_id, message_id)
+    for n in range(1, MAX_DECISIONS + 1):
+        yield status_event("Deciding…")
+        decided = await decide(with_evidence(prompt, evidence), user_id=user_id, conversation_id=conversation_id)
+        if decided is None:
+            # The reply goes ahead with whatever was found so far.
+            return
+        evidence.decision_ms += decided.latency_ms
+        await steps.save({"kind": "decision", **decided.decision.model_dump()}, decided.latency_ms)
+        yield decision_event(decided.decision, decided.latency_ms)
+
+        action = decided.decision.next_action
+        if action is None or action == "ask_user":
+            return
+        yield status_event(f"Checking {action}…")
+        evidence.findings.append(await run_agent(AGENTS[action], decided.decision.objective, steps))
+        if n == MAX_DECISIONS:
+            # Its agent ran, but no decision will look at the result.
+            evidence.incomplete = True
 
 
 @dataclass
@@ -86,11 +167,10 @@ class Decided:
     latency_ms: int
 
 
-async def decide(
-    prompt: list[dict], *, job_id: UUID, user_id: UUID, conversation_id: UUID, message_id: int
-) -> Decided | None:
-    """Fill in the form for this prompt and save it. `prompt` isn't changed: the
-    reply uses it. None if the call failed or the form didn't parse.
+async def decide(prompt: list[dict], *, user_id: UUID, conversation_id: UUID) -> Decided | None:
+    """Fill in the form for this prompt, which already carries any evidence.
+    `prompt` isn't changed. None if the call failed or the form didn't parse.
+    Saving it is the caller's job.
 
     Stop, the deadline and shutdown still pass through: cancellation isn't an
     Exception, and it cuts the turn short here like anywhere else.
@@ -134,33 +214,7 @@ async def decide(
     record_event(
         "decision.made", **ids, next_action=decision.next_action, confidence=decision.confidence, latency_ms=latency_ms
     )
-    row = DecisionLog(
-        job_id=job_id,
-        round=1,
-        user_id=user_id,
-        conversation_id=conversation_id,
-        message_id=message_id,
-        decision=decision.model_dump(),
-        latency_ms=latency_ms,
-    )
-    await _save(row, ids)
     return Decided(decision, latency_ms)
-
-
-async def _save(row: DecisionLog, ids: dict) -> None:
-    """Write the row in its own short session. A failure is logged and ignored.
-
-    Every Exception, not just SQLAlchemyError: an unreachable database raises a
-    plain OSError or TimeoutError, and neither may reach the reply.
-    """
-    try:
-        async with asyncio.timeout(WRITE_TIMEOUT_S):
-            async with get_sessionmaker()() as session:
-                session.add(row)
-                await session.commit()
-    except Exception as exc:
-        logger.exception("saving the decision failed")
-        record_event("decision.save_failed", "error", **ids, error_type=type(exc).__name__, error=str(exc))
 
 
 def _ms_since(start: float) -> int:

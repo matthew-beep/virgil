@@ -28,9 +28,9 @@ from app.config import get_settings
 from app.context import SYSTEM_PROMPT
 from app.db import get_sessionmaker
 from app.event_log import record_event
-from app.events import Event, decision_event, error_event, status_event
+from app.events import Event, error_event, status_event
 from app.models import Conversation, Message
-from app.agents.orchestrator import decide
+from app.agents.orchestrator import Evidence, gather_evidence, with_evidence
 from app.schemas import ChatRequest
 from app.titles import generate_title, placeholder_title
 
@@ -188,20 +188,26 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
                 prompt_tokens = await _count_prompt(prompt, turn.think)
                 _record(turn, "context.dropped", "warning", messages=dropped)
 
-        # Saved and shown, but it can't change the reply yet. None if it failed:
-        # the reply still goes ahead.
-        yield status_event("Deciding…")
-        decision_ms: int | None = None
-        decided = await decide(
+        # The orchestrator loop: decisions, and any agents they choose. Whatever
+        # goes wrong in it, the reply still goes ahead with what was found.
+        evidence = Evidence()
+        async for event in gather_evidence(
             prompt,
+            evidence,
             job_id=turn.job_id,
             user_id=turn.user_id,
             conversation_id=turn.conversation_id,
             message_id=turn.message_id,
-        )
-        if decided:
-            decision_ms = decided.latency_ms
-            yield decision_event(decided.decision, decided.latency_ms)
+        ):
+            yield event
+        decision_ms = evidence.decision_ms or None
+        # Evidence at the end of the latest message, as in the decision calls,
+        # so the reply reuses their prompt cache up to there.
+        prompt = with_evidence(prompt, evidence)
+        if evidence.findings:
+            # Counted again so the thinking budget and the served-vs-counted check
+            # include it.
+            prompt_tokens = await _count_prompt(prompt, turn.think)
 
         budget = _thinking_budget(prompt_tokens) if turn.think else None
         async for event in llm.stream_chat(prompt, turn.think, budget):

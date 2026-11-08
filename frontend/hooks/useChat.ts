@@ -360,7 +360,11 @@ function fromSaved(m: Message): ChatMessage {
     key: String(m.id),
     role: m.role,
     content: m.content,
-    decisions: m.decisions as TurnDecision[],
+    // Only decisions for now: a turn's tool rows get their own rendering later
+    // (Agent Loop §4.1 step 6). A row without `kind` is a decision.
+    decisions: (m.decisions as TurnDecision[]).filter(
+      (d) => ((d.decision as { kind?: string }).kind ?? "decision") === "decision",
+    ),
     stopped: m.stopped,
     truncated: m.truncated,
   };

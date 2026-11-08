@@ -150,10 +150,11 @@ class Job(Base):
 
 
 class DecisionLog(Base):
-    """One decision a turn made, and why: the form the model filled in.
+    """One step a turn took: a decision (the form the model filled in) or a tool
+    run. `decision["kind"]` says which; a row without it is a decision.
 
-    See docs/specs/Orchestrator.md §4. Written right after the decision call;
-    the event log records what happened, this records the reasoning.
+    See docs/specs/"Agent Loop.md" §3.6. Written as each step happens; the event
+    log records what happened, this records the reasoning and the evidence.
     """
 
     __tablename__ = "decision_log"
@@ -169,14 +170,14 @@ class DecisionLog(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
     # The turn.
     job_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("jobs.id"))
-    # Which decision within the turn. Always 1 until the loop has more rounds.
+    # The step's order within the turn, counting decisions and tool runs alike.
     round: Mapped[int]
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
     # SET NULL, not CASCADE: a deleted conversation's decisions stay as history.
     conversation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("conversations.id", ondelete="SET NULL"))
     # The question this turn answers. Regenerate gives two jobs the same one.
     message_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("messages.id", ondelete="SET NULL"))
-    # The whole form, so changing the form needs no migration.
+    # The whole step as JSON, so changing the form or adding a kind needs no migration.
     decision: Mapped[dict] = mapped_column(JSONB)
     latency_ms: Mapped[int]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

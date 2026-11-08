@@ -6,11 +6,19 @@ call. Model-loop agents ask the model, and arrive with slice 2.
 See docs/specs/"Agent Loop.md" §3.
 """
 
+import json
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.agents.steps import Steps
 from app.tools import Tool, ToolResult, run_tool
+
+# A tool result longer than this, as JSON, is cut before it's saved or shown to
+# the model. A safety net for now: get_service_health's is ~150 characters.
+# The real limit is open (Agent Loop §9).
+MAX_RESULT_CHARS = 4000
 
 
 @dataclass(frozen=True)
@@ -48,12 +56,13 @@ class Agent:
             raise ValueError(f"{self.name}: set exactly one of choose or instructions")
 
 
-async def run_agent(agent: Agent, query: str) -> Findings:
-    """Run an agent on a query. Fixed agents only for now.
+async def run_agent(agent: Agent, query: str, steps: Steps) -> Findings:
+    """Run an agent on a query, saving each tool run as a step. Fixed agents only
+    for now.
 
-    The loop runs the tools, not the agent, so every step goes through one place:
-    step 4 adds saving each one and yielding its event here. A call to a tool
-    outside the agent's list is refused, so its list is what it's allowed to do.
+    The loop runs the tools, not the agent, so every step goes through one place.
+    A call to a tool outside the agent's list is refused, so its list is what
+    it's allowed to do.
     """
     if agent.choose is None:
         raise NotImplementedError("model-loop agents arrive with slice 2")
@@ -61,10 +70,34 @@ async def run_agent(agent: Agent, query: str) -> Findings:
     results = []
     for call in agent.choose(query):
         tool = allowed.get(call.name)
+        start = time.perf_counter()
         result = (
             await run_tool(tool, call.args)
             if tool
             else ToolResult(ok=False, error=f"{call.name} isn't one of {agent.name}'s tools")
         )
+        result = ToolResult(ok=result.ok, content=trim(result.content), error=result.error)
+        await steps.save(
+            {
+                "kind": "tool",
+                "agent": agent.name,
+                "name": call.name,
+                "args": call.args,
+                "ok": result.ok,
+                "result": result.content,
+                "error": result.error,
+            },
+            int((time.perf_counter() - start) * 1000),
+        )
         results.append((call, result))
     return Findings(agent=agent.name, results=results)
+
+
+def trim(content: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The result as is, or cut to MAX_RESULT_CHARS of its JSON if it's longer."""
+    if content is None:
+        return None
+    text = json.dumps(content, default=str)
+    if len(text) <= MAX_RESULT_CHARS:
+        return content
+    return {"truncated": True, "chars": len(text), "start": text[:MAX_RESULT_CHARS]}
