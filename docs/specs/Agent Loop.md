@@ -212,6 +212,28 @@ A proposal for grouping the tools the docs already plan. Nothing here is built, 
 - **`page_agent` produces something** rather than gathering evidence, changes only Virgil's own data, and is too slow for a chat turn. It would run as a background job, which is presumably what the design's errands are.
 - **Agents can feed each other.** "Make me a page on transformers" could be a research job where `web_search_agent` and `docs_agent` gather sources and `page_agent` writes from their findings.
 
+### 6.1 Several agents in one turn
+
+Not built: there's no use case yet, and with one agent there's nothing to test. Slice 1 runs one agent per decision, and a turn can already chain them (x, then y) up to the step cap. Each decision sees all the evidence so far, so a later choice can depend on an earlier result.
+
+**Several agents from one decision.** `next_action` would become a list of agent names, `"ask_user"` or null, with a small maximum (about 3) and duplicates dropped in code. The chosen agents run in parallel (`asyncio.gather`; `run_tool` never raises, so one failing can't stop the others), and the next decision sees all their results. Compared with one per decision, that saves a decision call (about 2 s) per extra agent, and the wait is the slowest agent rather than the sum.
+
+- Tool rows still take the next `round` each, numbered in list order rather than finish order, so a turn reads the same every time. `decision_log` doesn't change.
+- Saved rows would hold a list in new rows and a string in old ones, so the dropdown reads both.
+- Agents chosen together can't use each other's results: neither exists yet. The list is for independent lookups; anything that needs another agent's result goes in the next decision.
+- Test it like step 3 (§4.1): real messages through the decision call, checking which combinations it picks, once there's a second agent.
+
+**Passing values between agents.** Sharing always means an order: x runs, then y.
+
+| Option | How it works | When |
+|---|---|---|
+| **The orchestrator writes it into the query** | Decision 2 sees x's result and writes y's query with the value in it: "Qdrant is unreachable (ConnectError). Check its container and recent logs." Needs a `query` field on the form; slice 1 passes `objective` | The default. Agents stay isolated with one self-contained question (Orchestrator §7.4) |
+| **The agent also gets the evidence** | `run_agent(agent, query, evidence)`. A fixed agent reads exact values in code; a model-loop agent gets them in its prompt | When an exact value (an ID, a path, a container name) must arrive unchanged rather than be copied by the model |
+| A plan in one decision ("x, then y using x's `container_id`") | The model writes steps with links between them | Avoid: a new thing to get wrong, and the loop already handles order |
+| A shared scratchpad agents read and write | Turn-level state outside the evidence | Avoid: hidden state, so a turn can no longer be read from its rows |
+
+The evidence list from slice 1 is what the second option would pass in, so neither of the first two needs a redesign.
+
 ## 7. Slice 2: real infrastructure on central
 
 Adds `infra_agent`, the first model-loop agent, with `get_container_stats` and `get_host_metrics` from Phase 3. It needs a source on central:
