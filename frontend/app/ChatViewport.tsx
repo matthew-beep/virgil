@@ -11,6 +11,10 @@ export type ChatViewportHandle = {
 
 // Within this many px of the bottom counts as "at the bottom".
 const NEAR_BOTTOM = 80;
+// Jump to latest shows only when scrolled up further than this.
+const SHOW_JUMP = 160;
+// A panel the user toggles may animate for this long (the reasoning pill: 380ms).
+const TOGGLE_MS = 450;
 
 // The scrolling message list. Follows new content only while the user is
 // following: scrolling up (any amount) stops it, scrolling back to the bottom
@@ -32,8 +36,8 @@ export default function ChatViewport({ ref, children }: { ref: Ref<ChatViewportH
   const lastHeight = useRef(0);
   // Content grew below while not following: label the button "New messages".
   const grewBelow = useRef(false);
-  // The user just opened or closed a Thinking panel: the next resize is theirs.
-  const userToggle = useRef(false);
+  // The user just opened or closed a panel: resizes until this time are theirs.
+  const userToggleUntil = useRef(0);
 
   const [jump, setJump] = useState<null | "latest" | "new">(null);
 
@@ -41,7 +45,7 @@ export default function ChatViewport({ ref, children }: { ref: Ref<ChatViewportH
   function sync() {
     const el = scrollerRef.current;
     if (!el) return;
-    const show = !following.current && distanceFromBottom(el) > NEAR_BOTTOM;
+    const show = !following.current && distanceFromBottom(el) > SHOW_JUMP;
     setJump(show ? (grewBelow.current ? "new" : "latest") : null);
   }
 
@@ -83,9 +87,8 @@ export default function ChatViewport({ ref, children }: { ref: Ref<ChatViewportH
       if (!scrollerRef.current) return;
       const grew = el.scrollHeight > lastHeight.current;
       lastHeight.current = el.scrollHeight;
-      if (userToggle.current) {
+      if (performance.now() < userToggleUntil.current) {
         // Don't move what the user just opened; keep following only if still at the bottom.
-        userToggle.current = false;
         following.current = distanceFromBottom(el) < NEAR_BOTTOM;
       } else if (following.current) {
         scrollToTop(el.scrollHeight);
@@ -117,11 +120,10 @@ export default function ChatViewport({ ref, children }: { ref: Ref<ChatViewportH
   }
 
   function handleClickCapture(e: React.MouseEvent) {
-    if (!(e.target as Element).closest("summary")) return;
-    userToggle.current = true;
-    // The resize lands in the next frame's ResizeObserver pass; clear the flag
-    // after it in case the toggle didn't change the content's height.
-    requestAnimationFrame(() => requestAnimationFrame(() => (userToggle.current = false)));
+    // <summary> panels open at once; [data-toggle] ones animate, so the window
+    // covers every resize of the animation.
+    if (!(e.target as Element).closest("summary, [data-toggle]")) return;
+    userToggleUntil.current = performance.now() + TOGGLE_MS;
   }
 
   function jumpToLatest() {
@@ -141,7 +143,7 @@ export default function ChatViewport({ ref, children }: { ref: Ref<ChatViewportH
         </div>
       </div>
       {jump && (
-        <button type="button" className="btn jump-latest" onClick={jumpToLatest}>
+        <button type="button" className="jump-latest" onClick={jumpToLatest}>
           {jump === "new" ? "New messages" : "Jump to latest"} ↓
         </button>
       )}

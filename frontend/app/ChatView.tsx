@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -15,6 +15,7 @@ import type { DoneEvent } from "@/lib/api";
 import ChatViewport, { type ChatViewportHandle } from "./ChatViewport";
 import { formatWhen } from "./formatWhen";
 import Rise, { riseFrom, riseTo, riseTransition } from "./Rise";
+import stripLeadColons from "./stripLeadColons";
 
 // The chat panel. Rendered by app/c/layout.tsx, not the page, so it stays mounted
 // when the URL changes from /c/new to /c/{id} mid-reply (see hooks/useChat.ts).
@@ -28,7 +29,6 @@ export default function ChatView() {
   );
 
   const [input, setInput] = useState("");
-  const [think, setThink] = useState(false);
   const viewportRef = useRef<ChatViewportHandle>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // Set on send; the layout effect below anchors the new turn once it renders.
@@ -61,6 +61,20 @@ export default function ChatView() {
   const summary = useConversations().data?.find((c) => c.id === conversationId);
   const title = summary?.title ?? (conversationId === "new" ? "New chat" : "");
 
+  // A follow-up chip puts its text in the composer, ready to edit or send.
+  function fillComposer(text: string) {
+    setInput(text);
+    const el = inputRef.current;
+    if (!el) return;
+    el.focus();
+    requestAnimationFrame(() => el.setSelectionRange(text.length, text.length));
+  }
+
+  // Follow-ups come from what the latest reply's last decision still didn't know.
+  const last = messages[messages.length - 1];
+  const followUps =
+    !streaming && last?.role === "assistant" && !last.error ? (last.decisions?.at(-1)?.decision.unknown ?? []) : [];
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (streaming) {
@@ -73,7 +87,8 @@ export default function ChatView() {
     setInput("");
     // Not sent (a reply is already running, or the message is too long): put the
     // text back, unless the user has started typing something else.
-    send(text, think).then((sent) => {
+    // Thinking is off: the composer no longer offers it (the backend still supports it).
+    send(text, false).then((sent) => {
       if (!sent) setInput((current) => current || text);
     });
   }
@@ -118,6 +133,8 @@ export default function ChatView() {
                       msg={msg}
                       streaming={streaming && msg === messages[messages.length - 1]}
                       reconnecting={reconnecting && msg === messages[messages.length - 1]}
+                      followUps={msg === last ? followUps : []}
+                      onFollowUp={fillComposer}
                     />
                   ),
                 )}
@@ -128,7 +145,7 @@ export default function ChatView() {
             <div className="regenerate">
               {/* A live failure already shows its error on the reply above. */}
               {messages[messages.length - 1].role === "user" && <span className="error">No reply was saved.</span>}
-              <button type="button" className="btn" onClick={() => send("", think, { regenerate: true })}>
+              <button type="button" className="btn" onClick={() => send("", false, { regenerate: true })}>
                 Regenerate
               </button>
             </div>
@@ -154,10 +171,6 @@ export default function ChatView() {
               aria-label="Message"
               autoFocus
             />
-            <label className="toggle">
-              <input type="checkbox" checked={think} onChange={(e) => setThink(e.target.checked)} />
-              think
-            </label>
             {streaming ? (
               <button type="submit" className="btn">
                 Stop
@@ -197,14 +210,20 @@ function AssistantMessage({
   msg,
   streaming,
   reconnecting,
+  followUps,
+  onFollowUp,
 }: {
   msg: ChatMessage;
   streaming: boolean;
   reconnecting: boolean;
+  followUps: string[];
+  onFollowUp: (text: string) => void;
 }) {
+  // The margin rule marks a reply filed to a page; nothing files one yet, so add
+  // the `filed` class here once messages carry that.
   return (
     <motion.div className="assistant" initial={arrival(msg)} animate={riseTo} transition={riseTransition}>
-      {msg.decisions?.map((step, i) => <DecisionPanel key={i} step={step} />)}
+      {msg.decisions?.map((step, i) => <ReasoningSummary key={i} step={step} />)}
       {msg.thinking && (
         <details className="thinking" open={streaming && !msg.content}>
           <summary>Thinking</summary>
@@ -213,7 +232,7 @@ function AssistantMessage({
       )}
       {msg.content ? (
         <div className="md">
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={[remarkGfm, stripLeadColons]}>{msg.content}</ReactMarkdown>
         </div>
       ) : (
         streaming && !msg.thinking && !msg.status && <div className="stats">…</div>
@@ -229,46 +248,80 @@ function AssistantMessage({
       )}
       {msg.error && <div className="error">{msg.error}</div>}
       {msg.stats && <StatsLine stats={msg.stats} />}
+      {followUps.length > 0 && (
+        <div className="follow-ups">
+          {followUps.map((text, i) => (
+            <button key={i} type="button" className="follow-up" onClick={() => onFollowUp(text)}>
+              {text}
+            </button>
+          ))}
+        </div>
+      )}
     </motion.div>
   );
 }
 
-function DecisionPanel({ step }: { step: TurnDecision }) {
+// One pill line before the answer; opens (no card) onto the plan on a left rule.
+// A button and a grid-rows transition rather than <details>, so it can animate open.
+function ReasoningSummary({ step }: { step: TurnDecision }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
   const { objective, known = [], unknown = [], next_action, confidence } = step.decision;
+  const pill = [
+    `Planned in ${(step.latency_ms / 1000).toFixed(1)}s`,
+    `${unknown.length} open ${unknown.length === 1 ? "question" : "questions"}`,
+    confidence != null && `confidence ${confidence}`,
+  ].filter(Boolean);
   return (
-    <details className="thinking">
-      <summary>Decided in {(step.latency_ms / 1000).toFixed(1)}s</summary>
-      <div className="decision">
-        {objective && <p className="decision-objective">{objective}</p>}
-        {unknown.length > 0 && (
-          <section>
-            <h4>Still unknown</h4>
-            <ul>
-              {unknown.map((item, i) => (
-                <li key={i}>{item}</li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {known.length > 0 && (
-          <details>
-            <summary>
-              {known.length} known {known.length === 1 ? "fact" : "facts"}
-            </summary>
-            <ul>
-              {known.map((item, i) => (
-                <li key={i}>{item}</li>
-              ))}
-            </ul>
-          </details>
-        )}
-        <p className="decision-meta">
-          {/* Nothing acts on ask_user yet: the reply went ahead anyway. */}
-          {next_action === "ask_user" && "wanted to ask you first · "}
-          {confidence != null && `confidence ${confidence}`}
-        </p>
+    <div className={`reasoning${open ? " open" : ""}`}>
+      <button
+        type="button"
+        className="reasoning-pill"
+        data-toggle
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {pill.join(" · ")}
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      <div className="reasoning-body" id={id} inert={!open}>
+        <div>
+          <div className="reasoning-rule">
+            {objective && (
+              <section>
+                <h4>Task</h4>
+                <p>{objective}</p>
+              </section>
+            )}
+            {unknown.length > 0 && (
+              <section>
+                <h4>Still open</h4>
+                <ul>
+                  {unknown.map((item, i) => (
+                    <li key={i}>{item}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {known.length > 0 && (
+              <section>
+                <h4>Known</h4>
+                <ul>
+                  {known.map((item, i) => (
+                    <li key={i}>{item}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {/* Nothing acts on ask_user yet: the reply went ahead anyway. */}
+            {next_action === "ask_user" && <p className="reasoning-note">Wanted to ask you first.</p>}
+          </div>
+        </div>
       </div>
-    </details>
+    </div>
   );
 }
 

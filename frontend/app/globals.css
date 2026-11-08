@@ -52,6 +52,11 @@ label:has(input:focus-visible) {
   outline-offset: 2px;
 }
 
+/* Clicked controls keep focus but show no ring; only keyboard focus does. */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
 /* ---- Layers, bottom to top: art, container, side glass, cards, keys and pills ---- */
 
 .art-layer {
@@ -1068,7 +1073,6 @@ label:has(input:focus-visible) {
   justify-content: space-between;
   gap: 12px;
   padding: 16px 20px 14px;
-  border-bottom: 1px solid var(--line);
 }
 
 .chat-title {
@@ -1091,17 +1095,26 @@ label:has(input:focus-visible) {
 
 /* Reading column, centered in the card; the scrollbar stays at the card edge.
    A size container so the last turn can be one screen tall (100cqh = content box).
-   The mask eases text out at the bottom, and is no taller than the bottom padding
-   so it never dims text scrolled to the end. */
+   The mask fades text out under the header (36px) and above the composer (130px).
+   Each fade is no taller than the padding on its side, so text scrolled to either
+   end is never dimmed. */
 .messages {
+  --fade-top: 36px;
+  --fade-bottom: 130px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 24px max(24px, calc((100% - var(--reading-w)) / 2));
+  padding: var(--fade-top) max(24px, calc((100% - var(--reading-w)) / 2)) var(--fade-bottom);
   display: flex;
   flex-direction: column;
   container-type: size;
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent
+  );
 }
 
 .messages-col {
@@ -1123,12 +1136,33 @@ label:has(input:focus-visible) {
   min-height: 100cqh;
 }
 
-.btn.jump-latest {
+/* A glass pill floating over the fade above the composer, centered on the column. */
+.jump-latest {
   position: absolute;
-  bottom: 14px;
+  bottom: 88px;
   left: 50%;
-  transform: translateX(-50%);
   z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--card-glass);
+  backdrop-filter: var(--blur-card);
+  box-shadow: inset 0 1px 0 var(--highlight), var(--shadow-float);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-shadow: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translateX(-50%);
+  transition: transform var(--t-press) var(--ease);
+}
+
+.jump-latest:active {
+  transform: translate(-50%, 1px);
 }
 
 .empty {
@@ -1151,13 +1185,132 @@ label:has(input:focus-visible) {
   white-space: pre-wrap;
 }
 
-/* Anything Virgil wrote: Newsreader, a margin rule, and a mono line under it. */
+/* Anything Virgil wrote: Newsreader, and a mono line under it. */
 .assistant {
   align-self: stretch;
+  color: var(--ink-soft);
+  font: 400 17px/1.6 var(--font-serif);
+}
+
+/* Only a reply filed to a page keeps the margin rule. */
+.assistant.filed {
   padding: 2px 0 2px 20px;
   box-shadow: inset 2px 0 0 var(--rule);
-  color: var(--ink-soft);
-  font: 400 18px/1.55 var(--font-serif);
+}
+
+/* The plan, collapsed to one pill line before the answer. */
+.reasoning {
+  margin-bottom: 12px;
+}
+
+.reasoning-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--wash);
+  color: var(--muted);
+  font: 400 10.5px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color var(--t-hover) var(--ease);
+}
+
+.reasoning-pill:hover {
+  color: var(--ink);
+}
+
+.reasoning-pill svg {
+  transition: transform 380ms var(--ease);
+}
+
+.reasoning.open .reasoning-pill svg {
+  transform: rotate(180deg);
+}
+
+/* Opens by animating the row from 0fr to 1fr; the inner div clips. */
+.reasoning-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 380ms var(--ease);
+}
+
+.reasoning.open .reasoning-body {
+  grid-template-rows: 1fr;
+}
+
+.reasoning-body > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reasoning-body,
+  .reasoning-pill svg {
+    transition: none;
+  }
+}
+
+.reasoning-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 2px 0 2px 14px;
+  box-shadow: inset 2px 0 0 var(--rule);
+  color: var(--muted);
+  font: 400 13px/1.55 var(--font-ui);
+}
+
+.reasoning-rule h4,
+.reasoning-rule p,
+.reasoning-rule ul {
+  margin: 0;
+}
+
+.reasoning-rule h4 {
+  margin-bottom: 2px;
+  font: 400 9.5px/1.4 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.reasoning-rule ul {
+  padding-left: 14px;
+}
+
+/* Follow-ups under the latest reply: what the plan still didn't know. */
+.follow-ups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.follow-up {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--virgil-fill);
+  color: var(--virgil-text);
+  font: 400 13px/1 var(--font-ui);
+  text-shadow: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform var(--t-press) var(--ease);
+}
+
+.follow-up:active {
+  transform: translateY(1px);
 }
 
 /* Reasoning reads like a trace: a mono line that opens onto a well. */
@@ -1205,42 +1358,6 @@ label:has(input:focus-visible) {
   background: var(--wash);
   color: var(--body);
   white-space: pre-wrap;
-}
-
-/* A saved decision, readable: what the turn is after, then what it's missing. */
-.thinking .decision {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  white-space: normal;
-}
-
-.decision p,
-.decision h4,
-.decision ul {
-  margin: 0;
-}
-
-.decision ul {
-  margin-top: 4px;
-  padding-left: 14px;
-}
-
-.decision h4 {
-  font: 400 9.5px/1.4 var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.decision-objective {
-  color: var(--ink);
-  font: 400 15px/1.5 var(--font-serif);
-}
-
-.decision-meta {
-  font: 400 10.5px/1.4 var(--font-mono);
-  color: var(--muted);
 }
 
 /* Timings and token counts are mono. */
@@ -1297,13 +1414,14 @@ label:has(input:focus-visible) {
   margin-top: 0.25em;
 }
 
+/* Headings and bold lead-ins: weight 500 in ink (colons stripped in stripLeadColons). */
 .md h1,
 .md h2,
 .md h3,
 .md h4 {
   margin: 1.2em 0 0.5em;
   color: var(--ink);
-  font-weight: 400;
+  font-weight: 500;
   line-height: 1.3;
 }
 
@@ -1327,7 +1445,7 @@ label:has(input:focus-visible) {
 
 .md strong {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .md blockquote {
@@ -1489,10 +1607,6 @@ label:has(input:focus-visible) {
 
 .btn:active {
   transform: translateY(1px);
-}
-
-.btn.jump-latest:active {
-  transform: translate(-50%, 1px);
 }
 
 /* The primary key: cream, one per view. */
