@@ -1198,88 +1198,282 @@ label:has(input:focus-visible) {
   box-shadow: inset 2px 0 0 var(--rule);
 }
 
-/* The plan, collapsed to one pill line before the answer. */
-.reasoning {
-  margin-bottom: 12px;
+/* ---- Work trace: one block per turn above the reply (app/TurnTrace.tsx) ---- */
+.trace {
+  margin-bottom: 14px;
 }
 
-.reasoning-pill {
+/* Collapsed, the whole trace is this one line. */
+.trace-head {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 24px;
-  padding: 0 10px;
+  height: 28px;
+  padding: 0 12px 0 9px;
   border: 0;
   border-radius: var(--r-pill);
   background: var(--wash);
   color: var(--muted);
-  font: 400 10.5px/1 var(--font-mono);
-  font-variant-numeric: tabular-nums;
+  font: 400 11px/1 var(--font-mono);
   cursor: pointer;
   transition: color var(--t-hover) var(--ease);
 }
 
-.reasoning-pill:hover {
+.trace-head:hover:not(:disabled) {
   color: var(--ink);
 }
 
-.reasoning-pill svg {
-  transition: transform 380ms var(--ease);
+.trace-head:disabled {
+  cursor: default;
 }
 
-.reasoning.open .reasoning-pill svg {
-  transform: rotate(180deg);
+.trace-head svg {
+  transition: transform 300ms var(--ease);
+}
+
+.trace.open .trace-head svg {
+  transform: rotate(90deg);
+}
+
+.trace-working {
+  color: var(--ink);
+}
+
+.trace-time {
+  color: var(--muted);
+  font: 400 10.5px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.trace-pulse {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--virgil);
+  animation: trace-pulse 1s ease-in-out infinite;
+}
+
+.trace-pulse.small {
+  width: 6px;
+  height: 6px;
 }
 
 /* Opens by animating the row from 0fr to 1fr; the inner div clips. */
-.reasoning-body {
+.trace-body {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 380ms var(--ease);
+  opacity: 0;
+  transition:
+    grid-template-rows 420ms var(--ease),
+    opacity 260ms var(--ease);
 }
 
-.reasoning.open .reasoning-body {
+.trace.open .trace-body {
   grid-template-rows: 1fr;
+  opacity: 1;
 }
 
-.reasoning-body > div {
+.trace-body > div {
   min-height: 0;
   overflow: hidden;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .reasoning-body,
-  .reasoning-pill svg {
-    transition: none;
+/* The turn's rule runs down the left; an agent's steps sit one level in, with
+   their own guide. */
+.trace-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 12px 0 2px;
+  list-style: none;
+}
+
+.trace-step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-left: 2px;
+  padding-left: 16px;
+  box-shadow: inset 2px 0 0 var(--rule);
+  animation: trace-rise 320ms var(--ease);
+}
+
+.trace-step[data-depth="1"] {
+  padding-left: 36px;
+}
+
+.trace-step[data-depth="1"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 14px;
+  width: 1.5px;
+  background: var(--line-strong);
+}
+
+.trace-actor,
+.trace-tool,
+.trace-arrow {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px 10px;
+}
+
+.trace-tool,
+.trace-arrow {
+  gap: 7px;
+  color: var(--muted);
+  font: 400 13px/1.5 var(--font-ui);
+}
+
+.trace-name {
+  color: var(--ink);
+  font: 500 13.5px/1.5 var(--font-ui);
+}
+
+.trace-name.mono,
+.trace-tool .trace-name {
+  font: 400 12px/1.5 var(--font-mono);
+}
+
+.trace-text {
+  color: var(--body);
+  font: 400 13.5px/1.5 var(--font-ui);
+}
+
+.trace .mono {
+  font-family: var(--font-mono);
+}
+
+/* Blue: who was asked. */
+.trace-chip,
+.trace-tag {
+  padding: 1px 7px;
+  border-radius: var(--r-status);
+  font: 400 11.5px/1.5 var(--font-mono);
+}
+
+.trace-chip {
+  background: var(--virgil-fill);
+  color: var(--virgil-text);
+}
+
+.trace-tag {
+  background: var(--wash);
+  color: var(--body);
+}
+
+/* A tool's result: green and red dots on its checks, plain facts after. */
+.trace-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 2px;
+  font: 400 11.5px/1.5 var(--font-mono);
+}
+
+.trace-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.trace-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.trace-item.good .trace-dot {
+  background: var(--done);
+}
+
+.trace-item.bad .trace-dot {
+  background: var(--attention);
+}
+
+.trace-key {
+  color: var(--body);
+}
+
+.trace-value {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.trace-item.bad .trace-value {
+  color: var(--attention);
+}
+
+/* The next step, shimmering until it lands. */
+.trace-pending {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font: 400 13px/1.5 var(--font-ui);
+}
+
+.trace-shimmer {
+  background: linear-gradient(90deg, var(--muted) 0%, var(--muted) 40%, var(--ink) 50%, var(--muted) 60%, var(--muted) 100%);
+  background-size: 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: trace-shimmer 1.6s linear infinite;
+}
+
+@keyframes trace-rise {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
-.reasoning-rule {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 10px;
-  padding: 2px 0 2px 14px;
-  box-shadow: inset 2px 0 0 var(--rule);
-  color: var(--muted);
-  font: 400 13px/1.55 var(--font-ui);
+@keyframes trace-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
-.reasoning-rule h4,
-.reasoning-rule p,
-.reasoning-rule ul {
-  margin: 0;
+@keyframes trace-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -20% 0;
+  }
 }
 
-.reasoning-rule h4 {
-  margin-bottom: 2px;
-  font: 400 9.5px/1.4 var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
+@media (prefers-reduced-motion: reduce) {
+  .trace-body,
+  .trace-head svg {
+    transition: none;
+  }
 
-.reasoning-rule ul {
-  padding-left: 14px;
+  .trace-step,
+  .trace-pulse,
+  .trace-shimmer {
+    animation: none;
+  }
+
+  .trace-shimmer {
+    color: var(--muted);
+  }
 }
 
 /* Follow-ups under the latest reply: what the plan still didn't know. */

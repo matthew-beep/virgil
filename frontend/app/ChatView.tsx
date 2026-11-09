@@ -3,18 +3,19 @@
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { useActiveConversationId } from "@/hooks/useActiveConversationId";
-import { useChat, type ChatMessage, type TurnDecision } from "@/hooks/useChat";
+import { useChat, type ChatMessage, type DecisionStep } from "@/hooks/useChat";
 import { useConversations } from "@/hooks/useConversations";
 import type { DoneEvent } from "@/lib/api";
 
 import ChatViewport, { type ChatViewportHandle } from "./ChatViewport";
 import { formatWhen } from "./formatWhen";
 import Rise, { riseFrom, riseTo, riseTransition } from "./Rise";
+import TurnTrace from "./TurnTrace";
 import stripLeadColons from "./stripLeadColons";
 
 // The chat panel. Rendered by app/c/layout.tsx, not the page, so it stays mounted
@@ -72,8 +73,9 @@ export default function ChatView() {
 
   // Follow-ups come from what the latest reply's last decision still didn't know.
   const last = messages[messages.length - 1];
+  const lastDecision = last?.steps?.filter((s): s is DecisionStep => s.kind === "decision").at(-1);
   const followUps =
-    !streaming && last?.role === "assistant" && !last.error ? (last.decisions?.at(-1)?.decision.unknown ?? []) : [];
+    !streaming && last?.role === "assistant" && !last.error ? (lastDecision?.decision.unknown ?? []) : [];
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -219,11 +221,14 @@ function AssistantMessage({
   followUps: string[];
   onFollowUp: (text: string) => void;
 }) {
+  // Still deciding or running agents: the trace shows what's happening, so the
+  // status line and the placeholder below stay out of the way.
+  const working = streaming && !msg.content && !msg.thinking && !msg.error;
   // The margin rule marks a reply filed to a page; nothing files one yet, so add
   // the `filed` class here once messages carry that.
   return (
     <motion.div className="assistant" initial={arrival(msg)} animate={riseTo} transition={riseTransition}>
-      {msg.decisions?.map((step, i) => <ReasoningSummary key={i} step={step} />)}
+      {(working || !!msg.steps?.length) && <TurnTrace steps={msg.steps ?? []} working={working} status={msg.status} />}
       {msg.thinking && (
         <details className="thinking" open={streaming && !msg.content}>
           <summary>Thinking</summary>
@@ -235,9 +240,9 @@ function AssistantMessage({
           <ReactMarkdown remarkPlugins={[remarkGfm, stripLeadColons]}>{msg.content}</ReactMarkdown>
         </div>
       ) : (
-        streaming && !msg.thinking && !msg.status && <div className="stats">…</div>
+        streaming && !working && !msg.thinking && !msg.status && <div className="stats">…</div>
       )}
-      {msg.status && <div className="stats">{msg.status}</div>}
+      {msg.status && !working && <div className="stats">{msg.status}</div>}
       {reconnecting && <div className="stats">Reconnecting…</div>}
       {msg.stopped && <div className="stats">Stopped</div>}
       {msg.truncated && <div className="stats">Truncated: ran out of room. Ask it to continue.</div>}
@@ -258,70 +263,6 @@ function AssistantMessage({
         </div>
       )}
     </motion.div>
-  );
-}
-
-// One pill line before the answer; opens (no card) onto the plan on a left rule.
-// A button and a grid-rows transition rather than <details>, so it can animate open.
-function ReasoningSummary({ step }: { step: TurnDecision }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  const { objective, known = [], unknown = [], next_action, confidence } = step.decision;
-  const pill = [
-    `Planned in ${(step.latency_ms / 1000).toFixed(1)}s`,
-    `${unknown.length} open ${unknown.length === 1 ? "question" : "questions"}`,
-    confidence != null && `confidence ${confidence}`,
-  ].filter(Boolean);
-  return (
-    <div className={`reasoning${open ? " open" : ""}`}>
-      <button
-        type="button"
-        className="reasoning-pill"
-        data-toggle
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen((o) => !o)}
-      >
-        {pill.join(" · ")}
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-          <path d="M6 9l6 6 6-6" />
-        </svg>
-      </button>
-      <div className="reasoning-body" id={id} inert={!open}>
-        <div>
-          <div className="reasoning-rule">
-            {objective && (
-              <section>
-                <h4>Task</h4>
-                <p>{objective}</p>
-              </section>
-            )}
-            {unknown.length > 0 && (
-              <section>
-                <h4>Still open</h4>
-                <ul>
-                  {unknown.map((item, i) => (
-                    <li key={i}>{item}</li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {known.length > 0 && (
-              <section>
-                <h4>Known</h4>
-                <ul>
-                  {known.map((item, i) => (
-                    <li key={i}>{item}</li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {/* Nothing acts on ask_user yet: the reply went ahead anyway. */}
-            {next_action === "ask_user" && <p className="reasoning-note">Wanted to ask you first.</p>}
-          </div>
-        </div>
-      </div>
-    </div>
   );
 }
 

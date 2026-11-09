@@ -3,15 +3,26 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, NetworkError, cancelJob, sendMessage, streamJob, type Decision, type DoneEvent, type Message } from "@/lib/api";
+import { ApiError, NetworkError, cancelJob, sendMessage, streamJob, type Decision, type DoneEvent, type Message, type ToolCallEvent } from "@/lib/api";
 
 import { useApi } from "./ApiProvider";
 import { queryKeys } from "./queryKeys";
 import { useConversation } from "./useConversation";
 
-// One decision the turn behind a reply made. A saved row keeps the form's shape from
-// when it was written, so any field can be missing.
-export type TurnDecision = { decision: Partial<Decision>; latency_ms: number };
+// One step the turn behind a reply took, in order: a decision, or a tool an agent
+// ran. The same from the stream (decision / tool_call events) and from saved
+// decision_log rows. See docs/specs/"Agent Loop.md" §3.6-§3.7.
+//
+// A saved decision keeps the form's shape from when it was written, so any field
+// can be missing. `agent` is set on a model-loop agent's own decisions (slice 2);
+// without it, the orchestrator decided.
+export type DecisionStep = {
+  kind: "decision";
+  decision: Partial<Decision> & { agent?: string };
+  latency_ms: number;
+};
+export type ToolStep = { kind: "tool" } & Omit<ToolCallEvent, "type">;
+export type TurnStep = DecisionStep | ToolStep;
 
 // One message as shown on screen. Thinking text and stats come from the stream and
 // aren't stored, so they exist only for replies streamed in this session.
@@ -20,7 +31,7 @@ export type ChatMessage = {
   role: "user" | "assistant";
   content: string;
   // From the stream while the reply runs, from decision_log once it's loaded.
-  decisions?: TurnDecision[];
+  steps?: TurnStep[];
   thinking?: string;
   stats?: DoneEvent;
   error?: string;
@@ -165,9 +176,17 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
               updateLast((m) => ({
                 ...m,
                 status: undefined,
-                decisions: [...(m.decisions ?? []), { decision: event.decision, latency_ms: event.latency_ms }],
+                steps: [
+                  ...(m.steps ?? []),
+                  { kind: "decision", decision: event.decision, latency_ms: event.latency_ms },
+                ],
               }));
               break;
+            case "tool_call": {
+              const { type: _, ...step } = event;
+              updateLast((m) => ({ ...m, status: undefined, steps: [...(m.steps ?? []), { kind: "tool", ...step }] }));
+              break;
+            }
             case "thinking":
               updateLast((m) => ({ ...m, status: undefined, thinking: (m.thinking ?? "") + event.content }));
               break;
@@ -349,6 +368,15 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
   return { conversationId: shownId, status, messages, streaming, reconnecting, unanswered, sendError, send, stop };
 }
 
+// A saved decision_log row as a step. A row without `kind` is a decision (rows from
+// before tool steps); a kind this build doesn't know is skipped, not an error.
+function toStep(row: Message["decisions"][number]): TurnStep[] {
+  const { kind = "decision", ...rest } = row.decision as { kind?: string } & Record<string, unknown>;
+  if (kind === "decision") return [{ kind, decision: rest as DecisionStep["decision"], latency_ms: row.latency_ms }];
+  if (kind === "tool") return [{ kind, ...(rest as Omit<ToolStep, "kind" | "latency_ms">), latency_ms: row.latency_ms }];
+  return [];
+}
+
 // Drop a trailing reply that never got answer text (it wasn't saved).
 function withoutFailedReply(messages: ChatMessage[]): ChatMessage[] {
   const last = messages[messages.length - 1];
@@ -360,11 +388,7 @@ function fromSaved(m: Message): ChatMessage {
     key: String(m.id),
     role: m.role,
     content: m.content,
-    // Only decisions for now: a turn's tool rows get their own rendering later
-    // (Agent Loop §4.1 step 6). A row without `kind` is a decision.
-    decisions: (m.decisions as TurnDecision[]).filter(
-      (d) => ((d.decision as { kind?: string }).kind ?? "decision") === "decision",
-    ),
+    steps: m.decisions.flatMap(toStep),
     stopped: m.stopped,
     truncated: m.truncated,
   };

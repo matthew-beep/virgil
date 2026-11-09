@@ -13,7 +13,7 @@ export type ChatViewportHandle = {
 const NEAR_BOTTOM = 80;
 // Jump to latest shows only when scrolled up further than this.
 const SHOW_JUMP = 160;
-// A panel the user toggles may animate for this long (the reasoning pill: 380ms).
+// A panel the user toggles may animate for this long (the work trace: 420ms).
 const TOGGLE_MS = 450;
 
 // The scrolling message list. Follows new content only while the user is
