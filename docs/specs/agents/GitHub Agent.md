@@ -2,7 +2,7 @@
 
 Nov 8, 2026 · @Matthew Herradura
 
-Status: step 1 built (the tools, Nov 8, 2026); the agent isn't. See §8.
+Status: steps 1-2 done (the tools, and tool choice tested; Nov 8, 2026); the agent isn't built. See §8.
 Depends on: [Agent Loop](../Agent%20Loop.md) (the loop, `Steps`, the trace), [Orchestrator](../Orchestrator.md) §7.4 (agent queries)
 Related: [Connectors](../Connectors.md) (where the token comes from), the `agents` repo's `backend/tools/github.py`, `tools/api.py` and `agents/base.py`, which this ports and extends (§10, [Legacy Repos Reference](../../reference/Legacy%20Repos%20Reference.md))
 
@@ -160,10 +160,14 @@ github_agent = Agent(
 **Instructions (draft):**
 
 ```
+Today is {date}.
+
 You answer one question about code or changes in GitHub repos, using the
 tools. Repos named without an owner belong to matthew-beep.
 
 - Look before you answer: never describe code or commits you haven't fetched.
+- Go straight to the tool that answers the question. The repo named in it
+  exists; don't list repos or fetch the repo's summary first.
 - Start narrow. To find where something is defined, search or list the
   likely folder before reading whole files. Read a file in line ranges.
 - A result that says it was cut tells you how to get the rest. Ask for more
@@ -175,6 +179,8 @@ tools. Repos named without an owner belong to matthew-beep.
   exact lines that answer the question (a few, not whole files). Say what
   you couldn't find or didn't check.
 ```
+
+**Today's date** is filled in per run: without it the model can't turn "this week" into `since`. **"Go straight to the tool"** came from step 2, where the model otherwise opened with `list_repos` or `get_repo` for questions that named the repo.
 
 **Findings** are the agent's final text. The orchestrator and the reply see that text, not the raw tool results, which stay in the tool rows. So the findings have to carry what the reply needs to show: the relevant lines quoted exactly, with their paths. "Show me how `decide()` works" fails if the findings only say "it's in orchestrator.py".
 
@@ -232,7 +238,7 @@ From [Agent Loop](../Agent%20Loop.md), none of which exists yet:
 | # | Step | How to check it |
 |---|---|---|
 | 1 | `app/tools/github/` with the eight tools, `connectors.py`, the settings, §4.4's errors, and the first tests | **Done Nov 8, 2026.** 40 tests pass. Each tool ran live against `agents` and `virgil`: results 175–7,300 characters; a missing repo, missing file, folder and missing argument each came back as a readable error |
-| 2 | Tool-choice test: the eight schemas and §1's questions in one native tool-calling call each, with no loop | Which tool and arguments it picks. The riskiest step, like slice 1's step 3 |
+| 2 | Tool-choice test: the eight schemas and §1's questions in one native tool-calling call each, with no loop | **Done Nov 8, 2026.** 12 questions, 3 runs each, thinking off. First run 25/36: 7 of the 11 misses opened with `list_repos` (once as `list_repos(owner="virgil")`), and "anything about rate limits" chose `get_repo` every time. After sharpening four descriptions (`list_repos` only when no repo is named; `get_repo` not for finding things; `get_tree` for layout; `search_code` as the first step for "where is / how does / anything about") and adding "go straight to the tool" to the instructions: 36/36. Arguments always valid JSON (`since: "2026-11-01"` for "this week", `limit: 1` for "most recent", `path` filters). Median 0.7 s a call |
 | 3 | `complete_with_tools`, and the model-loop branch of `run_agent` | Run `github_agent` directly on §1's questions; read its findings |
 | 4 | `query` on the form, the agent registered, the instructions mention it | Decision test: GitHub questions choose `github_agent` with a self-contained query; the services and general-knowledge questions still choose as before |
 | 5 | Findings in the evidence; trace nesting | The reply quotes the right lines; the trace shows the agent's decisions under it |

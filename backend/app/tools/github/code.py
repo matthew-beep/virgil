@@ -319,7 +319,11 @@ _REPO_ARG = {"type": "string", "description": "owner/name, or just name for the 
 TOOLS = [
     Tool(
         name="list_repos",
-        description="List GitHub repos, most recently pushed first. Without owner: your own, private ones included.",
+        description=(
+            "List which repos exist, most recently pushed first. Without owner: your own, private ones included. "
+            "Only for questions about which repos there are: when the question names a repo, skip this and use "
+            "the tool for the question."
+        ),
         args_schema={
             "type": "object",
             "properties": {
@@ -334,7 +338,10 @@ TOOLS = [
     ),
     Tool(
         name="get_repo",
-        description="What a repo is: description, default branch, language, last push, and the start of its README.",
+        description=(
+            "What a repo is for: description, default branch, language, last push, and the start of its README. "
+            "Not for finding things inside it: use search_code or get_tree."
+        ),
         args_schema={"type": "object", "properties": {"repo": _REPO_ARG}, "required": ["repo"], "additionalProperties": False},
         run=get_repo,
         mutating=False,
@@ -344,7 +351,7 @@ TOOLS = [
         name="get_tree",
         description=(
             "List the files in a repo, or under one folder with path, one path per line. "
-            "Binary files are left out. Use it to find where things are before reading files."
+            "Binary files are left out. Use it for how a repo or folder is laid out, and to find files by name."
         ),
         args_schema={
             "type": "object",
@@ -386,7 +393,8 @@ TOOLS = [
         name="search_code",
         description=(
             "Find lines containing some text in one repo, case-insensitive, plain text (not a regex). "
-            "Returns path:line: text for each match. Search for a distinctive name, e.g. 'def gather_evidence'. "
+            "Returns path:line: text for each match. The first step for 'where is X', 'how does X work' and "
+            "'is there anything about X': search for a distinctive word or name, e.g. 'def decide' or 'rate limit'. "
             "Works on any branch with ref."
         ),
         args_schema={
