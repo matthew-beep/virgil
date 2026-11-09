@@ -5,9 +5,10 @@ import type { DecisionStep, ToolStep, TurnStep } from "@/hooks/useChat";
 import "./TurnTrace.css";
 
 // The work behind one reply, as one block above it: who decided what, which
-// agent ran which tool, what came back. It builds step by step while the turn
-// works, then folds to one line once the reply starts. The round 3 design in
-// the "Virgil — Conversation view" canvas; docs/specs/"Agent Loop.md" §3.7.
+// agent ran which tool, what came back. Always one line, folded unless the
+// reader opens it; opened mid-turn, the steps can be watched landing. The
+// round 3 design in the "Virgil — Conversation view" canvas;
+// docs/specs/"Agent Loop.md" §3.7.
 //
 // One renderer per step kind; a kind it doesn't know never reaches here
 // (useChat skips it). Indent shows who did the work: the orchestrator at the
@@ -26,8 +27,8 @@ export default function TurnTrace({
   const [userOpen, setUserOpen] = useState(false);
   const id = useId();
   const elapsed = useElapsed(working);
-  // Open while working, so the steps can be watched landing; then the reader's choice.
-  const open = working || userOpen;
+  // Folded unless the reader opens it, working or not.
+  const open = userOpen;
 
   const total = steps.reduce((sum, s) => sum + s.latency_ms, 0);
   const agents = [...new Set(steps.filter(isTool).map((s) => s.agent))];
@@ -46,16 +47,12 @@ export default function TurnTrace({
         data-toggle
         aria-expanded={open}
         aria-controls={id}
-        disabled={working}
         onClick={() => setUserOpen((o) => !o)}
       >
-        {working ? (
-          <span className="trace-pulse" aria-hidden="true" />
-        ) : (
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
-            <path d="M9 6l6 6-6 6" />
-          </svg>
-        )}
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+        {working && <span className="trace-pulse" aria-hidden="true" />}
         <span className={working ? "trace-working" : undefined}>{working ? "Working" : summary}</span>
         <span className="trace-time">{formatMs(working ? elapsed : total)}</span>
       </button>
