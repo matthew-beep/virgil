@@ -1161,6 +1161,71 @@
         "title": "TokenEvent",
         "type": "object"
       },
+      "ToolCallEvent": {
+        "properties": {
+          "type": {
+            "const": "tool_call",
+            "title": "Type",
+            "type": "string"
+          },
+          "agent": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "args": {
+            "additionalProperties": true,
+            "title": "Args",
+            "type": "object"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type",
+          "agent",
+          "name",
+          "args",
+          "ok",
+          "result",
+          "error",
+          "latency_ms"
+        ],
+        "title": "ToolCallEvent",
+        "type": "object"
+      },
       "ChatEvent": {
         "anyOf": [
           {
@@ -1168,6 +1233,9 @@
           },
           {
             "$ref": "#/components/schemas/DecisionEvent"
+          },
+          {
+            "$ref": "#/components/schemas/ToolCallEvent"
           },
           {
             "$ref": "#/components/schemas/ThinkingEvent"

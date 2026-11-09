@@ -8,11 +8,13 @@ See docs/specs/"Agent Loop.md" §3.
 
 import json
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from app.agents.steps import Steps
+from app.event_log import record_event
+from app.events import Event, tool_call_event
 from app.tools import Tool, ToolResult, run_tool
 
 # A tool result longer than this, as JSON, is cut before it's saved or shown to
@@ -56,9 +58,11 @@ class Agent:
             raise ValueError(f"{self.name}: set exactly one of choose or instructions")
 
 
-async def run_agent(agent: Agent, query: str, steps: Steps) -> Findings:
-    """Run an agent on a query, saving each tool run as a step. Fixed agents only
-    for now.
+async def run_agent(agent: Agent, query: str, steps: Steps) -> AsyncIterator[Event | Findings]:
+    """Run an agent on a query. Fixed agents only for now.
+
+    Yields a `tool_call` event as each tool finishes, after saving it as a step,
+    so the trace shows it live; then the agent's Findings, always last.
 
     The loop runs the tools, not the agent, so every step goes through one place.
     A call to a tool outside the agent's list is refused, so its list is what
@@ -76,21 +80,32 @@ async def run_agent(agent: Agent, query: str, steps: Steps) -> Findings:
             if tool
             else ToolResult(ok=False, error=f"{call.name} isn't one of {agent.name}'s tools")
         )
+        latency_ms = int((time.perf_counter() - start) * 1000)
         result = ToolResult(ok=result.ok, content=trim(result.content), error=result.error)
-        await steps.save(
-            {
-                "kind": "tool",
-                "agent": agent.name,
-                "name": call.name,
-                "args": call.args,
-                "ok": result.ok,
-                "result": result.content,
-                "error": result.error,
-            },
-            int((time.perf_counter() - start) * 1000),
+        step = {
+            "kind": "tool",
+            "agent": agent.name,
+            "name": call.name,
+            "args": call.args,
+            "ok": result.ok,
+            "result": result.content,
+            "error": result.error,
+        }
+        await steps.save(step, latency_ms)
+        record_event(
+            "tool.call",
+            "info" if result.ok else "warning",
+            user_id=steps.user_id,
+            conversation_id=steps.conversation_id,
+            agent=agent.name,
+            name=call.name,
+            ok=result.ok,
+            error=result.error,
+            latency_ms=latency_ms,
         )
+        yield tool_call_event(step, latency_ms)
         results.append((call, result))
-    return Findings(agent=agent.name, results=results)
+    yield Findings(agent=agent.name, results=results)
 
 
 def trim(content: dict[str, Any] | None) -> dict[str, Any] | None:

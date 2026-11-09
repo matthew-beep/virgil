@@ -2,19 +2,20 @@
 
 GET /api/jobs/{id}/stream is SSE (`emit_sse`). Each event dict has a "type",
 sent as the SSE event name; the rest is the data. A chat reply's stream is:
-zero or more `status` / `decision` / `thinking` / `token` events, then exactly one `done`,
+zero or more `status` / `decision` / `tool_call` / `thinking` / `token` events, then exactly one `done`,
 `error` or `cancelled`, then `end`. See docs/specs/"Job Execution.md" §6.
 
 `done` means the reply is saved: unlock send and refetch it. `end` comes after
 any follow-up work (a new conversation's title): refetch the conversation list
 and stop reading.
 
-Trimmed from the agents repo's events.py — the agent/tool events come back when
-the orchestrator does.
+`decision` and `tool_call` are the turn's steps as they happen, the same as its
+decision_log rows: a client renders both the same way (docs/specs/"Agent Loop.md"
+§3.7).
 """
 
 import json
-from typing import Literal, Required, TypedDict
+from typing import Any, Literal, Required, TypedDict
 
 from app.schemas import Decision
 
@@ -31,6 +32,20 @@ class DecisionEvent(TypedDict):
     # reload it comes from there instead (MessageOut.decisions).
     type: Literal["decision"]
     decision: Decision
+    latency_ms: int
+
+
+class ToolCallEvent(TypedDict):
+    # A tool an agent ran, sent once it finished: the same step as its decision_log
+    # row (kind "tool"). After a reload it comes from there instead.
+    type: Literal["tool_call"]
+    agent: str
+    name: str
+    args: dict[str, Any]
+    # The tool ran; not whether what it checked is healthy (app/tools/base.py).
+    ok: bool
+    result: dict[str, Any] | None
+    error: str | None
     latency_ms: int
 
 
@@ -81,7 +96,17 @@ class EndEvent(TypedDict):
     type: Literal["end"]
 
 
-Event = StatusEvent | DecisionEvent | ThinkingEvent | TokenEvent | DoneEvent | ErrorEvent | CancelledEvent | EndEvent
+Event = (
+    StatusEvent
+    | DecisionEvent
+    | ToolCallEvent
+    | ThinkingEvent
+    | TokenEvent
+    | DoneEvent
+    | ErrorEvent
+    | CancelledEvent
+    | EndEvent
+)
 
 
 def emit_sse(event_id: int | None, event: dict) -> str:
@@ -105,6 +130,20 @@ def status_event(message: str) -> StatusEvent:
 def decision_event(decision: Decision, latency_ms: int) -> DecisionEvent:
     # The dump is what goes in the job's log and out as JSON.
     return {"type": "decision", "decision": decision.model_dump(), "latency_ms": latency_ms}
+
+
+def tool_call_event(step: dict[str, Any], latency_ms: int) -> ToolCallEvent:
+    # `step` is the tool row as saved; the event carries the same fields.
+    return {
+        "type": "tool_call",
+        "agent": step["agent"],
+        "name": step["name"],
+        "args": step["args"],
+        "ok": step["ok"],
+        "result": step["result"],
+        "error": step["error"],
+        "latency_ms": latency_ms,
+    }
 
 
 def thinking_event(content: str) -> ThinkingEvent:

@@ -17,6 +17,8 @@ class ToolResult:
     # The tool ran. Not whether what it checked is healthy: Qdrant being down is
     # ok=True with that in `content`. False only when the tool itself failed.
     ok: bool
+    # A tool that reports health puts those statuses under "checks", name → "ok"
+    # or a short reason, apart from plain facts; the trace dots only those.
     content: dict[str, Any] | None = None
     error: str | None = None
 

@@ -154,8 +154,13 @@ async def gather_evidence(
         action = decided.decision.next_action
         if action is None or action == "ask_user":
             return
-        yield status_event(f"Checking {action}…")
-        evidence.findings.append(await run_agent(AGENTS[action], decided.decision.objective, steps))
+        yield status_event(f"{action} running…")
+        async for item in run_agent(AGENTS[action], decided.decision.objective, steps):
+            if isinstance(item, Findings):
+                evidence.findings.append(item)
+            else:
+                # A tool_call event: straight to the stream.
+                yield item
         if n == MAX_DECISIONS:
             # Its agent ran, but no decision will look at the result.
             evidence.incomplete = True

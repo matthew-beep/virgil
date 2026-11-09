@@ -468,7 +468,33 @@ export interface components {
             /** Content */
             content: string;
         };
-        ChatEvent: components["schemas"]["StatusEvent"] | components["schemas"]["DecisionEvent"] | components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["CancelledEvent"] | components["schemas"]["EndEvent"];
+        /** ToolCallEvent */
+        ToolCallEvent: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "tool_call";
+            /** Agent */
+            agent: string;
+            /** Name */
+            name: string;
+            /** Args */
+            args: {
+                [key: string]: unknown;
+            };
+            /** Ok */
+            ok: boolean;
+            /** Result */
+            result: {
+                [key: string]: unknown;
+            } | null;
+            /** Error */
+            error: string | null;
+            /** Latency Ms */
+            latency_ms: number;
+        };
+        ChatEvent: components["schemas"]["StatusEvent"] | components["schemas"]["DecisionEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["CancelledEvent"] | components["schemas"]["EndEvent"];
     };
     responses: never;
     parameters: never;

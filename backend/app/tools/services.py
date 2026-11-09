@@ -9,7 +9,10 @@ from app.tools.base import Tool
 
 async def get_service_health() -> dict[str, Any]:
     """The same checks as GET /api/health, plus what the model server is running.
-    Each status is "ok" or a short reason; the model fields are None if it's down."""
+
+    Statuses go under `checks`, each "ok" or a short reason, so a reader (the
+    model, the trace's green and red dots) can tell them from plain facts. The
+    model fields are None if it's down."""
     llm_status, postgres, qdrant_status, model, context_size = await asyncio.gather(
         llm.check_health(),
         db.check_health(),
@@ -18,9 +21,7 @@ async def get_service_health() -> dict[str, Any]:
         llm.get_context_size(),
     )
     return {
-        "llm": llm_status,
-        "postgres": postgres,
-        "qdrant": qdrant_status,
+        "checks": {"llm": llm_status, "postgres": postgres, "qdrant": qdrant_status},
         "model": model,
         "context_size": context_size,
     }
