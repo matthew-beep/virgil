@@ -1,0 +1,66 @@
+/* Code an agent cited, under the reply (CodeExcerpts.tsx). Colors from tokens.css. */
+.excerpts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.excerpt {
+  margin: 0;
+  border-radius: var(--r-well);
+  background: var(--wash);
+  overflow: hidden;
+}
+
+.excerpt figcaption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font: 400 11px/1.4 var(--font-mono);
+}
+
+.excerpt figcaption a {
+  min-width: 0;
+  color: var(--body);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.excerpt figcaption a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.excerpt figcaption span {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.excerpt pre {
+  margin: 0;
+  padding: 10px 14px 12px;
+  max-height: 420px;
+  overflow: auto;
+  color: var(--body);
+  font: 400 12.5px/1.6 var(--font-mono);
+  tab-size: 4;
+}
+
+.excerpt-line {
+  display: block;
+  white-space: pre;
+}
+
+.excerpt-n {
+  display: inline-block;
+  margin-right: 16px;
+  color: var(--muted);
+  opacity: 0.7;
+  user-select: none;
+  white-space: pre;
+}

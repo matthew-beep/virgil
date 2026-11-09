@@ -13,6 +13,7 @@ import { useConversations } from "@/hooks/useConversations";
 import type { DoneEvent } from "@/lib/api";
 
 import ChatViewport, { type ChatViewportHandle } from "./ChatViewport";
+import CodeExcerpts from "./CodeExcerpts";
 import { formatWhen } from "./formatWhen";
 import Rise, { riseFrom, riseTo, riseTransition } from "./Rise";
 import TurnTrace from "./TurnTrace";
@@ -234,9 +235,12 @@ function AssistantMessage({
         </details>
       )}
       {msg.content ? (
-        <div className="md">
-          <ReactMarkdown remarkPlugins={[remarkGfm, stripLeadColons]}>{msg.content}</ReactMarkdown>
-        </div>
+        <>
+          <div className="md">
+            <ReactMarkdown remarkPlugins={[remarkGfm, stripLeadColons]}>{msg.content}</ReactMarkdown>
+          </div>
+          {msg.steps && <CodeExcerpts steps={msg.steps} />}
+        </>
       ) : (
         streaming && !working && !msg.thinking && !msg.status && <div className="stats">…</div>
       )}

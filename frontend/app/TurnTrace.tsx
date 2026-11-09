@@ -2,6 +2,8 @@ import { useEffect, useId, useState } from "react";
 
 import type { DecisionStep, ToolStep, TurnStep } from "@/hooks/useChat";
 
+import "./TurnTrace.css";
+
 // The work behind one reply, as one block above it: who decided what, which
 // agent ran which tool, what came back. It builds step by step while the turn
 // works, then folds to one line once the reply starts. The round 3 design in
@@ -29,6 +31,10 @@ export default function TurnTrace({
 
   const total = steps.reduce((sum, s) => sum + s.latency_ms, 0);
   const agents = [...new Set(steps.filter(isTool).map((s) => s.agent))];
+  // Agents that made their own decisions: their tools sit under those, a level deeper.
+  const modelLoop = new Set(
+    steps.flatMap((s) => (s.kind === "decision" && s.decision.agent ? [s.decision.agent] : [])),
+  );
   const summary = agents.length ? `Checked ${agents.join(", ")} ·` : "Planned in";
 
   return (
@@ -60,7 +66,7 @@ export default function TurnTrace({
               step.kind === "decision" ? (
                 <DecisionRow key={i} step={step} first={i === 0} />
               ) : (
-                <ToolRow key={i} step={step} />
+                <ToolRow key={i} step={step} depth={modelLoop.has(step.agent) ? 2 : 1} />
               ),
             )}
             {working && status && (
@@ -79,7 +85,7 @@ export default function TurnTrace({
 // A decision: who made it, then where it led. Only the first one says what the
 // turn is after; later ones restate it, so they show just their next move.
 function DecisionRow({ step, first }: { step: DecisionStep; first: boolean }) {
-  const { objective, next_action, agent, calls } = step.decision;
+  const { objective, next_action, agent, calls, outcome } = step.decision;
   return (
     <li className="trace-step" data-depth={agent ? 1 : 0}>
       <span className="trace-actor">
@@ -108,7 +114,7 @@ function DecisionRow({ step, first }: { step: DecisionStep; first: boolean }) {
             ))}
           </>
         ) : agent ? (
-          "reports back"
+          outcome === "not_found" ? "couldn't find it" : outcome === "partial" ? "reports back, in part" : "reports back"
         ) : (
           "answers"
         )}
@@ -118,9 +124,9 @@ function DecisionRow({ step, first }: { step: DecisionStep; first: boolean }) {
 }
 
 // A tool an agent ran, and what came back.
-function ToolRow({ step }: { step: ToolStep }) {
+function ToolRow({ step, depth }: { step: ToolStep; depth: number }) {
   return (
-    <li className="trace-step" data-depth={1}>
+    <li className="trace-step" data-depth={depth}>
       <span className="trace-tool">
         <span className="trace-name mono">{step.agent}</span>
         ran

@@ -24,9 +24,15 @@ export type DecisionStep = {
     agent?: string;
     calls?: { name: string; arguments: string }[];
     findings?: string | null;
+    outcome?: "answered" | "partial" | "not_found" | null;
+    excerpts?: Excerpt[];
   };
   latency_ms: number;
 };
+// Exact lines an agent's findings cite, copied by the backend from what GitHub
+// returned (app/agents/excerpts.py). Rendered as code blocks under the reply.
+export type Excerpt = { repo: string; path: string; ref: string; start: number; end: number; code: string; cut: boolean };
+
 export type ToolStep = { kind: "tool" } & Omit<ToolCallEvent, "type">;
 export type TurnStep = DecisionStep | ToolStep;
 
@@ -185,6 +191,17 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
                 steps: [
                   ...(m.steps ?? []),
                   { kind: "decision", decision: event.decision, latency_ms: event.latency_ms },
+                ],
+              }));
+              break;
+            case "agent_decision":
+              // A model-loop agent's own decision: what it called, or its findings.
+              updateLast((m) => ({
+                ...m,
+                status: undefined,
+                steps: [
+                  ...(m.steps ?? []),
+                  { kind: "decision", decision: event.decision as DecisionStep["decision"], latency_ms: event.latency_ms },
                 ],
               }));
               break;
