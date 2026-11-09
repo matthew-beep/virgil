@@ -18,7 +18,13 @@ import { useConversation } from "./useConversation";
 // without it, the orchestrator decided.
 export type DecisionStep = {
   kind: "decision";
-  decision: Partial<Decision> & { agent?: string };
+  // A model-loop agent's own decisions (`agent` set) hold `calls` (what it asked
+  // for) or `findings` (its final text) instead of the orchestrator's form.
+  decision: Partial<Decision> & {
+    agent?: string;
+    calls?: { name: string; arguments: string }[];
+    findings?: string | null;
+  };
   latency_ms: number;
 };
 export type ToolStep = { kind: "tool" } & Omit<ToolCallEvent, "type">;

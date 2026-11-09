@@ -79,7 +79,7 @@ export default function TurnTrace({
 // A decision: who made it, then where it led. Only the first one says what the
 // turn is after; later ones restate it, so they show just their next move.
 function DecisionRow({ step, first }: { step: DecisionStep; first: boolean }) {
-  const { objective, next_action, agent } = step.decision;
+  const { objective, next_action, agent, calls } = step.decision;
   return (
     <li className="trace-step" data-depth={agent ? 1 : 0}>
       <span className="trace-actor">
@@ -97,6 +97,15 @@ function DecisionRow({ step, first }: { step: DecisionStep; first: boolean }) {
         ) : next_action ? (
           <>
             asks <span className="trace-chip">{next_action}</span>
+          </>
+        ) : agent && calls?.length ? (
+          <>
+            calls{" "}
+            {calls.map((c, i) => (
+              <span key={i} className="trace-tag">
+                {c.name}
+              </span>
+            ))}
           </>
         ) : agent ? (
           "reports back"

@@ -34,6 +34,10 @@ logger = logging.getLogger("virgil.decision")
 # A form that hits this comes back as cut-off JSON, which fails validation.
 MAX_TOKENS = 400
 
+# Low, so the same message routes the same way. At the server's default (1.0)
+# identical messages went to different agents (GitHub Agent §8, step 4).
+TEMPERATURE = 0.2
+
 # Decision calls per turn. At about 2 s each, more would hold up the reply for
 # little gain while there's one agent (Agent Loop §4.2).
 MAX_DECISIONS = 3
@@ -48,6 +52,9 @@ class _Form(Decision):
     is all it takes to make it choosable."""
 
     next_action: Literal[ACTIONS] | None
+    # No default, so the schema requires it: the model always fills it in, with
+    # null when there's no agent.
+    query: str | None
 
 
 # One line per registered agent: the orchestrator chooses from its description.
@@ -75,6 +82,10 @@ Fill in:
 - next_action: an agent's name if you need something it can find out.
   "ask_user" only if you can't give a useful answer without something
   only the user can tell you. Otherwise null.
+- query: when next_action is an agent, what to ask it, as one standalone
+  request. The agent can't see this conversation: name the repo (as
+  owner/name), branch, file, function, service or date range, and say what
+  you need. Otherwise null.
 - confidence: 0 to 1, how sure you are that you can answer well with what
   you have now. Use under 0.7 if the request is ambiguous or you're
   missing something you need.
@@ -104,6 +115,13 @@ class Evidence:
             return ""
         lines = ["", "", "---", "Evidence gathered this turn, live from Virgil's tools:"]
         for findings in self.findings:
+            if findings.text is not None:
+                # A model-loop agent summarized its own results: its findings
+                # are the evidence, not the raw results (those stay in the tool
+                # rows). Exact excerpts join them in step 5.
+                note = "" if findings.complete else " (incomplete)"
+                lines.append(f"- {findings.agent} found{note}:\n{findings.text}")
+                continue
             for call, result in findings.results:
                 if result.ok:
                     lines.append(f"- {findings.agent} ran {call.name}: {json.dumps(result.content, default=str)}")
@@ -155,7 +173,9 @@ async def gather_evidence(
         if action is None or action == "ask_user":
             return
         yield status_event(f"{action} running…")
-        async for item in run_agent(AGENTS[action], decided.decision.objective, steps):
+        # The objective stands in if the model left query empty.
+        query = decided.decision.query or decided.decision.objective
+        async for item in run_agent(AGENTS[action], query, steps):
             if isinstance(item, Findings):
                 evidence.findings.append(item)
             else:
@@ -186,7 +206,7 @@ async def decide(prompt: list[dict], *, user_id: UUID, conversation_id: UUID) ->
 
     start = time.perf_counter()
     try:
-        raw, timings = await llm.complete_json(messages, _Form.model_json_schema(), MAX_TOKENS)
+        raw, timings = await llm.complete_json(messages, _Form.model_json_schema(), MAX_TOKENS, TEMPERATURE)
     except openai.APIError as exc:
         logger.warning("decision call failed: %s", exc)
         error = {"error_type": type(exc).__name__, "error": str(exc)}

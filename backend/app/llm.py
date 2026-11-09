@@ -123,10 +123,11 @@ async def complete(messages: list[dict], max_tokens: int) -> str:
 
 
 async def complete_json(
-    messages: list[dict], schema: dict, max_tokens: int
+    messages: list[dict], schema: dict, max_tokens: int, temperature: float | None = None
 ) -> tuple[str, dict | None]:
     """One non-streaming completion with thinking off, its output limited to
     this JSON schema. Returns the raw text and llama-server's `timings` block.
+    `temperature` None keeps the server's default (1.0 on central).
 
     Errors are raised as `openai` exceptions, like stream_chat.
     """
@@ -134,6 +135,7 @@ async def complete_json(
         model="default",
         messages=messages,
         max_tokens=max_tokens,
+        temperature=temperature,
         response_format={
             "type": "json_schema",
             "json_schema": {"name": "decision", "schema": schema},

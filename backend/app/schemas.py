@@ -31,6 +31,10 @@ class Decision(BaseModel):
     # outlive the agent list; which names the model may choose is set on the
     # decision call itself (app/agents/orchestrator.py), from the registry.
     next_action: str | None
+    # What the chosen agent is asked: standing alone, since the agent can't see
+    # the conversation. None when no agent is chosen, and on rows saved before it
+    # existed. The decision call requires the field (it may be null).
+    query: str | None = None
     confidence: float
 
 

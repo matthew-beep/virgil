@@ -2,7 +2,6 @@
 loop: which repo, file and commits it needs depend on the question and on what
 each tool returns. See docs/specs/agents/"GitHub Agent.md".
 
-Not in AGENTS yet: the orchestrator can choose it from step 4.
 """
 
 from app.agents.base import Agent
@@ -36,8 +35,10 @@ tools. Repos named without an owner belong to {owner}.
 github_agent = Agent(
     name="github_agent",
     description=(
-        "Reads GitHub repos, mostly Matthew's own: recent commits and what they changed, "
-        "comparing branches, browsing and reading files, and searching code."
+        "Reads GitHub repos: recent commits and what they changed, comparing branches, "
+        "browsing and reading files, and searching code. Repos named without an owner, "
+        f"or 'my repos', are {get_settings().github_default_owner}'s. Virgil's own code (yours) "
+        f"is the repo {get_settings().github_default_owner}/virgil."
     ),
     tools=[
         TOOLS[name]

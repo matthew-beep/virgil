@@ -975,6 +975,18 @@
             ],
             "title": "Next Action"
           },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Query"
+          },
           "confidence": {
             "title": "Confidence",
             "type": "number"

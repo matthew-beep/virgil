@@ -54,11 +54,14 @@ def is_binary_path(path: str) -> bool:
 async def list_repos(owner: str | None = None, limit: int = 15) -> dict[str, Any]:
     limit = max(1, min(int(limit), 50))
     params = {"sort": "pushed", "per_page": limit}
-    if owner is None and await get_credential("github"):
-        # The token's own repos, private ones included.
+    default = get_settings().github_default_owner
+    if (owner is None or owner.lower() == default.lower()) and await get_credential("github"):
+        # The token's own repos, private ones included. /users/{owner}/repos
+        # lists only public ones, even for the token's own owner: asked that
+        # way, the agent concluded the private virgil repo didn't exist.
         data = await get("/user/repos", params={**params, "affiliation": "owner"}, what="Your repos")
     else:
-        owner = owner or get_settings().github_default_owner
+        owner = owner or default
         data = await get(f"/users/{owner}/repos", params=params, what=f"User {owner}")
     return shape_repos(data)
 

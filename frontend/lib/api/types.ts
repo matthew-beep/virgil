@@ -376,6 +376,11 @@ export interface components {
             unknown: string[];
             /** Next Action */
             next_action: string | null;
+            /**
+             * Query
+             * @default null
+             */
+            query: string | null;
             /** Confidence */
             confidence: number;
         };
