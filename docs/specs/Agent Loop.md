@@ -205,7 +205,7 @@ A proposal for grouping the tools the docs already plan. Nothing here is built, 
 | `docs_agent` | Model loop, or fixed if one search is enough | `search_docs`, `get_relationships` | Phase 2 |
 | `library_agent` | Model loop, or fixed | `search_library` | [Library Service](Library%20Service.md) |
 | `github_agent` | Model loop | `list_repos`, `get_repo`, `get_tree`, `get_file`, `search_code`, `list_commits`, `get_commit`, `compare` | Ported from the `agents` repo; spec in [GitHub Agent](agents/GitHub%20Agent.md) |
-| `web_search_agent` | Model loop | `web_search`, `fetch_page` | New |
+| `web_search_agent` | Model loop | `web_search`, `fetch_page` | Spec in [Web Search Agent](agents/Web%20Search%20Agent.md) |
 | `page_agent` | Model loop, long-running | `list_pages`, `read_page`, `create_page`, `update_page` | New; the design's pages and errands |
 
 - **Only agents that change things get tools that change things.** Keeping `restart_container` off every other list is the main safety rule, and the lists enforce it.
