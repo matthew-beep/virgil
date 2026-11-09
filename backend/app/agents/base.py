@@ -80,9 +80,11 @@ class Findings:
 
     @property
     def answered(self) -> bool:
-        """Finished normally and says it found the answer: nothing left for the
-        orchestrator to decide (GitHub Agent §5.2)."""
-        return self.complete and self.outcome == "answered"
+        """Finished normally and didn't report a gap: nothing left for the
+        orchestrator to decide (GitHub Agent §5.2). No outcome word counts as
+        answered: PARTIAL and NOT FOUND are the signals, and a forgotten word
+        once sent the same agent to reread the same file (~17 s)."""
+        return self.complete and self.outcome in ("answered", None)
 
 
 @dataclass(frozen=True)

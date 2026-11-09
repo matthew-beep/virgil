@@ -210,7 +210,7 @@ After an agent returned, the orchestrator decided again before the reply, writin
 
 - **The agent says how it went.** Its findings start with `ANSWERED:`, `PARTIAL:` or `NOT FOUND:`; the loop reads the word (bold or not), strips it, and keeps it as `Findings.outcome`. A fixed agent's results count as answered.
 - **`complete` alone isn't enough:** it means the loop ended normally, not that the answer was found. The missing-repo turn ended normally with "no such repo".
-- **Rule:** skip the next decision when the agent finished normally and said `ANSWERED`. `PARTIAL`, `NOT FOUND` or unfinished still get a decision, where `ask_user` or another try helps. The outcome is the model grading itself; the worst case is a reply from thin findings, which a null decision gave anyway.
+- **Rule:** skip the next decision when the agent finished normally and didn't report a gap: `ANSWERED`, or no word at all. A forgotten word first counted as a gap, and the orchestrator sent the agent to reread the same file (52 s instead of ~28). `PARTIAL`, `NOT FOUND` or unfinished still get a decision, where `ask_user` or another try helps. The outcome is the model grading itself; the worst case is a reply from thin findings, which a null decision gave anyway.
 - **Follow-up chips** come only from an orchestrator decision with no tool step after it, so a skipped decision never shows the first decision's stale questions. Agent turns that answered have no chips.
 - **Chaining** (x, then y) still works after a partial or failed agent, and comes back fully when a pair of agents needs it, likely with `infra_agent`.
 
