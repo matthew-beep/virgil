@@ -25,7 +25,13 @@ from app.models import Conversation, Message
 logger = logging.getLogger("virgil.context")
 
 # Lives server-side so behavior isn't set by whatever the client sends.
-SYSTEM_PROMPT = "You are Virgil, a helpful assistant for a homelab. Be concise and direct."
+# The second sentence: asked how one of its own features worked, with only an
+# unrelated health check as evidence, the reply invented a plausible mechanism.
+SYSTEM_PROMPT = (
+    "You are Virgil, a helpful assistant for a homelab. Be concise and direct. "
+    "Don't describe how your own code or features work unless this turn's evidence "
+    "shows it; if it doesn't, say you didn't look it up."
+)
 
 # Chat-template tokens around each message (<|im_start|>role\n … <|im_end|>\n),
 # added when messages are counted one by one. Only steers which messages get

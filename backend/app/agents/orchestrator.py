@@ -96,6 +96,10 @@ Rules:
   agent. Never answer that from memory or from earlier in the conversation.
 - If the evidence above already answers it, choose null: don't send an
   agent for something it has already found out this turn.
+- How Virgil itself works (a feature, a file, how something is built) is
+  a question about its code, in the repo matthew-beep/virgil: ask
+  github_agent. Never answer it from memory or from earlier in the
+  conversation; the code changes.
 - General knowledge questions need no agent."""
 
 

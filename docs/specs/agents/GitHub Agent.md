@@ -290,6 +290,7 @@ From [Agent Loop](../Agent%20Loop.md), none of which exists yet:
 ## 9. Open questions
 
 - **Thinking in the agent:** off, like the decision calls, for speed. Turn it on only if step 2 shows bad tool choices that thinking fixes.
+- **Questions about Virgil itself** (Nov 8, 2026): "how does step away work in virgil?" went to `services_agent` (its description says "Virgil's own services"), whose fixed result skipped the second decision, and the reply invented a mechanism from the conversation so far. The orchestrator now has a rule that how Virgil works is a question about matthew-beep/virgil for `github_agent`, never answered from memory; `services_agent` says it's only live status; and the chat's system prompt says not to describe its own code without evidence. Decision test 51/51 with four such questions added; the real turn then read `StepAway.tsx` and answered correctly.
 - **Unpushed work:** the tools see GitHub, not the Mac's working copy. Questions about code that hasn't been pushed get "not found".
 - **Big repos:** `search_code` stops at 1,500 files. If a large repo matters, try GitHub's search first and fall back to the scan when it reports `incomplete_results`.
 - **Caching:** GitHub doesn't count conditional requests that come back `304 Not Modified` against the limit, when they're sent with the token. Worth adding with ETags if the same repo gets asked about repeatedly.
