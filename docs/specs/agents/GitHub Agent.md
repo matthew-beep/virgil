@@ -4,7 +4,7 @@ Nov 8, 2026 · @Matthew Herradura
 
 Status: spec, nothing built.
 Depends on: [Agent Loop](../Agent%20Loop.md) (the loop, `Steps`, the trace), [Orchestrator](../Orchestrator.md) §7.4 (agent queries)
-Related: the `agents` repo's `backend/tools/github.py`, which this ports and extends ([Legacy Repos Reference](../../reference/Legacy%20Repos%20Reference.md))
+Related: [Connectors](../Connectors.md) (where the token comes from), the `agents` repo's `backend/tools/github.py`, `tools/api.py` and `agents/base.py`, which this ports and extends (§10, [Legacy Repos Reference](../../reference/Legacy%20Repos%20Reference.md))
 
 `github_agent` answers questions about code and changes in GitHub repos, mostly Matthew's own (`matthew-beep/*`). It's a model-loop agent: the model chooses which tools to call and with what arguments, because which repo, which file and which commits all depend on the question.
 
@@ -77,9 +77,11 @@ Whole diffs (`application/vnd.github.diff`) are available too, but large ones ti
 
 ## 4. Tools
 
-In `app/tools/github.py`, read-only, `provenance: "observed"`. Every tool takes `repo` as `"owner/name"`. A bare `"name"` means `GITHUB_DEFAULT_OWNER` (`matthew-beep`), so "virgil" works without the model knowing the owner. One shared `httpx` client with the headers from §3.
+In `app/tools/github/` (§6.1), read-only, `provenance: "observed"`. Every tool takes `repo` as `"owner/name"`. A bare `"name"` means `GITHUB_DEFAULT_OWNER` (`matthew-beep`), so "virgil" works without the model knowing the owner. The `agents` repo took `owner` and `repo` separately; one string is one less thing to fill in. One shared `httpx` client with the headers from §3, and the token from `get_credential("github")` ([Connectors](../Connectors.md) §5).
 
 **Results are shaped for a model to read**, not passed through. GitHub's JSON is mostly URLs and IDs, so each tool keeps only the fields that answer questions, cuts long text with an explicit marker (`"… 412 more lines"`), and says what it left out. A model can only ask for more if it knows something was cut.
+
+**Descriptions steer.** The model chooses from them, so they say how to use the tool, not just what it is. The `agents` repo's wording came from real failures and carries over: `search_code`'s "bare keyword-only queries are often rejected: combine keywords with qualifiers such as `in:file`, `language:python`, `path:src/`", and "if this errors, relay the error rather than retrying".
 
 ### 4.1 Finding and reading code
 
@@ -87,7 +89,7 @@ In `app/tools/github.py`, read-only, `provenance: "observed"`. Every tool takes 
 |---|---|---|
 | `list_repos` | `owner?`, `limit` (default 15) | Name, description, language, `pushed_at`, private or not. Newest push first. No owner: the token's own repos, private included |
 | `get_repo` | `repo` | Description, default branch, language, `pushed_at`, open issue count, and the README's first ~60 lines. One call answers "what is this repo" |
-| `get_tree` | `repo`, `path?`, `ref?` | Paths under `path`, one per line, as a flat list. Nested JSON costs far more tokens. Cut at ~300 paths with a count of the rest. Built from the recursive tree, filtered by prefix |
+| `get_tree` | `repo`, `path?`, `ref?` | Paths under `path`, one per line, as a flat list. Nested JSON costs far more tokens. Binary files (images, archives, fonts, models) are skipped and counted, since a repo with 286 example PNGs bloated the old tool's tree. Cut at ~300 paths with a count of the rest. Built from the recursive tree, filtered by prefix |
 | `get_file` | `repo`, `path`, `ref?`, `start_line?`, `end_line?` | The file's lines, numbered, plus `total_lines`. At most ~250 lines per call; asking past that returns the first 250 and says how to get the rest. Uses the raw media type, so files up to 100 MB can be read in ranges |
 | `search_code` | `query`, `repo?` | Up to 10 matches: path, plus the matched fragments. Needs the token. Searches the default branch only, which the description says, so the model doesn't search a feature branch and conclude something is missing |
 
@@ -169,28 +171,58 @@ tools. Repos named without an owner belong to matthew-beep.
 
 From [Agent Loop](../Agent%20Loop.md), none of which exists yet:
 
-1. **Native tool calling.** A `llm.complete_with_tools(messages, tools)` that sends OpenAI-style `tools` to llama-server and returns either tool calls or text. llama-server needs `--jinja` for this, and Qwen3.6's template handles tool calls. Whether it constrains arguments to the schema is untested (Agent Loop §8).
-2. **The model-loop branch of `run_agent`.** Ask the model → save its decision as a step with `"agent": "github_agent"` → run each tool call through `run_tool`, saving and yielding each → add the results as `role: "tool"` messages → repeat until it answers in text or hits `max_steps`. If it asks for several tools in one reply, run them in order.
+1. **Native tool calling.** A `llm.complete_with_tools(messages, tools)` that sends OpenAI-style `tools` to llama-server and returns either tool calls or text. Checked Nov 8, 2026: central's llama-server accepts `tools` (so it runs with `--jinja`). One tool and "What were the last 3 commits in my virgil repo?", thinking off, came back in 1.7 s as `finish_reason: tool_calls` with `list_commits {"repo":"virgil","limit":3}`. Whether it constrains arguments to the schema is still untested (Agent Loop §8).
+2. **The model-loop branch of `run_agent`.** Ask the model → save its decision as a step with `"agent": "github_agent"` → run each tool call through `run_tool`, saving and yielding each → add the results as `role: "tool"` messages → repeat until it answers in text or hits `max_steps`. If it asks for several tools in one reply, run them in order. The `agents` repo's loop (`agents/base.py`) hit these, and its fixes carry over:
+   - Keep the assistant's text when it comes alongside tool calls, in the message added back.
+   - Each tool result carries its call's `tool_call_id`, so several calls in one reply match up. (Ollama used `tool_name`.)
+   - Parse the arguments' JSON inside the error handling: bad JSON or a missing argument becomes a failed result the model sees ("`sha` is required"), not a crash.
+   - Results go back as JSON, not Python's `repr`.
+   - At the cap, make one last call with no tools asking for findings from what it has, marked incomplete, rather than ending silently.
+   - The agent's decision rows are `kind: "decision"` with `agent` set, holding `calls` (what it asked for) or `findings` (its final text) instead of the orchestrator's form.
 3. **A `query` field on the orchestrator's form.** The agent can't see the conversation, so "what about the other branch?" has to arrive as "Compare main and agent-loop in matthew-beep/virgil". Agent Loop §6.1 deferred `query` until an agent used it; this one does. `services_agent` ignores it.
 4. **Findings in the evidence.** `Evidence.text()` uses a model-loop agent's findings text instead of dumping its raw results.
 5. **The trace.** An agent's decisions nest one level in, and its tools two (state 06 of the round 3 design). Today every tool row is at depth 1.
+6. **Result sizes.** `run_agent` currently cuts every result to 4,000 characters before anything sees it, which is too small for `get_file`. Each GitHub tool owns its size (§4, about 6,000 characters), and the shared cut becomes a safety net at about 8,000.
+
+### 6.1 Files
+
+| File | |
+|---|---|
+| `app/connectors.py` (new) | `get_credential(provider)`; reads `GITHUB_TOKEN` until [Connectors](../Connectors.md) is built |
+| `app/tools/github/client.py` (new) | The shared client, headers and API version; resolving a bare repo name; `get_json` with an error map, ported from the `agents` repo's `tools/api.py`, plus §4.4's rate-limit messages |
+| `app/tools/github/code.py` (new) | `list_repos`, `get_repo`, `get_tree`, `get_file`, `search_code` |
+| `app/tools/github/changes.py` (new) | `list_commits`, `get_commit`, `compare` |
+| `app/tools/github/__init__.py` (new) | `TOOLS`, merged into the registry like `services.py` |
+| `app/agents/github.py` (new) | `github_agent`: description, instructions, tools, `max_steps` |
+| `app/tools/base.py` | `Tool.openai_schema()`: the `{"type": "function", ...}` shape llama-server takes |
+| `app/tools/__init__.py`, `app/agents/__init__.py` | Register the tools and the agent |
+| `app/llm.py` | `complete_with_tools(messages, tools, max_tokens)`: text or tool calls, plus timings. Thinking off |
+| `app/agents/base.py` | The model-loop branch of `run_agent` (above) |
+| `app/schemas.py`, `app/agents/orchestrator.py` | `query` on the form and in the instructions; the loop passes it; `Evidence.text()` uses findings |
+| `app/config.py`, `.env.local.example` | `github_token`, `github_default_owner` |
+| `frontend/hooks/useChat.ts`, `app/TurnTrace.tsx` | Agent decisions ("calls `get_commit`", "reports back"); tools two levels in under a model-loop agent |
+| `backend/tests/` (new) | Virgil's first tests (§8) |
+
+`github` is a folder rather than one file: eight tools and their shaping come to about 400 lines, and code and changes read separately. Grouping by what a tool touches still holds.
 
 ## 7. Safety
 
-- **Read-only by construction.** No tool writes, and the token can't. The token is fine-grained, read-only, limited to chosen repos.
+- **Read-only by construction.** No tool writes, and the token can't. The token is fine-grained and read-only (Contents: read), for all of `matthew-beep`'s repos or chosen ones. All is simpler for general questions and costs nothing extra while it can only read.
 - **Untrusted content.** READMEs, code, comments and commit messages can contain text written to steer a model. The instructions say to treat them as data, and the agent has nothing harmful to be steered into. Its findings must never make a future acting agent (`fix_agent`) do something without approval (Agent Loop §6).
 - **Where private code goes.** Results go to the local model only, never a third party. The trimmed tool results are saved in `decision_log` on central's Postgres, so private code ends up there in pieces. That's acceptable for a homelab; it's worth knowing before pointing it at anything sensitive.
-- **The token** lives in `.env.local` as `GITHUB_TOKEN` (settings `github_token`), is never logged, and never appears in error messages.
+- **The token** lives in `.env.local` as `GITHUB_TOKEN` (settings `github_token`) until [Connectors](../Connectors.md) stores it per user, is never logged, and never appears in error messages. One token per machine (the MacBook now, `virgil-central` later), so revoking one breaks nothing else.
 
 ## 8. Build order
 
 | # | Step | How to check it |
 |---|---|---|
-| 1 | `app/tools/github.py` with the eight tools, the settings, and §4.4's errors | Call each directly against `matthew-beep/virgil`, plus a missing repo and a missing file |
+| 1 | `app/tools/github/` with the eight tools, `connectors.py`, the settings, §4.4's errors, and the first tests | Tests pass; call each tool directly against `matthew-beep/virgil`, plus a missing repo and a missing file |
 | 2 | Tool-choice test: the eight schemas and §1's questions in one native tool-calling call each, with no loop | Which tool and arguments it picks. The riskiest step, like slice 1's step 3 |
 | 3 | `complete_with_tools`, and the model-loop branch of `run_agent` | Run `github_agent` directly on §1's questions; read its findings |
 | 4 | `query` on the form, the agent registered, the instructions mention it | Decision test: GitHub questions choose `github_agent` with a self-contained query; the services and general-knowledge questions still choose as before |
 | 5 | Findings in the evidence; trace nesting | The reply quotes the right lines; the trace shows the agent's decisions under it |
+
+**Tests.** Virgil's backend has none yet; the `agents` repo had pytest tests worth copying in kind. Each tool's shaping is a plain function from GitHub's JSON to what the model reads, so it's tested with saved sample responses and no network: cuts and markers, binary filtering, patch caps, the error map. A registry test checks that every tool an agent lists exists in `TOOLS` and that names are unique. Run with `.venv/bin/python -m pytest -q` from `backend/`.
 
 **Exit check.**
 
@@ -202,8 +234,25 @@ From [Agent Loop](../Agent%20Loop.md), none of which exists yet:
 
 ## 9. Open questions
 
-- **llama-server flags:** is central's llama-server started with `--jinja`? Native tool calls need it. Check before step 2.
 - **Thinking in the agent:** off, like the decision calls, for speed. Turn it on only if step 2 shows bad tool choices that thinking fixes.
 - **Feature branches:** code search sees only the default branch. If questions about unmerged work come up often, `get_tree` with a `ref` and reading files is the fallback.
 - **Caching:** GitHub doesn't count conditional requests that come back `304 Not Modified` against the limit, when they're sent with the token. Worth adding with ETags if the same repo gets asked about repeatedly.
 - **Pull requests and issues:** §4.3, when there's a use for them.
+
+## 10. From the `agents` repo
+
+What carries over, and what this spec changes. Read Nov 8, 2026, at its last commit (Jul 21, 2026).
+
+| There | Here |
+|---|---|
+| Registry as the one source of truth; every agent takes one `query: str` (`docs/REGISTRY.md`) | Same: `AGENTS`, `AGENT_LIST`, and `query` on the form (§6) |
+| One doc per agent (`docs/GITHUB_AGENT.md`, `docs/WEB_AGENT.md`) | This folder. `WEB_AGENT.md` can seed `web_search_agent`'s spec |
+| `tools/api.py`'s `get_json` with an `error_map` | Ported into `client.py`, plus rate limits (§4.4) |
+| The tool loop's fixes (`TODO.md`'s done list) | §6, item 2 |
+| Tool descriptions written as advice | Reused (§4) |
+| `get_repo` returns ~120 raw fields | Trimmed, plus the start of the README |
+| `get_repo_tree` as a nested dict, bloated by binary files | A flat list, binary files skipped, capped |
+| `get_file` returns the whole file | Numbered line ranges |
+| `search_code` returns paths only | Paths and matched lines |
+| Its prompt: "answer from your own knowledge if you can" | Reversed: the orchestrator already decided a lookup is needed, so the agent looks first |
+| `search_repos`, `list_issues` | Left out or later (§4.3) |

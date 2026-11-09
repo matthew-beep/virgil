@@ -71,6 +71,8 @@ Using the `openai` SDK with `base_url=<LLM_URL>/v1` covers all of this.
 
 ## agents
 
+Updated Nov 8, 2026, from its last commit (Jul 21, 2026: "created centralized api caller, fleshed out github agent"). Rows marked *re-read* were checked then; the others are from the Sep 27 snapshot. What the GitHub agent takes from it: [GitHub Agent](../specs/agents/GitHub%20Agent.md) §10.
+
 ### Backend (`backend/`, FastAPI + httpx, no DB)
 
 | File | Notes |
@@ -78,10 +80,13 @@ Using the `openai` SDK with `base_url=<LLM_URL>/v1` covers all of this.
 | `main.py` | ~60 lines. CORS for `localhost:3000`. `POST /generate` takes `{model, messages, think}` and returns `application/x-ndjson`. Also a `GET /search` passthrough to GitHub and a stub `/message` |
 | `agents/events.py` | Typed event protocol + `emit()` → one JSON line. Events: `plan`, `agent_start`, `tool_call`, `agent_end`, `token`, `done` (`tokens`, `tokens_per_sec`, `duration_ms`, `total_ms`). Clean and backend-agnostic — directly reusable. Tested in `tests/test_events.py` |
 | `agents/ollama.py` | `chat()` (non-streaming) and `emit_token_stream()` (streaming → `token`/`done` events). Ollama-specific; replace |
-| `agents/base.py` | `run_agent()` sub-agent tool loop: stream, collect `tool_calls`, execute from a `tool_map`, append `role: tool` results, repeat. No round cap, no error handling; known bug with streaming while tools are attached (see `docs/STREAMING.md`) |
-| `agents/orchestrator.py` | Half-refactored. Current `run()` makes a wasted non-streaming call, then streams the same prompt with no tool handling. Most of the file is commented-out prior loops and a pasted TODO. Don't port |
-| `agents/github_agent.py` | System prompt + `run_agent()` call with GitHub tools |
-| `tools/github.py` | `search_repos`, `get_repo`, `get_repo_tree`, `get_file` + OpenAI-style `TOOLS` schemas and `TOOL_MAP`. Roadmap Phase 3 ports this as `tools/agents/github_agent` |
+| `agents/base.py` | *Re-read.* `run_agent()`, an async generator: non-streaming call with tools, run each `tool_calls` entry from a `tool_map`, append `role: tool` results (with `tool_name`), repeat. Cap of 5 rounds with a "stopped after N rounds" result; per-tool `try/except` with argument parsing inside it; keeps assistant text that comes with tool calls; yields `tool_call` events before each tool and an `agent_result` at the end |
+| `agents/orchestrator.py` | Sep 27: half-refactored, don't port. Its `TODO.md` says the registry refactor removed the dead code and made it derive its agent tools and prompt from `registry.py`; not re-read |
+| `agents/registry.py` | *Re-read.* `AgentConfig(name, description, system_prompt, tools, tool_map)` and `AGENTS`; `orchestrator_tools()` exposes each agent as a function taking one `query: str`; `agent_directory()` is the prose list for the prompt. Design in `docs/REGISTRY.md` |
+| `agents/github_agent.py` | Deleted; the agent is a registry entry now |
+| `tools/github.py` | *Re-read.* `search_repos`, `get_repo`, `get_repo_tree`, `get_file`, `search_code`, `list_issues`, plus `SYSTEM_PROMPT`, OpenAI-style `TOOLS` and `TOOL_MAP`. Each takes a shared `httpx.AsyncClient`; optional `GITHUB_TOKEN` (required for `search_code`). Ported and reshaped by [GitHub Agent](../specs/agents/GitHub%20Agent.md) |
+| `tools/api.py` | *Re-read.* `get_json(client, url, params, headers, timeout, error_map)`: GET, map expected status codes to `{"error": ...}`, else `raise_for_status()` and parse. Not tied to GitHub |
+| `tests/` | `test_events.py`, `test_api.py` (fake client), `test_registry.py` (every tool schema has a function and the other way round). pytest |
 
 ### Frontend (`frontend/`, Next.js 15 + React 19, no state library)
 
@@ -92,6 +97,9 @@ Single `app/page.tsx` (~420 lines): input form, NDJSON stream reader, markdown r
 - `docs/STREAMING.md` — planned event protocol rewrite: drop `plan`, add `thinking` + `agent_error`, round loop instead of a classifier, `run_agent` as a generator. Closest precursor to the architecture doc's decision loop
 - `docs/virgil_model_reference_2026.md` — model selection research; its "Approach A" (Qwen3.6-35B-A3B with MoE expert offload) is what the architecture doc adopted
 - `docs/AGENTS.md`, `docs/ROADMAP.md`, `docs/TODO.md` — "project discovery agent" roadmap (GitHub → web search → frontend agents); superseded by the rebuild roadmap
+- `docs/REGISTRY.md` — the registry refactor's plan: one source of truth, one `query: str` per agent, no base classes or decorators yet
+- `docs/GITHUB_AGENT.md`, `docs/WEB_AGENT.md` — one doc per agent: the GitHub agent's tools and planned ones, and a planned web search agent
+- `TODO.md` (root) — open items (trim `get_repo`, filter binary files from the tree) and a done list of tool-loop fixes
 
 ## What to take, by phase
 
@@ -104,5 +112,5 @@ Single `app/page.tsx` (~420 lines): input form, NDJSON stream reader, markdown r
 | Conversations/messages schema | `athena/sql/schema.sql` | Done (Phase 1a) — rewritten as SQLAlchemy models, trimmed; see [Migration Process and Schema](../specs/Migration%20Process%20and%20Schema.md) §3 |
 | `search_docs` tool | `athena/core/rag.py`, `core/ingestion.py`, `db/qdrant.py` | Phase 2 — swap Ollama embeddings for llama-server `/v1/embeddings`; vector size follows the embedding-model decision |
 | Context budgeting / rolling summary | `athena/core/context.py` | Phase 7 — logic is reusable, budgets must be resized |
-| GitHub tool | `agents/tools/github.py` | Phase 3 — wrap in `@tool` / `ToolResult` |
-| Tool loop | `agents/agents/base.py` | Reference only — the planner loop in the architecture doc replaces it |
+| GitHub tool | `agents/tools/github.py`, `tools/api.py` | Slice 2 of the Agent Loop: [GitHub Agent](../specs/agents/GitHub%20Agent.md) |
+| Tool loop | `agents/agents/base.py` | Its fixes carry into Virgil's model-loop `run_agent` ([GitHub Agent](../specs/agents/GitHub%20Agent.md) §6) |
