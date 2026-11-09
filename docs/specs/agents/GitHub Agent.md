@@ -2,7 +2,7 @@
 
 Nov 8, 2026 · @Matthew Herradura
 
-Status: steps 1-2 done (the tools, and tool choice tested; Nov 8, 2026); the agent isn't built. See §8.
+Status: steps 1-3 done (the tools, tool choice, and the agent's own loop; Nov 8, 2026). The orchestrator can't choose it yet (step 4). See §8.
 Depends on: [Agent Loop](../Agent%20Loop.md) (the loop, `Steps`, the trace), [Orchestrator](../Orchestrator.md) §7.4 (agent queries)
 Related: [Connectors](../Connectors.md) (where the token comes from), the `agents` repo's `backend/tools/github.py`, `tools/api.py` and `agents/base.py`, which this ports and extends (§10, [Legacy Repos Reference](../../reference/Legacy%20Repos%20Reference.md))
 
@@ -182,11 +182,24 @@ tools. Repos named without an owner belong to matthew-beep.
 
 **Today's date** is filled in per run: without it the model can't turn "this week" into `since`. **"Go straight to the tool"** came from step 2, where the model otherwise opened with `list_repos` or `get_repo` for questions that named the repo.
 
-**Findings** are the agent's final text. The orchestrator and the reply see that text, not the raw tool results, which stay in the tool rows. So the findings have to carry what the reply needs to show: the relevant lines quoted exactly, with their paths. "Show me how `decide()` works" fails if the findings only say "it's in orchestrator.py".
+**Findings** are the agent's final text. The orchestrator and the reply see that text, not the raw tool results, which stay in the tool rows.
 
-**Step cap.** 6 model calls, each about 2 s, plus GitHub's time. Hitting the cap returns what was found so far, marked incomplete (Agent Loop §4.2).
+As built in step 3, the findings quote the code themselves. That works but is slow: asked for at most ~25 lines, the model quoted 50-75, and writing the findings took 9-24 s of a 12-35 s run. The reply then writes it all again. Step 5 changes this (§5.1).
 
-**Context.** The agent's own prompt is its instructions, the tool schemas (~1,500 tokens for eight tools) and the results so far, not the conversation. At the result caps above (~6,000 characters each, about 1,500 tokens), six steps fit in the 16k window with room to spare. If the window shrinks or caps grow, older results get replaced by one-line summaries first.
+### 5.1 Citing, not quoting (step 5)
+
+1. **The agent cites line ranges** (`backend/app/orchestrator/decision.py:62-120`) and explains in a few sentences, instead of reprinting code. Its findings drop to a few seconds of writing.
+2. **The loop attaches the cited text, copied by code** from the `get_file` results the agent already has, never retyped by a model. Only ranges it actually fetched can be attached; a citation of anything else is reported as unchecked.
+3. **The reply sees findings plus exact excerpts** in its evidence, so the text reaching it matches the file.
+4. **The code you see is rendered from the data.** The frontend shows each cited excerpt as a code block under the reply, from the saved rows, with path and line numbers. The reply refers to the blocks ("lines 73-77 build the prompt") rather than reprinting them. No model copies the code at any point, so it's exact by construction, and the reply has less to write.
+
+The reply still runs at the chat temperature (1.0), which is fine for prose; it no longer has to copy code.
+
+**Step cap.** 6 model calls, each about 1-2 s when calling tools, plus GitHub's time. Hitting the cap asks for findings with no tools, marked incomplete (Agent Loop §4.2). Findings cut off at the token limit are kept, marked incomplete.
+
+**Temperature 0.2** for every agent call (`AGENT_TEMPERATURE`). At the server's default of 1.0 the agent dropped lines from code it quoted (every `record_event(` line of `decide()`); at 0.2, 56 quoted lines matched the file exactly.
+
+**Context.** The agent's own prompt is its instructions, the tool schemas (~2,500 tokens for eight tools) and the results so far, not the conversation. In step 3's first run the model asked for seven `get_commit`s in one step and the next call was 23,341 tokens, over the 16,384 window. So: at most 3 calls run per step (extra ones are answered "ask again"), and the results kept in its conversation are capped at 36,000 characters in all (~10k tokens). A result that doesn't fit is replaced with "no room left: write your findings", and the loop goes to findings. The tool rows keep the full results either way.
 
 ## 6. What the loop needs
 
@@ -201,9 +214,9 @@ From [Agent Loop](../Agent%20Loop.md), none of which exists yet:
    - At the cap, make one last call with no tools asking for findings from what it has, marked incomplete, rather than ending silently.
    - The agent's decision rows are `kind: "decision"` with `agent` set, holding `calls` (what it asked for) or `findings` (its final text) instead of the orchestrator's form.
 3. **A `query` field on the orchestrator's form.** The agent can't see the conversation, so "what about the other branch?" has to arrive as "Compare main and agent-loop in matthew-beep/virgil". Agent Loop §6.1 deferred `query` until an agent used it; this one does. `services_agent` ignores it.
-4. **Findings in the evidence.** `Evidence.text()` uses a model-loop agent's findings text instead of dumping its raw results.
+4. **Findings in the evidence.** `Evidence.text()` uses a model-loop agent's findings text instead of dumping its raw results, plus the exact excerpts it cites (§5.1).
 5. **The trace.** An agent's decisions nest one level in, and its tools two (state 06 of the round 3 design). Today every tool row is at depth 1.
-6. **Result sizes.** `run_agent` currently cuts every result to 4,000 characters before anything sees it, which is too small for `get_file`. Each GitHub tool owns its size (§4, about 6,000 characters), and the shared cut becomes a safety net at about 8,000.
+6. **Result sizes.** Each GitHub tool owns its size (§4, about 6,000-8,000 characters); the shared cut in `run_agent` is a safety net at 9,000. Done in step 3.
 
 ### 6.1 Files
 
@@ -239,9 +252,9 @@ From [Agent Loop](../Agent%20Loop.md), none of which exists yet:
 |---|---|---|
 | 1 | `app/tools/github/` with the eight tools, `connectors.py`, the settings, §4.4's errors, and the first tests | **Done Nov 8, 2026.** 40 tests pass. Each tool ran live against `agents` and `virgil`: results 175–7,300 characters; a missing repo, missing file, folder and missing argument each came back as a readable error |
 | 2 | Tool-choice test: the eight schemas and §1's questions in one native tool-calling call each, with no loop | **Done Nov 8, 2026.** 12 questions, 3 runs each, thinking off. First run 25/36: 7 of the 11 misses opened with `list_repos` (once as `list_repos(owner="virgil")`), and "anything about rate limits" chose `get_repo` every time. After sharpening four descriptions (`list_repos` only when no repo is named; `get_repo` not for finding things; `get_tree` for layout; `search_code` as the first step for "where is / how does / anything about") and adding "go straight to the tool" to the instructions: 36/36. Arguments always valid JSON (`since: "2026-11-01"` for "this week", `limit: 1` for "most recent", `path` filters). Median 0.7 s a call |
-| 3 | `complete_with_tools`, and the model-loop branch of `run_agent` | Run `github_agent` directly on §1's questions; read its findings |
+| 3 | `complete_with_tools`, and the model-loop branch of `run_agent` | **Done Nov 8, 2026.** Latest commit: `list_commits` → `get_commit` → findings, 12 s. This week: `list_commits(since)` → `compare(oldest_parent…newest)`, 19 s. main vs decision-step: `compare`, read the note, swapped base and head, 19 s. `decide()`: `search_code` → `get_file` → findings, 23-35 s, quoted exactly at temperature 0.2. Fixes found on the way: calls per step and a results budget (context overflow), `compare`'s direction note, temperature 0.2 (dropped lines), keeping cut-off findings |
 | 4 | `query` on the form, the agent registered, the instructions mention it | Decision test: GitHub questions choose `github_agent` with a self-contained query; the services and general-knowledge questions still choose as before |
-| 5 | Findings in the evidence; trace nesting | The reply quotes the right lines; the trace shows the agent's decisions under it |
+| 5 | Citing, not quoting (§5.1): citations in the findings, exact excerpts attached by code and passed to the reply, code blocks rendered from the data; trace nesting | Findings write in a few seconds; every code block shown matches the file; the trace shows the agent's decisions under it |
 
 **Tests.** Virgil's backend has none yet; the `agents` repo had pytest tests worth copying in kind. Each tool's shaping is a plain function from GitHub's JSON to what the model reads, so it's tested with saved sample responses and no network: cuts and markers, binary filtering, patch caps, the error map. A registry test checks that every tool an agent lists exists in `TOOLS` and that names are unique. Run with `.venv/bin/python -m pytest -q` from `backend/`.
 
