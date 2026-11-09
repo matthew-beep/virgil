@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { DEFAULT_ART_OPACITY, DEFAULT_CARD_FILL, DEFAULT_SIDEBAR_FILL, useAppearance } from "../Appearance";
 import { BACKGROUNDS } from "../backgrounds";
 import Rise from "../Rise";
+import { useStepAway } from "../StepAway";
 import type { ThemeChoice } from "../themes";
 
 const THEMES: { value: ThemeChoice; label: string }[] = [
@@ -31,6 +32,7 @@ function fillPresets(fallback: number) {
 
 export default function SettingsView() {
   const a = useAppearance();
+  const { stepAway } = useStepAway();
   // The default differs by theme, so it takes its place among the others.
   const opacityPresets = [...OPACITY_PRESETS, { label: "Default", value: DEFAULT_ART_OPACITY[a.theme] }].sort(
     (x, y) => x.value - y.value,
@@ -138,6 +140,11 @@ export default function SettingsView() {
               onClick={() => a.setMoving(!a.moving)}
             >
               <span />
+            </button>
+          </Row>
+          <Row title="Step away" description="Clears the screen down to the background and a short summary.">
+            <button type="button" className="btn" onClick={stepAway}>
+              Step away now
             </button>
           </Row>
         </Rise>

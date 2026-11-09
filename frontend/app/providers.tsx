@@ -8,6 +8,7 @@ import { ApiProvider } from "@/hooks/ApiProvider";
 import { createApiClient } from "@/lib/api";
 
 import { AppearanceProvider } from "./Appearance";
+import { StepAwayProvider } from "./StepAway";
 
 // The one place the backend URL is read. Everything below gets the client from
 // context (hooks/ApiProvider.tsx).
@@ -23,7 +24,9 @@ export default function Providers({ children }: { children: React.ReactNode }) {
       <ApiProvider client={api}>
         {/* "user": with reduced motion on, Motion components skip movement. */}
         <MotionConfig reducedMotion="user">
-          <AppearanceProvider>{children}</AppearanceProvider>
+          <AppearanceProvider>
+            <StepAwayProvider>{children}</StepAwayProvider>
+          </AppearanceProvider>
         </MotionConfig>
       </ApiProvider>
     </QueryClientProvider>

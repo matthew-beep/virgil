@@ -4,6 +4,7 @@ import "./globals.css";
 import Background from "./Background";
 import Providers from "./providers";
 import Sidebar from "./Sidebar";
+import { AwayCard, Shell } from "./StepAway";
 import { themeScript } from "./themes";
 
 // next/font self-hosts these, so no runtime CDN request. tokens.css reads the variables.
@@ -32,10 +33,12 @@ export default function RootLayout({
           <Background />
           {/* Here, not in each route, so the sidebar stays mounted and its key can slide
               from Home to a conversation. */}
-          <main className="shell">
+          <Shell>
             <Sidebar />
             {children}
-          </main>
+          </Shell>
+          {/* Outside the shell, which is inert while away. */}
+          <AwayCard />
         </Providers>
       </body>
     </html>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useModel } from "@/hooks/useModel";
 
 import { useAppearance } from "./Appearance";
+import { useStepAway } from "./StepAway";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "./Menu";
 
 const GEAR = "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z";
@@ -18,6 +19,7 @@ export default function AccountCard() {
   const router = useRouter();
   const model = useModel().data?.name ?? undefined;
   const { theme, setThemeChoice } = useAppearance();
+  const { stepAway } = useStepAway();
 
   return (
     <Menu>
@@ -55,6 +57,10 @@ export default function AccountCard() {
         <MenuItem onClick={() => setThemeChoice(theme === "dark" ? "light" : "dark")}>
           <Icon path={theme === "dark" ? SUN : MOON} />
           {theme === "dark" ? "Light theme" : "Dark theme"}
+        </MenuItem>
+        <MenuItem onClick={stepAway}>
+          <Icon path={MOON} />
+          Step away
         </MenuItem>
       </MenuContent>
     </Menu>

@@ -59,6 +59,14 @@ label:has(input:focus-visible) {
 
 /* ---- Layers, bottom to top: art, container, side glass, cards, keys and pills ---- */
 
+/* How much of the main container's own glass shows; 0 while stepped away. Registered
+   so the gradient can transition. */
+@property --stage-show {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
 .art-layer {
   position: fixed;
   inset: 0;
@@ -95,9 +103,19 @@ label:has(input:focus-visible) {
   padding: 22px;
   overflow: hidden;
   border-radius: var(--r-container);
-  background: linear-gradient(180deg, var(--container-0) 0, var(--container-1) 140px, var(--container-2) 420px);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--container-0) calc(var(--stage-show) * 100%), transparent) 0,
+    color-mix(in srgb, var(--container-1) calc(var(--stage-show) * 100%), transparent) 140px,
+    color-mix(in srgb, var(--container-2) calc(var(--stage-show) * 100%), transparent) 420px
+  );
   box-shadow: var(--container-edge);
   text-shadow: var(--text-glow);
+  transition:
+    --stage-show 420ms var(--ease) 60ms,
+    box-shadow 420ms var(--ease) 60ms,
+    translate 520ms var(--ease) 60ms,
+    scale 520ms var(--ease) 60ms;
 }
 
 /* No container: the chat card sits directly on the art, a peer of the sidebar. */
@@ -166,6 +184,17 @@ label:has(input:focus-visible) {
 
 .screen-head .status-line {
   font-size: 10.5px;
+}
+
+.screen-head-side {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.btn.step-away-key {
+  gap: 7px;
 }
 
 .section {
@@ -278,7 +307,10 @@ label:has(input:focus-visible) {
   background: var(--side-glass);
   backdrop-filter: var(--blur-side);
   box-shadow: var(--shadow-side);
-  transition: width var(--t-panel) var(--ease);
+  transition:
+    width var(--t-panel) var(--ease),
+    opacity 420ms var(--ease) 120ms,
+    translate 520ms var(--ease) 120ms;
 }
 
 .sb-head {
@@ -1965,4 +1997,130 @@ label:has(input:focus-visible) {
   .menu > * {
     animation: none;
   }
+}
+
+/* ---- Step away ---- */
+
+/* StepAway.tsx sets data-away on <html>. The sidebar and the container move off;
+   glass cards fade themselves (Rise.tsx) so their blur never pops; the art goes to full. */
+[data-away] .art-layer {
+  opacity: 1;
+  transition-duration: 600ms;
+}
+
+[data-away] .sidebar {
+  opacity: 0;
+  translate: -28px 0;
+  transition-delay: 0s;
+}
+
+[data-away] .stage {
+  --stage-show: 0;
+  box-shadow: inset 0 1px 0 transparent, inset 0 0 0 1px transparent;
+  translate: 0 16px;
+  scale: 0.985;
+  transition-delay: 0s;
+}
+
+/* Section headings sit on the container, not in a card, so they fade here. */
+.section-head {
+  transition: opacity 420ms var(--ease) 60ms;
+}
+
+[data-away] .section-head {
+  opacity: 0;
+  transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-away] .sidebar,
+  [data-away] .stage {
+    translate: none;
+    scale: none;
+  }
+}
+
+/* The summary card, low on the left over the art. */
+.away {
+  position: fixed;
+  left: calc(var(--frame) + 52px);
+  bottom: 84px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: min(480px, calc(100vw - 2 * var(--frame)));
+  padding: 22px 24px;
+  border-radius: var(--r-side);
+  background: var(--away-glass);
+  backdrop-filter: blur(10px) saturate(120%);
+  box-shadow: inset 0 1px 0 var(--highlight), 0 16px 34px -12px var(--away-shadow);
+}
+
+@media (max-width: 640px) {
+  .away {
+    left: 16px;
+    right: 16px;
+    bottom: 24px;
+    max-width: none;
+  }
+}
+
+.away-line {
+  min-height: 1.4em;
+  font: 400 12px/1.4 var(--font-mono);
+  color: var(--muted);
+}
+
+.away-caret {
+  display: inline-block;
+  width: 7px;
+  height: 13px;
+  margin-left: 3px;
+  vertical-align: -2px;
+  background: var(--ink);
+  animation: away-caret 1s steps(1) infinite;
+}
+
+@keyframes away-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .away-caret {
+    animation: none;
+  }
+}
+
+.away-title {
+  margin: 0;
+  font: 400 36px/1.1 var(--font-serif);
+  letter-spacing: -0.02em;
+}
+
+.away-stats {
+  font: 400 12px/1.8 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--body);
+}
+
+.away-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 4px;
+}
+
+.btn.away-back {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 13px;
+  font-size: 14px;
+}
+
+.away-hint {
+  font: 400 11px/1.4 var(--font-mono);
+  color: var(--muted);
 }

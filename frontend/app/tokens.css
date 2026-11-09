@@ -38,6 +38,10 @@
   --highlight: rgba(255, 255, 255, 0.07); /* inset top light */
   --scrollbar: rgba(255, 255, 255, 0.135);
 
+  /* Step away's summary card, over full-strength art */
+  --away-glass: rgba(20, 19, 17, 0.62);
+  --away-shadow: rgba(0, 0, 0, 0.7);
+
   /* Virgil: suggestions, fresh changes, offers only */
   --virgil: #8FA8FF;
   --virgil-text: #B8C6FF;
@@ -148,6 +152,8 @@
   --highlight: #FFFFFF;
   --scrollbar: rgba(40, 32, 20, 0.182);
 
+  --away-glass: rgba(232, 229, 221, 0.62);
+  --away-shadow: rgba(40, 32, 20, 0.28);
   --virgil: #3557C9;
   --virgil-text: #2C47A8;
   --virgil-fill: rgba(53, 87, 201, 0.1);
