@@ -38,6 +38,13 @@ class Tool:
     # Where its evidence comes from: a live observation or written-down knowledge.
     provenance: Literal["observed", "documented"]
 
+    def openai_schema(self) -> dict[str, Any]:
+        """The tool as a model-loop agent offers it to llama-server (OpenAI tools)."""
+        return {
+            "type": "function",
+            "function": {"name": self.name, "description": self.description, "parameters": self.args_schema},
+        }
+
 
 async def run_tool(tool: Tool, args: dict[str, Any]) -> ToolResult:
     """Run a tool. A failure comes back as a result, never an exception, so the

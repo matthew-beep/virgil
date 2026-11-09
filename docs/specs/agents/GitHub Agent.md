@@ -2,7 +2,7 @@
 
 Nov 8, 2026 · @Matthew Herradura
 
-Status: spec, nothing built.
+Status: step 1 built (the tools, Nov 8, 2026); the agent isn't. See §8.
 Depends on: [Agent Loop](../Agent%20Loop.md) (the loop, `Steps`, the trace), [Orchestrator](../Orchestrator.md) §7.4 (agent queries)
 Related: [Connectors](../Connectors.md) (where the token comes from), the `agents` repo's `backend/tools/github.py`, `tools/api.py` and `agents/base.py`, which this ports and extends (§10, [Legacy Repos Reference](../../reference/Legacy%20Repos%20Reference.md))
 
@@ -42,7 +42,7 @@ Checked against docs.github.com and the live API on Nov 8, 2026.
 | Pull requests: read | pull requests and their files (§4.3) |
 | Issues: read | issues and their comments (§4.3) |
 
-Without a token, public repos still work, at 60 requests an hour, and code search doesn't work at all.
+Without a token, public repos still work, at 60 requests an hour, and `search_code` can't use GraphQL, which always needs one.
 
 **Rate limits.**
 
@@ -70,7 +70,8 @@ Going over returns `403` or `429`. The headers `x-ratelimit-remaining` and `x-ra
 | `GET /repos/{owner}/{repo}/compare/{base}...{head}` | `ahead_by`, `behind_by`, the commits, and the combined `files` with patches | 250 commits without paging; up to 300 files in total |
 | `GET /repos/{owner}/{repo}/pulls`, `/pulls/{n}`, `/pulls/{n}/files` | Pull requests and the files they change | 3,000 files per pull request |
 | `GET /repos/{owner}/{repo}/issues` | Issues, **and pull requests** (those have a `pull_request` key) | |
-| `GET /search/code` | Paths matching a query, with matched fragments if asked for (`application/vnd.github.text-match+json`) | Token required. **Default branch only**, files under 384 KB, at least one search term besides qualifiers, 256 characters, up to 1,000 results |
+| `GET /search/code` | Paths matching a query, with matched fragments if asked for (`application/vnd.github.text-match+json`) | Token required. **Default branch only**, files under 384 KB, at least one search term besides qualifiers, 256 characters, up to 1,000 results. **Not used:** see §4.5 |
+| `POST /graphql`, `object(expression: "<ref>:<path>") { ... on Blob { text isBinary } }` | Many files' text in one request, by aliasing the field per file | Its own rate limit, apart from REST. Used by `search_code` (§4.5) |
 | `GET /search/commits` | Commits by message, author or date | Default branch only |
 
 Whole diffs (`application/vnd.github.diff`) are available too, but large ones time out with a 5xx and can't be paged. The JSON `files` array is the safer source.
@@ -81,7 +82,7 @@ In `app/tools/github/` (§6.1), read-only, `provenance: "observed"`. Every tool 
 
 **Results are shaped for a model to read**, not passed through. GitHub's JSON is mostly URLs and IDs, so each tool keeps only the fields that answer questions, cuts long text with an explicit marker (`"… 412 more lines"`), and says what it left out. A model can only ask for more if it knows something was cut.
 
-**Descriptions steer.** The model chooses from them, so they say how to use the tool, not just what it is. The `agents` repo's wording came from real failures and carries over: `search_code`'s "bare keyword-only queries are often rejected: combine keywords with qualifiers such as `in:file`, `language:python`, `path:src/`", and "if this errors, relay the error rather than retrying".
+**Descriptions steer.** The model chooses from them, so they say how to use the tool, not just what it is: `list_commits` says "No diffs: use get_commit for one commit, or compare for a range", and `compare` says how to cover "since a date". The `agents` repo's advice on GitHub's search syntax no longer applies, since `search_code` doesn't use it (§4.5).
 
 ### 4.1 Finding and reading code
 
@@ -91,14 +92,14 @@ In `app/tools/github/` (§6.1), read-only, `provenance: "observed"`. Every tool 
 | `get_repo` | `repo` | Description, default branch, language, `pushed_at`, open issue count, and the README's first ~60 lines. One call answers "what is this repo" |
 | `get_tree` | `repo`, `path?`, `ref?` | Paths under `path`, one per line, as a flat list. Nested JSON costs far more tokens. Binary files (images, archives, fonts, models) are skipped and counted, since a repo with 286 example PNGs bloated the old tool's tree. Cut at ~300 paths with a count of the rest. Built from the recursive tree, filtered by prefix |
 | `get_file` | `repo`, `path`, `ref?`, `start_line?`, `end_line?` | The file's lines, numbered, plus `total_lines`. At most ~250 lines per call; asking past that returns the first 250 and says how to get the rest. Uses the raw media type, so files up to 100 MB can be read in ranges |
-| `search_code` | `query`, `repo?` | Up to 10 matches: path, plus the matched fragments. Needs the token. Searches the default branch only, which the description says, so the model doesn't search a feature branch and conclude something is missing |
+| `search_code` | `query`, `repo`, `path?`, `ref?` | Lines containing `query`, case-insensitive plain text, as `path:line: text`. 30 shown, the rest counted. Any branch. One repo per call. Built on GraphQL rather than GitHub's search (§4.5) |
 
 ### 4.2 Changes
 
 | Tool | Arguments | Returns |
 |---|---|---|
 | `list_commits` | `repo`, `ref?`, `since?`, `until?`, `path?`, `author?`, `limit` (default 20, max 50) | One line each: short SHA, date, author, the message's first line. The oldest one also carries its parent's SHA, for `compare` |
-| `get_commit` | `repo`, `sha` | The full message, totals, and each file's status and +/− counts. Patches are included up to ~80 lines per file and ~400 in total, largest-change files first. The rest are listed without patches |
+| `get_commit` | `repo`, `sha` | The full message, totals, and each file's status and +/− counts. Patches for the biggest changes first: 80 lines per file, 400 lines and 6,000 characters in total, each line cut at 160 characters. The rest are listed without patches, with a count. (Lines alone weren't enough: prose diffs came back at 22,000 characters) |
 | `compare` | `repo`, `base`, `head` | `ahead_by` / `behind_by`, the commit list (as in `list_commits`), and files as in `get_commit`. For ranges ("this week", "since v1", "main vs a branch") it's one call instead of one per commit |
 
 "What changed this week" can be `list_commits(since)` and then `compare(<parent of the oldest>...<newest>)`, which gets the combined diff in one call. `list_commits` includes each commit's parent SHA for this.
@@ -126,6 +127,20 @@ Every failure becomes a result the agent can act on, never an exception (`run_to
 | 403 / 429 with remaining 0 | "Rate limited until HH:MM" from `x-ratelimit-reset`, or "retry in N s" from `retry-after`. No retrying inside the tool: a turn can't wait a minute |
 | 422 on search | "Invalid search: …" plus the rules from §3 (needs a term besides qualifiers) |
 | Timeout | "GitHub didn't answer in 15 s" |
+
+### 4.5 Why `search_code` doesn't use GitHub's search
+
+Checked Nov 8, 2026. `GET /search/code` runs on GitHub's legacy code search. For `matthew-beep/agents` and `matthew-beep/virgil` (both created in 2026) every query came back `total_count: 0` with `incomplete_results: true`, as a 200, including `import` in a Python repo. `matthew-beep/timer` (created Nov 2025) searched normally. None of the documented restrictions (activity in the last year, forks, archived, size, file count) applies, so the likeliest reading is that the legacy index doesn't pick up newer repos; GitHub doesn't document this. A tool reading only `total_count` would report "no matches" for code that exists.
+
+So `search_code` reads the files and searches them itself:
+
+1. **The tree** (1 REST request): every path at `ref`, with sizes, and the tree's SHA.
+2. **Pick files:** skip binary extensions (virgil's ~80 MB of background video), files over 300 KB, and anything past 1,500 files. The result says how many were skipped.
+3. **Their text through GraphQL**, 50 files per request, in parallel. One field per file, aliased, so one request fetches many files where REST would take one each. `isBinary` catches binary files with a misleading extension.
+4. **Search in memory:** each line, case-insensitively, for the query as plain text.
+5. **Cache by tree SHA for 5 minutes,** so later searches in the same turn only scan. A push changes the SHA, so a cached copy is never stale.
+
+Measured on virgil: 3.2 s for the first search, 0.26 s from the cache. Compared with GitHub's search it finds what's there, works on any branch, and isn't held to 10 a minute; it searches one repo per call rather than all of them. Rejected: the repo's tarball (one request, but virgil's video makes it ~80 MB), one REST request per file, and the local clone (only on the Mac, and it's the working copy, not GitHub).
 
 ## 5. The agent
 
@@ -216,7 +231,7 @@ From [Agent Loop](../Agent%20Loop.md), none of which exists yet:
 
 | # | Step | How to check it |
 |---|---|---|
-| 1 | `app/tools/github/` with the eight tools, `connectors.py`, the settings, §4.4's errors, and the first tests | Tests pass; call each tool directly against `matthew-beep/virgil`, plus a missing repo and a missing file |
+| 1 | `app/tools/github/` with the eight tools, `connectors.py`, the settings, §4.4's errors, and the first tests | **Done Nov 8, 2026.** 40 tests pass. Each tool ran live against `agents` and `virgil`: results 175–7,300 characters; a missing repo, missing file, folder and missing argument each came back as a readable error |
 | 2 | Tool-choice test: the eight schemas and §1's questions in one native tool-calling call each, with no loop | Which tool and arguments it picks. The riskiest step, like slice 1's step 3 |
 | 3 | `complete_with_tools`, and the model-loop branch of `run_agent` | Run `github_agent` directly on §1's questions; read its findings |
 | 4 | `query` on the form, the agent registered, the instructions mention it | Decision test: GitHub questions choose `github_agent` with a self-contained query; the services and general-knowledge questions still choose as before |
@@ -235,7 +250,8 @@ From [Agent Loop](../Agent%20Loop.md), none of which exists yet:
 ## 9. Open questions
 
 - **Thinking in the agent:** off, like the decision calls, for speed. Turn it on only if step 2 shows bad tool choices that thinking fixes.
-- **Feature branches:** code search sees only the default branch. If questions about unmerged work come up often, `get_tree` with a `ref` and reading files is the fallback.
+- **Unpushed work:** the tools see GitHub, not the Mac's working copy. Questions about code that hasn't been pushed get "not found".
+- **Big repos:** `search_code` stops at 1,500 files. If a large repo matters, try GitHub's search first and fall back to the scan when it reports `incomplete_results`.
 - **Caching:** GitHub doesn't count conditional requests that come back `304 Not Modified` against the limit, when they're sent with the token. Worth adding with ETags if the same repo gets asked about repeatedly.
 - **Pull requests and issues:** §4.3, when there's a use for them.
 
@@ -253,6 +269,6 @@ What carries over, and what this spec changes. Read Nov 8, 2026, at its last com
 | `get_repo` returns ~120 raw fields | Trimmed, plus the start of the README |
 | `get_repo_tree` as a nested dict, bloated by binary files | A flat list, binary files skipped, capped |
 | `get_file` returns the whole file | Numbered line ranges |
-| `search_code` returns paths only | Paths and matched lines |
+| `search_code` on GitHub's search, paths only | Its own scan over GraphQL, matched lines with numbers (§4.5) |
 | Its prompt: "answer from your own knowledge if you can" | Reversed: the orchestrator already decided a lookup is needed, so the agent looks first |
 | `search_repos`, `list_issues` | Left out or later (§4.3) |

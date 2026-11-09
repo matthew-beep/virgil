@@ -34,6 +34,13 @@ class Settings(BaseSettings):
     qdrant_url: str
     qdrant_api_key: str = ""
 
+    # Read-only fine-grained token for the GitHub agent's tools (Contents: read).
+    # Read through app/connectors.py, which moves to per-user storage later
+    # (docs/specs/Connectors.md). Blank: public repos only, at 60 requests an hour.
+    github_token: str = ""
+    # Whose repos a bare name like "virgil" means.
+    github_default_owner: str = "matthew-beep"
+
     # Stand-in for real auth until Phase 6: every request is treated as this
     # user. Must match a row created with `python -m app.scripts.create_user`.
     dev_username: str
