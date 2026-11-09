@@ -8,11 +8,12 @@ See docs/specs/"Agent Loop.md" §3 and docs/specs/agents/"GitHub Agent.md" §6.
 """
 
 import json
+import re
 import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 import openai
 
@@ -70,6 +71,15 @@ class Findings:
     # False when it stopped at its step cap or a model call failed, so the reply
     # can say so.
     complete: bool = True
+    # What the agent says it achieved, from the word its findings start with.
+    # A fixed agent's results are the answer. None: it didn't say.
+    outcome: Literal["answered", "partial", "not_found"] | None = None
+
+    @property
+    def answered(self) -> bool:
+        """Finished normally and says it found the answer: nothing left for the
+        orchestrator to decide (GitHub Agent §5.2)."""
+        return self.complete and self.outcome == "answered"
 
 
 @dataclass(frozen=True)
@@ -109,7 +119,7 @@ async def run_agent(agent: Agent, query: str, steps: Steps) -> AsyncIterator[Eve
             result, event = await _run_call(agent, allowed, call, steps)
             yield event
             results.append((call, result))
-        yield Findings(agent=agent.name, results=results)
+        yield Findings(agent=agent.name, results=results, outcome="answered")
         return
 
     async for item in _model_loop(agent, allowed, query, steps, results):
@@ -158,8 +168,9 @@ async def _model_loop(
                 await steps.save({"kind": "decision", "agent": agent.name, "findings": text, "incomplete": True}, turn.ms)
                 yield Findings(agent=agent.name, results=results, text=text, complete=False)
                 return
-            await steps.save({"kind": "decision", "agent": agent.name, "findings": turn.text}, turn.ms)
-            yield Findings(agent=agent.name, results=results, text=turn.text)
+            outcome, text = split_outcome(turn.text)
+            await steps.save({"kind": "decision", "agent": agent.name, "findings": text, "outcome": outcome}, turn.ms)
+            yield Findings(agent=agent.name, results=results, text=text, outcome=outcome)
             return
 
         await steps.save(
@@ -246,6 +257,20 @@ async def _ask(agent: Agent, messages: list[dict], schemas: list[dict], steps: S
         tool_calls=[c.name for c in turn.calls],
     )
     return _Turn(turn.text, turn.calls, turn.message, turn.truncated, ms)
+
+
+# The word, with any markdown or punctuation around it ("**PARTIAL:**").
+_OUTCOME = re.compile(r"^\W*(ANSWERED|PARTIAL|NOT[ _]FOUND)\b[\s*_:\-–—]+", re.IGNORECASE)
+
+
+def split_outcome(text: str) -> tuple[str | None, str]:
+    """The outcome word a model-loop agent starts its findings with, and the
+    findings without it. (None, text) if it didn't start with one."""
+    match = _OUTCOME.match(text)
+    if not match:
+        return None, text
+    word = match.group(1).upper().replace(" ", "_")
+    return {"ANSWERED": "answered", "PARTIAL": "partial", "NOT_FOUND": "not_found"}[word], text[match.end():]
 
 
 def _unfinished(agent: Agent, results: list[tuple[ToolCall, ToolResult]], why: str) -> Findings:

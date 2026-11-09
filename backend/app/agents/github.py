@@ -30,7 +30,10 @@ tools. Repos named without an owner belong to {owner}.
 - Quoted code is copied exactly, every line, with its line numbers; never
   shortened or tidied. Quote at most about 25 lines: the part that answers
   the question, not the whole file.
-- Numbers (lines added, commits, dates) come from the results, not estimates."""
+- Numbers (lines added, commits, dates) come from the results, not estimates.
+- Start your findings with one word and a colon: ANSWERED if they answer the
+  question, PARTIAL if they answer only part of it, NOT FOUND if you couldn't
+  find what was asked for (a repo, file or function that doesn't exist)."""
 
 github_agent = Agent(
     name="github_agent",

@@ -23,3 +23,13 @@ def test_only_read_tools_so_far():
     # Nothing that changes anything exists yet (Agent Loop §6). Adding one is a
     # deliberate change to this test, not a side effect.
     assert not [t.name for t in TOOLS.values() if t.mutating]
+
+
+def test_outcome_word_is_read_and_removed():
+    from app.agents.base import split_outcome
+
+    assert split_outcome("ANSWERED: 7b61613 adds the spec") == ("answered", "7b61613 adds the spec")
+    assert split_outcome("**PARTIAL:** found it but not its callers") == ("partial", "found it but not its callers")
+    assert split_outcome("NOT FOUND: no repo named homelab") == ("not_found", "no repo named homelab")
+    assert split_outcome("Not_found - nothing") == ("not_found", "nothing")
+    assert split_outcome("The commit adds a spec") == (None, "The commit adds a spec")

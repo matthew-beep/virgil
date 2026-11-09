@@ -120,6 +120,10 @@ class Evidence:
                 # are the evidence, not the raw results (those stay in the tool
                 # rows). Exact excerpts join them in step 5.
                 note = "" if findings.complete else " (incomplete)"
+                if findings.outcome == "partial":
+                    note += " (only part of the question)"
+                elif findings.outcome == "not_found":
+                    note += " (didn't find what was asked for)"
                 lines.append(f"- {findings.agent} found{note}:\n{findings.text}")
                 continue
             for call, result in findings.results:
@@ -181,6 +185,12 @@ async def gather_evidence(
             else:
                 # A tool_call event: straight to the stream.
                 yield item
+        if evidence.findings[-1].answered:
+            # The agent finished and says it answered: deciding again almost
+            # always chose null, at 2-4 s (GitHub Agent §5.2). Partial, not
+            # found or unfinished still get a decision, where trying something
+            # else or ask_user helps.
+            return
         if n == MAX_DECISIONS:
             # Its agent ran, but no decision will look at the result.
             evidence.incomplete = True

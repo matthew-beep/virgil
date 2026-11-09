@@ -73,9 +73,7 @@ export default function ChatView() {
 
   // Follow-ups come from what the latest reply's last decision still didn't know.
   const last = messages[messages.length - 1];
-  const lastDecision = last?.steps?.filter((s): s is DecisionStep => s.kind === "decision").at(-1);
-  const followUps =
-    !streaming && last?.role === "assistant" && !last.error ? (lastDecision?.decision.unknown ?? []) : [];
+  const followUps = !streaming && last?.role === "assistant" && !last.error ? openQuestions(last.steps) : [];
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -264,6 +262,17 @@ function AssistantMessage({
       )}
     </motion.div>
   );
+}
+
+// The orchestrator's open questions, but only from a decision that saw every
+// result: when no decision followed an agent (it answered; Agent Loop's
+// formality decision skipped), the earlier decision's list is stale.
+function openQuestions(steps: ChatMessage["steps"]): string[] {
+  if (!steps) return [];
+  let i = steps.length - 1;
+  while (i >= 0 && !(steps[i].kind === "decision" && !(steps[i] as DecisionStep).decision.agent)) i--;
+  if (i < 0 || steps.slice(i + 1).some((s) => s.kind === "tool")) return [];
+  return (steps[i] as DecisionStep).decision.unknown ?? [];
 }
 
 function StatsLine({ stats }: { stats: DoneEvent }) {
