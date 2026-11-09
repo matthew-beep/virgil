@@ -186,7 +186,7 @@ tools. Repos named without an owner belong to matthew-beep.
 
 As built in step 3, the findings quote the code themselves. That works but is slow: asked for at most ~25 lines, the model quoted 50-75, and writing the findings took 9-24 s of a 12-35 s run. The reply then writes it all again. Step 5 changes this (§5.1).
 
-### 5.1 Citing, not quoting (step 5)
+### 5.1 Citing, not quoting (step 5; backend built Nov 8, 2026)
 
 1. **The agent cites line ranges** (`backend/app/orchestrator/decision.py:62-120`) and explains in a few sentences, instead of reprinting code. Its findings drop to a few seconds of writing.
 2. **The loop attaches the cited text, copied by code** from the `get_file` results the agent already has, never retyped by a model. Only ranges it actually fetched can be attached; a citation of anything else is reported as unchecked.
@@ -194,6 +194,13 @@ As built in step 3, the findings quote the code themselves. That works but is sl
 4. **The code you see is rendered from the data.** The frontend shows each cited excerpt as a code block under the reply, from the saved rows, with path and line numbers. The reply refers to the blocks ("lines 73-77 build the prompt") rather than reprinting them. No model copies the code at any point, so it's exact by construction, and the reply has less to write.
 
 The reply still runs at the chat temperature (1.0), which is fine for prose; it no longer has to copy code.
+
+As built (`app/agents/excerpts.py`):
+
+- **Citations** are asked for as `[[path:start-end]]`, but the model often writes backticks or just a file name (`decision.py:75-84`). The parser accepts any `path.ext:start[-end]`, since only fetched lines can become an excerpt; times and versions don't match.
+- **Excerpts** come from the run's `get_file` results, merged when a file was read in parts. A range only partly fetched is cut to what was (`cut: true`); one never fetched is listed as `unchecked` and shown nowhere. A range inside one already attached is skipped. At most 4 excerpts and 150 lines.
+- **They travel with the findings:** in the findings row (`excerpts`, `unchecked`), in a new `agent_decision` stream event that carries each of the agent's own decisions live (the trace needs those too), and in the reply's evidence as numbered lines with "shown to the user as code blocks under your reply: refer to them, don't reprint them".
+- **Measured:** findings took 2.7-9 s to write, down from 9-24 s. Every excerpt checked against GitHub matched (59, 12 and 39 lines, 0 different). "Show me how decide() works" end to end: 26.4 s, first token at 20.9 s, and the reply pointed at the ranges instead of reprinting them. The rest is the agent choosing extra lookups (it also read the `Decision` schema).
 
 ### 5.2 Skipping the formality decision (built Nov 8, 2026)
 

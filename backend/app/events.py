@@ -2,14 +2,14 @@
 
 GET /api/jobs/{id}/stream is SSE (`emit_sse`). Each event dict has a "type",
 sent as the SSE event name; the rest is the data. A chat reply's stream is:
-zero or more `status` / `decision` / `tool_call` / `thinking` / `token` events, then exactly one `done`,
+zero or more `status` / `decision` / `agent_decision` / `tool_call` / `thinking` / `token` events, then exactly one `done`,
 `error` or `cancelled`, then `end`. See docs/specs/"Job Execution.md" §6.
 
 `done` means the reply is saved: unlock send and refetch it. `end` comes after
 any follow-up work (a new conversation's title): refetch the conversation list
 and stop reading.
 
-`decision` and `tool_call` are the turn's steps as they happen, the same as its
+`decision`, `agent_decision` and `tool_call` are the turn's steps as they happen, the same as its
 decision_log rows: a client renders both the same way (docs/specs/"Agent Loop.md"
 §3.7).
 """
@@ -32,6 +32,15 @@ class DecisionEvent(TypedDict):
     # reload it comes from there instead (MessageOut.decisions).
     type: Literal["decision"]
     decision: Decision
+    latency_ms: int
+
+
+class AgentDecisionEvent(TypedDict):
+    # A model-loop agent's own decision, as its decision_log row: `calls` it asked
+    # for, or its `findings` with `outcome` and the `excerpts` it cites. After a
+    # reload it comes from there instead (MessageOut.decisions).
+    type: Literal["agent_decision"]
+    decision: dict[str, Any]
     latency_ms: int
 
 
@@ -99,6 +108,7 @@ class EndEvent(TypedDict):
 Event = (
     StatusEvent
     | DecisionEvent
+    | AgentDecisionEvent
     | ToolCallEvent
     | ThinkingEvent
     | TokenEvent
@@ -130,6 +140,10 @@ def status_event(message: str) -> StatusEvent:
 def decision_event(decision: Decision, latency_ms: int) -> DecisionEvent:
     # The dump is what goes in the job's log and out as JSON.
     return {"type": "decision", "decision": decision.model_dump(), "latency_ms": latency_ms}
+
+
+def agent_decision_event(step: dict[str, Any], latency_ms: int) -> AgentDecisionEvent:
+    return {"type": "agent_decision", "decision": step, "latency_ms": latency_ms}
 
 
 def tool_call_event(step: dict[str, Any], latency_ms: int) -> ToolCallEvent:

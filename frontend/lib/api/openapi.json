@@ -927,6 +927,31 @@
         ],
         "title": "ValidationError"
       },
+      "AgentDecisionEvent": {
+        "properties": {
+          "type": {
+            "const": "agent_decision",
+            "title": "Type",
+            "type": "string"
+          },
+          "decision": {
+            "additionalProperties": true,
+            "title": "Decision",
+            "type": "object"
+          },
+          "latency_ms": {
+            "title": "Latency Ms",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type",
+          "decision",
+          "latency_ms"
+        ],
+        "title": "AgentDecisionEvent",
+        "type": "object"
+      },
       "CancelledEvent": {
         "properties": {
           "type": {
@@ -1245,6 +1270,9 @@
           },
           {
             "$ref": "#/components/schemas/DecisionEvent"
+          },
+          {
+            "$ref": "#/components/schemas/AgentDecisionEvent"
           },
           {
             "$ref": "#/components/schemas/ToolCallEvent"

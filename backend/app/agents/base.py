@@ -18,9 +18,10 @@ from typing import Any, Literal
 import openai
 
 from app import llm
+from app.agents.excerpts import attach_excerpts
 from app.agents.steps import Steps
 from app.event_log import record_event
-from app.events import Event, tool_call_event
+from app.events import Event, agent_decision_event, tool_call_event
 from app.tools import Tool, ToolResult, run_tool
 
 # A tool result longer than this, as JSON, is cut before it's saved or shown to
@@ -74,6 +75,8 @@ class Findings:
     # What the agent says it achieved, from the word its findings start with.
     # A fixed agent's results are the answer. None: it didn't say.
     outcome: Literal["answered", "partial", "not_found"] | None = None
+    # The code its findings cite, copied from its get_file results (excerpts.py).
+    excerpts: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def answered(self) -> bool:
@@ -158,30 +161,30 @@ async def _model_loop(
         if not turn.calls:
             if not turn.text.strip():
                 # Empty: a failed step, not findings (Agent Loop §3.5).
-                await steps.save({"kind": "decision", "agent": agent.name, "error": "empty answer"}, turn.ms)
+                yield await _decision(agent, {"error": "empty answer"}, turn.ms, steps)
                 yield _unfinished(agent, results, "its answer came back empty")
                 return
             if turn.truncated:
                 # Cut off by the token limit: keep what it wrote, marked, rather
                 # than lose the work the steps before it did.
                 text = turn.text.rstrip() + "\n\n[Findings cut off at the length limit.]"
-                await steps.save({"kind": "decision", "agent": agent.name, "findings": text, "incomplete": True}, turn.ms)
-                yield Findings(agent=agent.name, results=results, text=text, complete=False)
+                async for item in _finish(agent, results, text, turn.ms, steps, complete=False):
+                    yield item
                 return
             outcome, text = split_outcome(turn.text)
-            await steps.save({"kind": "decision", "agent": agent.name, "findings": text, "outcome": outcome}, turn.ms)
-            yield Findings(agent=agent.name, results=results, text=text, outcome=outcome)
+            async for item in _finish(agent, results, text, turn.ms, steps, outcome=outcome):
+                yield item
             return
 
-        await steps.save(
+        yield await _decision(
+            agent,
             {
-                "kind": "decision",
-                "agent": agent.name,
                 "calls": [{"name": c.name, "arguments": c.arguments} for c in turn.calls],
                 # Text the model wrote alongside its calls, if any.
                 "text": turn.text or None,
             },
             turn.ms,
+            steps,
         )
         # Its own turn goes back in first, so it sees what it asked for, then
         # each result tagged with the call it answers.
@@ -220,12 +223,39 @@ async def _model_loop(
     # Out of steps while still calling tools: one last call with no tools.
     messages.append({"role": "user", "content": WRAP_UP})
     turn = await _ask(agent, messages, [], steps)
-    text = turn.text.strip() if turn else ""
-    await steps.save(
-        {"kind": "decision", "agent": agent.name, "findings": text or None, "incomplete": True},
-        turn.ms if turn else 0,
-    )
-    yield Findings(agent=agent.name, results=results, text=text or None, complete=False)
+    _, text = split_outcome(turn.text.strip() if turn else "")
+    async for item in _finish(agent, results, text or None, turn.ms if turn else 0, steps, complete=False):
+        yield item
+
+
+async def _finish(
+    agent: Agent,
+    results: list[tuple[ToolCall, ToolResult]],
+    text: str | None,
+    ms: int,
+    steps: Steps,
+    *,
+    outcome: str | None = None,
+    complete: bool = True,
+) -> AsyncIterator[Event | Findings]:
+    """Save and stream the findings with the excerpts they cite, then hand
+    them back."""
+    excerpts, unchecked = attach_excerpts(text or "", results)
+    step: dict[str, Any] = {"findings": text, "outcome": outcome, "excerpts": excerpts}
+    if unchecked:
+        # Cited, but never fetched with get_file: no excerpt, so nothing shown.
+        step["unchecked"] = unchecked
+    if not complete:
+        step["incomplete"] = True
+    yield await _decision(agent, step, ms, steps)
+    yield Findings(agent=agent.name, results=results, text=text, complete=complete, outcome=outcome, excerpts=excerpts)
+
+
+async def _decision(agent: Agent, fields: dict[str, Any], ms: int, steps: Steps) -> Event:
+    """Save one of the agent's own decisions as a step; its stream event."""
+    step = {"kind": "decision", "agent": agent.name, **fields}
+    await steps.save(step, ms)
+    return agent_decision_event(step, ms)
 
 
 @dataclass(frozen=True)

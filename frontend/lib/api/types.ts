@@ -352,6 +352,20 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** AgentDecisionEvent */
+        AgentDecisionEvent: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "agent_decision";
+            /** Decision */
+            decision: {
+                [key: string]: unknown;
+            };
+            /** Latency Ms */
+            latency_ms: number;
+        };
         /** CancelledEvent */
         CancelledEvent: {
             /**
@@ -499,7 +513,7 @@ export interface components {
             /** Latency Ms */
             latency_ms: number;
         };
-        ChatEvent: components["schemas"]["StatusEvent"] | components["schemas"]["DecisionEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["CancelledEvent"] | components["schemas"]["EndEvent"];
+        ChatEvent: components["schemas"]["StatusEvent"] | components["schemas"]["DecisionEvent"] | components["schemas"]["AgentDecisionEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["CancelledEvent"] | components["schemas"]["EndEvent"];
     };
     responses: never;
     parameters: never;

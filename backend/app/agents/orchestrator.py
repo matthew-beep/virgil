@@ -24,6 +24,7 @@ from pydantic import ValidationError
 
 from app import llm
 from app.agents import AGENTS, Findings, run_agent
+from app.agents.excerpts import evidence_block
 from app.agents.steps import Steps
 from app.event_log import record_event
 from app.events import Event, decision_event, status_event
@@ -118,13 +119,15 @@ class Evidence:
             if findings.text is not None:
                 # A model-loop agent summarized its own results: its findings
                 # are the evidence, not the raw results (those stay in the tool
-                # rows). Exact excerpts join them in step 5.
+                # rows), with the exact code they cite (excerpts.py).
                 note = "" if findings.complete else " (incomplete)"
                 if findings.outcome == "partial":
                     note += " (only part of the question)"
                 elif findings.outcome == "not_found":
                     note += " (didn't find what was asked for)"
                 lines.append(f"- {findings.agent} found{note}:\n{findings.text}")
+                if block := evidence_block(findings.excerpts):
+                    lines.append(block)
                 continue
             for call, result in findings.results:
                 if result.ok:
