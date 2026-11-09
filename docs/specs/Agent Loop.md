@@ -81,7 +81,8 @@ Tools are grouped by what they touch, not by agent, because agents share tools (
 app/tools/
   base.py           Tool, ToolResult, run_tool
   services.py       get_service_health
-  infra.py          get_container_stats, get_host_metrics, ...   (slice 2)
+  github.py         list_commits, get_file, ...                   (slice 2)
+  infra.py          get_container_stats, get_host_metrics, ...   (slice 3)
   __init__.py       TOOLS: every tool, by name
 app/agents/
   base.py           Agent, run_agent
@@ -194,7 +195,7 @@ Follows Orchestrator §7.6: the decision's row is written before the agent runs,
 
 ## 6. Agents later
 
-A proposal for grouping the tools the docs already plan. Nothing here is built, and the groupings are open.
+A proposal for grouping the tools the docs already plan. Nothing here is built, and the groupings are open. Each agent gets its own spec in [agents/](agents/README.md) when it's next.
 
 | Agent | Kind | Tools | Source |
 |---|---|---|---|
@@ -203,7 +204,7 @@ A proposal for grouping the tools the docs already plan. Nothing here is built, 
 | `fix_agent` | Model loop, with approval | The read tools above, plus actions such as `restart_container` | Phase 4 plans approval but names no tools |
 | `docs_agent` | Model loop, or fixed if one search is enough | `search_docs`, `get_relationships` | Phase 2 |
 | `library_agent` | Model loop, or fixed | `search_library` | [Library Service](Library%20Service.md) |
-| `github_agent` | Model loop | `search_repos`, `get_repo`, `get_repo_tree`, `get_file`, `list_issues`, `search_code` | Already in the `agents` repo |
+| `github_agent` | Model loop | `list_repos`, `get_repo`, `get_tree`, `get_file`, `search_code`, `list_commits`, `get_commit`, `compare` | Ported from the `agents` repo; spec in [GitHub Agent](agents/GitHub%20Agent.md) |
 | `web_search_agent` | Model loop | `web_search`, `fetch_page` | New |
 | `page_agent` | Model loop, long-running | `list_pages`, `read_page`, `create_page`, `update_page` | New; the design's pages and errands |
 
@@ -234,9 +235,11 @@ Not built: there's no use case yet, and with one agent there's nothing to test. 
 
 The evidence list from slice 1 is what the second option would pass in, so neither of the first two needs a redesign.
 
-## 7. Slice 2: real infrastructure on central
+## 7. Slice 3: real infrastructure on central
 
-Adds `infra_agent`, the first model-loop agent, with `get_container_stats` and `get_host_metrics` from Phase 3. It needs a source on central:
+Nov 8, 2026: moved after [GitHub Agent](agents/GitHub%20Agent.md), which becomes slice 2 and the first model-loop agent. It needs nothing deployed, while this needs the source below settled.
+
+Adds `infra_agent`, a model-loop agent, with `get_container_stats` and `get_host_metrics` from Phase 3. It needs a source on central:
 
 | Option | How it works | Concern |
 |---|---|---|

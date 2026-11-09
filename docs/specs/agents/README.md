@@ -1,0 +1,19 @@
+# Agents
+
+One spec per agent. The loop that runs them, and what every agent and tool is, is in [Agent Loop](../Agent%20Loop.md) §3. These docs cover what each agent is *for*, its tools, and how to tell it works.
+
+| Agent | Kind | Status | Spec |
+|---|---|---|---|
+| `services_agent` | Fixed | Built (slice 1) | [Agent Loop](../Agent%20Loop.md) §4 |
+| `github_agent` | Model loop | Spec | [GitHub Agent](GitHub%20Agent.md) |
+
+Later agents (`infra_agent`, `docs_agent`, `web_search_agent` and others) are proposed in [Agent Loop](../Agent%20Loop.md) §6, and get a doc here when they're next.
+
+## What an agent spec covers
+
+1. **What it's for:** the questions it should answer, as real examples. These double as the test set.
+2. **Its source:** the API or service behind the tools, with the limits that shape them (rate limits, size caps, auth).
+3. **Its tools:** each one's name, arguments, what it returns, and how big results are cut down. Tools live in `app/tools/` grouped by what they touch, so another agent can share them.
+4. **The agent:** its description (the line the orchestrator chooses from), its instructions if it's a model loop, its step cap, and what its findings look like.
+5. **Safety:** whether anything it can do changes something, and what in its results is untrusted.
+6. **Build order and exit check**, as in Agent Loop §4.1 and §4.4.
