@@ -98,6 +98,7 @@ In `app/tools/github/` (§6.1), read-only, `provenance: "observed"`. Every tool 
 
 | Tool | Arguments | Returns |
 |---|---|---|
+| `list_branches` | `repo` | One line per branch, the default first, with the tip's short SHA. Added Nov 8, 2026, after the agent reported `backend/app/agents/orchestrator.py` missing: it existed only on an unpushed branch, and the agent had no way to look beyond the default one. The instructions now say to check other branches before saying something doesn't exist |
 | `list_commits` | `repo`, `ref?`, `since?`, `until?`, `path?`, `author?`, `limit` (default 20, max 50) | One line each: short SHA, date, author, the message's first line. The oldest one also carries its parent's SHA, for `compare` |
 | `get_commit` | `repo`, `sha` | The full message, totals, and each file's status and +/− counts. Patches for the biggest changes first: 80 lines per file, 400 lines and 6,000 characters in total, each line cut at 160 characters. The rest are listed without patches, with a count. (Lines alone weren't enough: prose diffs came back at 22,000 characters) |
 | `compare` | `repo`, `base`, `head` | `ahead_by` / `behind_by`, the commit list (as in `list_commits`), and files as in `get_commit`. For ranges ("this week", "since v1", "main vs a branch") it's one call instead of one per commit |
@@ -151,7 +152,7 @@ github_agent = Agent(
         "Reads GitHub repos, mostly Matthew's own: recent commits and what they changed, "
         "comparing branches, browsing and reading files, and searching code."
     ),
-    tools=[list_repos, get_repo, get_tree, get_file, search_code, list_commits, get_commit, compare],
+    tools=[list_repos, list_branches, get_repo, get_tree, get_file, search_code, list_commits, get_commit, compare],
     instructions=INSTRUCTIONS,  # below
     max_steps=6,
 )

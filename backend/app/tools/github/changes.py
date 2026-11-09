@@ -5,6 +5,7 @@ GitHub's list of commits carries no files (checked Nov 8, 2026), so what a
 commit changed takes get_commit, and a range takes one compare.
 """
 
+import asyncio
 from typing import Any
 
 from app.tools.base import Tool
@@ -21,6 +22,28 @@ PATCH_CHARS_TOTAL = 6000
 PATCH_LINE_MAX_CHARS = 160
 
 _STATUS = {"added": "A", "modified": "M", "removed": "D", "renamed": "R", "copied": "C", "changed": "T"}
+
+
+# ---- list_branches ----
+
+
+async def list_branches(repo: str) -> dict[str, Any]:
+    name = full_name(repo)
+    meta, branches = await asyncio.gather(
+        get(f"/repos/{name}", what=name),
+        get(f"/repos/{name}/branches", params={"per_page": 100}, what=name),
+    )
+    return shape_branches(branches, name, meta.get("default_branch"))
+
+
+def shape_branches(data: list[dict[str, Any]], repo: str, default: str | None) -> dict[str, Any]:
+    """One line per branch, the default first: name and short SHA of its tip."""
+    ordered = sorted(data, key=lambda b: (b["name"] != default, b["name"]))
+    lines = [f"{b['name']}  {b['commit']['sha'][:7]}" + ("  (default)" if b["name"] == default else "") for b in ordered]
+    out: dict[str, Any] = {"repo": repo, "default_branch": default, "branches": "\n".join(lines), "count": len(data)}
+    if len(data) >= 100:
+        out["more"] = "Only the first 100 branches are listed"
+    return out
 
 
 # ---- list_commits ----
@@ -215,6 +238,17 @@ def _timestamp(value: str | None) -> str | None:
 _REPO_ARG = {"type": "string", "description": "owner/name, or just name for the default owner's repos"}
 
 TOOLS = [
+    Tool(
+        name="list_branches",
+        description=(
+            "The repo's branches, the default one first, with each tip's short SHA. When a file, function or "
+            "change isn't on the default branch, list the branches and look on the others with ref."
+        ),
+        args_schema={"type": "object", "properties": {"repo": _REPO_ARG}, "required": ["repo"], "additionalProperties": False},
+        run=list_branches,
+        mutating=False,
+        provenance="observed",
+    ),
     Tool(
         name="list_commits",
         description=(

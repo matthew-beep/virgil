@@ -248,6 +248,14 @@ def test_compare_says_what_the_counts_mean(status, ahead, behind, expected):
     assert changes.compare_note(status, ahead, behind, "main", "decision-step") == expected
 
 
+def test_branches_default_first_with_short_shas():
+    data = [{"name": "zeta", "commit": {"sha": "b" * 40}}, {"name": "main", "commit": {"sha": "a" * 40}},
+            {"name": "agent-loop", "commit": {"sha": "c" * 40}}]
+    out = changes.shape_branches(data, "o/r", "main")
+    assert out["branches"].splitlines() == ["main  aaaaaaa  (default)", "agent-loop  ccccccc", "zeta  bbbbbbb"]
+    assert out["count"] == 3
+
+
 def test_dates_become_full_timestamps():
     assert changes._timestamp("2026-11-01") == "2026-11-01T00:00:00Z"
     assert changes._timestamp("2026-11-01T12:00:00Z") == "2026-11-01T12:00:00Z"
