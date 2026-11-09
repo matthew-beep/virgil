@@ -235,6 +235,19 @@ def test_compare_lists_newest_first():
     assert out["ahead_by"] == 2
 
 
+@pytest.mark.parametrize(
+    ("status", "ahead", "behind", "expected"),
+    [
+        ("behind", 0, 7, "decision-step has no commits that main doesn't; main is 7 commits ahead of it. To see those, compare with base=decision-step and head=main"),
+        ("identical", 0, 0, "main and decision-step are identical"),
+        ("ahead", 3, 0, "decision-step has 3 commits that main doesn't; these and their changes are listed"),
+        ("diverged", 2, 5, "decision-step has 2 commits main doesn't, and is missing 5 of main's (they've diverged)"),
+    ],
+)
+def test_compare_says_what_the_counts_mean(status, ahead, behind, expected):
+    assert changes.compare_note(status, ahead, behind, "main", "decision-step") == expected
+
+
 def test_dates_become_full_timestamps():
     assert changes._timestamp("2026-11-01") == "2026-11-01T00:00:00Z"
     assert changes._timestamp("2026-11-01T12:00:00Z") == "2026-11-01T12:00:00Z"

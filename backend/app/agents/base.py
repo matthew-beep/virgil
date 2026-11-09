@@ -2,25 +2,55 @@
 
 The orchestrator chooses an agent; the agent chooses tools from its own list.
 Fixed agents are plain code that decides which tools to call, with no model
-call. Model-loop agents ask the model, and arrive with slice 2.
-See docs/specs/"Agent Loop.md" §3.
+call. Model-loop agents ask the model, one step at a time, and see each
+result before choosing the next. Both run tools the same way (_run_call).
+See docs/specs/"Agent Loop.md" §3 and docs/specs/agents/"GitHub Agent.md" §6.
 """
 
 import json
 import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
+import openai
+
+from app import llm
 from app.agents.steps import Steps
 from app.event_log import record_event
 from app.events import Event, tool_call_event
 from app.tools import Tool, ToolResult, run_tool
 
 # A tool result longer than this, as JSON, is cut before it's saved or shown to
-# the model. A safety net for now: get_service_health's is ~150 characters.
-# The real limit is open (Agent Loop §9).
-MAX_RESULT_CHARS = 4000
+# the model. A safety net: each tool keeps its own results smaller (the GitHub
+# tools aim for 6,000-8,000 characters). The real limit is open (Agent Loop §9).
+MAX_RESULT_CHARS = 9000
+
+# Per model call in an agent's loop: a tool call is ~100 tokens, findings with a
+# few quoted lines a few hundred.
+AGENT_MAX_TOKENS = 1024
+
+# Low: picking tools and quoting code reward precision. At the server's default
+# (1.0) the GitHub agent dropped lines from code it quoted (step 3).
+AGENT_TEMPERATURE = 0.2
+
+# Tool calls run per step; more are answered "ask again". Seven at once
+# overflowed the context in step 3's first run.
+MAX_CALLS_PER_STEP = 3
+
+# Characters of tool results an agent's conversation holds, all steps together.
+# At ~3.5 characters a token that's ~10k tokens, leaving room in a 16k window
+# for the instructions, the tool schemas (~2.5k) and its answer.
+RESULTS_CHARS_BUDGET = 36000
+
+NO_ROOM = "Not shown: there's no room left for more results. Write your findings with what you have."
+
+# Asked after the last step if the agent is still calling tools.
+WRAP_UP = (
+    "You've used all your steps. Don't call any more tools. Write your findings "
+    "from what you have, and say what you didn't get to."
+)
 
 
 @dataclass(frozen=True)
@@ -37,7 +67,8 @@ class Findings:
     results: list[tuple[ToolCall, ToolResult]]
     # A model-loop agent's own summary. None for a fixed agent: its results speak.
     text: str | None = None
-    # False when it stopped at its step cap, so the reply can say so.
+    # False when it stopped at its step cap or a model call failed, so the reply
+    # can say so.
     complete: bool = True
 
 
@@ -49,8 +80,10 @@ class Agent:
     tools: list[Tool]
     # Fixed: plain code that picks the calls. Set this or `instructions`, not both.
     choose: Callable[[str], list[ToolCall]] | None = None
-    # Model loop (slice 2), which will also want its own temperature and max_tokens.
+    # Model loop: the system prompt. "{date}" is replaced with today's date, so
+    # "this week" can become a date.
     instructions: str | None = None
+    # Model loop: model calls before it must write its findings.
     max_steps: int = 3
 
     def __post_init__(self) -> None:
@@ -59,53 +92,211 @@ class Agent:
 
 
 async def run_agent(agent: Agent, query: str, steps: Steps) -> AsyncIterator[Event | Findings]:
-    """Run an agent on a query. Fixed agents only for now.
+    """Run an agent on a query.
 
     Yields a `tool_call` event as each tool finishes, after saving it as a step,
     so the trace shows it live; then the agent's Findings, always last.
 
-    The loop runs the tools, not the agent, so every step goes through one place.
+    The loop runs the tools, not the model, so every call goes through one place.
     A call to a tool outside the agent's list is refused, so its list is what
     it's allowed to do.
     """
-    if agent.choose is None:
-        raise NotImplementedError("model-loop agents arrive with slice 2")
     allowed = {tool.name: tool for tool in agent.tools}
-    results = []
-    for call in agent.choose(query):
-        tool = allowed.get(call.name)
-        start = time.perf_counter()
-        result = (
-            await run_tool(tool, call.args)
-            if tool
-            else ToolResult(ok=False, error=f"{call.name} isn't one of {agent.name}'s tools")
+    results: list[tuple[ToolCall, ToolResult]] = []
+
+    if agent.choose is not None:
+        for call in agent.choose(query):
+            result, event = await _run_call(agent, allowed, call, steps)
+            yield event
+            results.append((call, result))
+        yield Findings(agent=agent.name, results=results)
+        return
+
+    async for item in _model_loop(agent, allowed, query, steps, results):
+        yield item
+
+
+async def _model_loop(
+    agent: Agent,
+    allowed: dict[str, Tool],
+    query: str,
+    steps: Steps,
+    results: list[tuple[ToolCall, ToolResult]],
+) -> AsyncIterator[Event | Findings]:
+    """Ask the model → save its decision → run what it asked for → give it the
+    results → repeat, until it answers in text or runs out of steps.
+
+    Its decisions are saved as `kind: "decision"` rows with `agent` set, holding
+    `calls` or `findings` instead of the orchestrator's form.
+    """
+    assert agent.instructions is not None
+    messages: list[dict] = [
+        {"role": "system", "content": agent.instructions.replace("{date}", date.today().isoformat())},
+        {"role": "user", "content": query},
+    ]
+    schemas = [tool.openai_schema() for tool in agent.tools]
+    room = RESULTS_CHARS_BUDGET
+
+    for _ in range(agent.max_steps):
+        if room <= 0:
+            break
+        turn = await _ask(agent, messages, schemas, steps)
+        if turn is None:
+            yield _unfinished(agent, results, "a model call failed")
+            return
+
+        if not turn.calls:
+            if not turn.text.strip():
+                # Empty: a failed step, not findings (Agent Loop §3.5).
+                await steps.save({"kind": "decision", "agent": agent.name, "error": "empty answer"}, turn.ms)
+                yield _unfinished(agent, results, "its answer came back empty")
+                return
+            if turn.truncated:
+                # Cut off by the token limit: keep what it wrote, marked, rather
+                # than lose the work the steps before it did.
+                text = turn.text.rstrip() + "\n\n[Findings cut off at the length limit.]"
+                await steps.save({"kind": "decision", "agent": agent.name, "findings": text, "incomplete": True}, turn.ms)
+                yield Findings(agent=agent.name, results=results, text=text, complete=False)
+                return
+            await steps.save({"kind": "decision", "agent": agent.name, "findings": turn.text}, turn.ms)
+            yield Findings(agent=agent.name, results=results, text=turn.text)
+            return
+
+        await steps.save(
+            {
+                "kind": "decision",
+                "agent": agent.name,
+                "calls": [{"name": c.name, "arguments": c.arguments} for c in turn.calls],
+                # Text the model wrote alongside its calls, if any.
+                "text": turn.text or None,
+            },
+            turn.ms,
         )
-        latency_ms = int((time.perf_counter() - start) * 1000)
-        result = ToolResult(ok=result.ok, content=trim(result.content), error=result.error)
-        step = {
-            "kind": "tool",
-            "agent": agent.name,
-            "name": call.name,
-            "args": call.args,
-            "ok": result.ok,
-            "result": result.content,
-            "error": result.error,
-        }
-        await steps.save(step, latency_ms)
+        # Its own turn goes back in first, so it sees what it asked for, then
+        # each result tagged with the call it answers.
+        messages.append(turn.message)
+        for n, model_call in enumerate(turn.calls):
+            if n >= MAX_CALLS_PER_STEP:
+                # Every call needs an answer, so this one gets a refusal.
+                call = ToolCall(model_call.name)
+                result = ToolResult(
+                    ok=False, error=f"Not run: at most {MAX_CALLS_PER_STEP} tool calls per step. Ask again if you still need it."
+                )
+                result, event = await _record_call(agent, call, result, 0, steps)
+                yield event
+                messages.append({"role": "tool", "tool_call_id": model_call.id, "content": json.dumps({"error": result.error})})
+                continue
+            try:
+                args = json.loads(model_call.arguments)
+                if not isinstance(args, dict):
+                    raise ValueError("not an object")
+            except ValueError:
+                call = ToolCall(model_call.name)
+                result = ToolResult(ok=False, error=f"The arguments weren't a JSON object: {model_call.arguments[:200]}")
+                result, event = await _record_call(agent, call, result, 0, steps)
+            else:
+                call = ToolCall(model_call.name, args)
+                result, event = await _run_call(agent, allowed, call, steps)
+            yield event
+            results.append((call, result))
+            content = json.dumps(result.content if result.ok else {"error": result.error}, default=str)
+            if len(content) > room:
+                # The tool row keeps the full result; the model is told it's out of room.
+                content = json.dumps({"error": NO_ROOM})
+            room -= len(content)
+            messages.append({"role": "tool", "tool_call_id": model_call.id, "content": content})
+
+    # Out of steps while still calling tools: one last call with no tools.
+    messages.append({"role": "user", "content": WRAP_UP})
+    turn = await _ask(agent, messages, [], steps)
+    text = turn.text.strip() if turn else ""
+    await steps.save(
+        {"kind": "decision", "agent": agent.name, "findings": text or None, "incomplete": True},
+        turn.ms if turn else 0,
+    )
+    yield Findings(agent=agent.name, results=results, text=text or None, complete=False)
+
+
+@dataclass(frozen=True)
+class _Turn:
+    text: str
+    calls: list[llm.ModelCall]
+    message: dict
+    truncated: bool
+    ms: int
+
+
+async def _ask(agent: Agent, messages: list[dict], schemas: list[dict], steps: Steps) -> _Turn | None:
+    """One model call in the loop, recorded as an llm.call event. None if it failed."""
+    ids = {"user_id": steps.user_id, "conversation_id": steps.conversation_id}
+    start = time.perf_counter()
+    try:
+        turn = await llm.complete_with_tools(messages, schemas, AGENT_MAX_TOKENS, AGENT_TEMPERATURE)
+    except openai.APIError as exc:
         record_event(
-            "tool.call",
-            "info" if result.ok else "warning",
-            user_id=steps.user_id,
-            conversation_id=steps.conversation_id,
-            agent=agent.name,
-            name=call.name,
-            ok=result.ok,
-            error=result.error,
-            latency_ms=latency_ms,
+            "llm.call", "error", **ids, name=agent.name, status="error",
+            total_ms=_ms_since(start), error_type=type(exc).__name__, error=str(exc),
         )
-        yield tool_call_event(step, latency_ms)
-        results.append((call, result))
-    yield Findings(agent=agent.name, results=results)
+        return None
+    ms = _ms_since(start)
+    timings = turn.timings or {}
+    record_event(
+        "llm.call", **ids, name=agent.name, status="ok", total_ms=ms,
+        prompt_n=timings.get("prompt_n"), cache_n=timings.get("cache_n"), gen_tokens=timings.get("predicted_n"),
+        tool_calls=[c.name for c in turn.calls],
+    )
+    return _Turn(turn.text, turn.calls, turn.message, turn.truncated, ms)
+
+
+def _unfinished(agent: Agent, results: list[tuple[ToolCall, ToolResult]], why: str) -> Findings:
+    # What the tools returned is still evidence; there's just no summary of it.
+    return Findings(agent=agent.name, results=results, text=f"{agent.name} stopped early: {why}.", complete=False)
+
+
+async def _run_call(agent: Agent, allowed: dict[str, Tool], call: ToolCall, steps: Steps) -> tuple[ToolResult, Event]:
+    """Run one tool call, if it's in the agent's list, then record it."""
+    tool = allowed.get(call.name)
+    start = time.perf_counter()
+    result = (
+        await run_tool(tool, call.args)
+        if tool
+        else ToolResult(ok=False, error=f"{call.name} isn't one of {agent.name}'s tools")
+    )
+    return await _record_call(agent, call, result, _ms_since(start), steps)
+
+
+async def _record_call(
+    agent: Agent, call: ToolCall, result: ToolResult, latency_ms: int, steps: Steps
+) -> tuple[ToolResult, Event]:
+    """Trim the result, save it as a step, record a tool.call event, and return
+    the result as kept and its stream event."""
+    result = ToolResult(ok=result.ok, content=trim(result.content), error=result.error)
+    step = {
+        "kind": "tool",
+        "agent": agent.name,
+        "name": call.name,
+        "args": call.args,
+        "ok": result.ok,
+        "result": result.content,
+        "error": result.error,
+    }
+    await steps.save(step, latency_ms)
+    record_event(
+        "tool.call",
+        "info" if result.ok else "warning",
+        user_id=steps.user_id,
+        conversation_id=steps.conversation_id,
+        agent=agent.name,
+        name=call.name,
+        ok=result.ok,
+        error=result.error,
+        latency_ms=latency_ms,
+    )
+    return result, tool_call_event(step, latency_ms)
+
+
+def _ms_since(start: float) -> int:
+    return int((time.perf_counter() - start) * 1000)
 
 
 def trim(content: dict[str, Any] | None) -> dict[str, Any] | None:

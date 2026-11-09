@@ -9,6 +9,7 @@ own events, so nothing downstream needs to know the wire format.
 
 import time
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from functools import lru_cache
 
 import httpx
@@ -140,6 +141,70 @@ async def complete_json(
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
     )
     return resp.choices[0].message.content or "", getattr(resp, "timings", None)
+
+
+@dataclass(frozen=True)
+class ModelCall:
+    """One tool the model asked for. `arguments` is the raw JSON text it wrote:
+    the caller parses it, so bad JSON becomes a failed result, not a crash."""
+
+    id: str
+    name: str
+    arguments: str
+
+
+@dataclass(frozen=True)
+class ToolTurn:
+    """The model's answer to one step of an agent's loop: tools to run, or no
+    calls and its final text."""
+
+    text: str
+    calls: list[ModelCall]
+    # The reply as the next request must include it: tool calls and any text
+    # together, so the model sees what it asked for before the results.
+    message: dict
+    # Cut off by max_tokens: the text or a call may be incomplete.
+    truncated: bool
+    timings: dict | None
+
+
+async def complete_with_tools(
+    messages: list[dict], tools: list[dict], max_tokens: int, temperature: float | None = None
+) -> ToolTurn:
+    """One non-streaming step for a model-loop agent: the model sees the
+    conversation so far and the tools it may use (OpenAI `tools` format), and
+    either asks for some or answers in text. Thinking off, like complete_json.
+    An empty `tools` list asks for text only. `temperature` None keeps the
+    server's default (1.0 on central).
+
+    Errors are raised as `openai` exceptions, like stream_chat.
+    """
+    resp = await get_client().chat.completions.create(
+        model="default",
+        messages=messages,
+        tools=tools or None,
+        max_tokens=max_tokens,
+        temperature=temperature,
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
+    )
+    choice = resp.choices[0]
+    text = choice.message.content or ""
+    calls = [
+        ModelCall(id=c.id, name=c.function.name, arguments=c.function.arguments or "{}")
+        for c in (choice.message.tool_calls or [])
+    ]
+    message: dict = {"role": "assistant", "content": text}
+    if calls:
+        message["tool_calls"] = [
+            {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}} for c in calls
+        ]
+    return ToolTurn(
+        text=text,
+        calls=calls,
+        message=message,
+        truncated=choice.finish_reason == "length",
+        timings=getattr(resp, "timings", None),
+    )
 
 
 async def count_prompt(messages: list[dict], think: bool) -> int:

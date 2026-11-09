@@ -118,7 +118,24 @@ def shape_compare(data: dict[str, Any], repo: str, base: str, head: str) -> dict
     }
     if (total := data.get("total_commits", len(commits))) > len(shown):
         out["commits_more"] = f"{total - len(shown)} older commits not shown"
+    out["note"] = compare_note(data.get("status"), data.get("ahead_by", 0), data.get("behind_by", 0), base, head)
     return {**out, **shape_files(data.get("files", []))}
+
+
+def compare_note(status: str | None, ahead: int, behind: int, base: str, head: str) -> str:
+    """What the counts mean, in words: a head with nothing new reads as an empty
+    result otherwise, and the model goes looking elsewhere."""
+    if status == "identical":
+        return f"{base} and {head} are identical"
+    if ahead == 0:
+        return (
+            f"{head} has no commits that {base} doesn't; {base} is {behind} commits ahead of it. "
+            f"To see those, compare with base={head} and head={base}"
+        )
+    if behind:
+        return f"{head} has {ahead} commits {base} doesn't, and is missing {behind} of {base}'s (they've diverged)"
+    return f"{head} has {ahead} commits that {base} doesn't; these and their changes are listed"
+
 
 
 # ---- shared ----
