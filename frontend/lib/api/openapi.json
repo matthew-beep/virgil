@@ -1537,6 +1537,24 @@
               "query"
             ],
             "additionalProperties": false
+          },
+          "fetch_page": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "The page's full URL, from a search result or the user"
+              },
+              "start": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Character to start from, for the next part"
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -1550,7 +1568,8 @@
           "list_commits",
           "get_commit",
           "compare",
-          "web_search"
+          "web_search",
+          "fetch_page"
         ]
       }
     }

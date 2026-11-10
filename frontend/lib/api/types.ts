@@ -598,6 +598,12 @@ export interface components {
                  */
                 recency?: "day" | "week" | "month" | "year";
             };
+            fetch_page: {
+                /** @description The page's full URL, from a search result or the user */
+                url: string;
+                /** @description Character to start from, for the next part */
+                start?: number;
+            };
         };
     };
     responses: never;

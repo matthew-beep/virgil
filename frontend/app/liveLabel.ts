@@ -19,6 +19,7 @@ const AGENTS: Partial<Record<AgentName, string>> = {
 const TOOLS: { [K in keyof ToolArgs]?: (args: ToolArgs[K]) => string } = {
   get_service_health: () => "Checking service health",
   web_search: (a) => `Searching the web for ${quote(a.query)}`,
+  fetch_page: (a) => `Reading ${new URL(a.url).hostname.replace(/^www\./, "")}`,
   list_repos: (a) => (a.owner ? `Listing ${a.owner}'s repos` : "Listing repos"),
   list_branches: (a) => `Listing branches in ${a.repo}`,
   get_repo: (a) => `Looking at ${a.repo}`,
