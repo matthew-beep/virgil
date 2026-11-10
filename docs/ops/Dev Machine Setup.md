@@ -32,10 +32,10 @@ Checklist for getting a new dev machine (or the other one) running against centr
    ssh matt@100.91.166.111 cat ~/homelab/virgil/.env   # read POSTGRES_PASSWORD and QDRANT_API_KEY
    ```
    Put `POSTGRES_PASSWORD` into `DATABASE_URL` (replacing `changeme`) and set `QDRANT_API_KEY`. Leave `DEV_USERNAME=matthew` as is (see "Dev user" below).
-4. **Backend**:
+4. **Backend**, on Python 3.14 (pinned in `backend/.python-version`; the event log needs `uuid.uuid7`, new in 3.14):
    ```
    cd backend
-   python3 -m venv .venv
+   python3.14 -m venv .venv           # Windows: py -3.14 -m venv .venv
    source .venv/bin/activate          # Windows: .venv\Scripts\activate
    pip install -r requirements.txt
    fastapi dev app/main.py
