@@ -1,0 +1,67 @@
+"""Routing test: each message through the real decision step a few times, to
+check which agent it chooses. Calls the live model, so it isn't part of pytest.
+Run from backend/ with the venv active, after changing an agent's description
+or the orchestrator's instructions:
+
+    python -m app.scripts.decision_test          # 3 runs per message
+    python -m app.scripts.decision_test 1        # 1 run, quicker
+
+The GitHub Agent's original 51 messages weren't saved; these cover every route
+and the near misses between them (Web Search Agent §7).
+"""
+
+import asyncio
+import logging
+import sys
+import uuid
+from collections import Counter
+from types import SimpleNamespace
+
+from app.agents.orchestrator import decide
+from app.context import build_prompt
+
+# (message, the agent it should go to, or None for no agent)
+CASES = [
+    # web
+    ("What's the latest stable Postgres version?", "web_search_agent"),
+    ("What's new in the latest Next.js release?", "web_search_agent"),
+    ("Is GitHub having an outage right now?", "web_search_agent"),
+    ("How do I enable the JSON API in SearXNG?", "web_search_agent"),
+    ("Compare Brave's and Tavily's search API pricing", "web_search_agent"),
+    ("Any news about the Rust 2027 edition?", "web_search_agent"),
+    ("What's the current price of an RTX 5090?", "web_search_agent"),
+    ("What happened in AI news this week?", "web_search_agent"),
+    ("search the web for info about qwen 4", "web_search_agent"),
+    # near misses
+    ("What's Postgres?", None),
+    ("Is Postgres up?", "services_agent"),
+    ("Show me the Postgres setup in virgil", "github_agent"),
+    ("What changed in virgil this week?", "github_agent"),
+    ("How does step away work in virgil?", "github_agent"),
+    ("Is the model server running?", "services_agent"),
+    ("What's the difference between TCP and UDP?", None),
+    ("Write me a haiku about autumn", None),
+    ("What's the latest commit in my homelab repo?", "github_agent"),
+]
+
+
+async def main(runs: int) -> None:
+    ids = {"user_id": uuid.uuid4(), "conversation_id": uuid.uuid4()}
+    passed = 0
+    for text, expected in CASES:
+        prompt = build_prompt(None, [SimpleNamespace(role="user", content=text)])
+        got = []
+        for _ in range(runs):
+            decided = await decide(prompt, **ids)
+            got.append(("FAILED", None) if decided is None else (decided.decision.next_action, decided.decision.query))
+        ok = sum(action == expected for action, _ in got)
+        passed += ok
+        mark = "ok  " if ok == runs else "MISS"
+        print(f"{mark} {ok}/{runs} {text!r} → {dict(Counter(a for a, _ in got))}  query: {got[0][1]!r}")
+    print(f"\n{passed}/{len(CASES) * runs}")
+
+
+if __name__ == "__main__":
+    # The decision step logs every form and event; only the table matters here.
+    logging.disable(logging.CRITICAL)
+    asyncio.run(main(int(sys.argv[1]) if len(sys.argv) > 1 else 3))
