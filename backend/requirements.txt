@@ -4,4 +4,6 @@ pydantic-settings
 asyncpg
 sqlalchemy[asyncio]
 alembic
+# Pinned: the extraction measured in Web Search Agent §4.
+trafilatura==2.3.1
 pytest

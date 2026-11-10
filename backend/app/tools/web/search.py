@@ -108,7 +108,7 @@ TOOLS = [
         name="web_search",
         description=(
             "Search the web. Results are numbered titles, URLs and short snippets: not enough to answer from, "
-            "so read the best pages. Search for the thing itself in a few words ('Next.js 16 release notes'), "
+            "so read the best pages with fetch_page. Search for the thing itself in a few words ('Next.js 16 release notes'), "
             "not a sentence. Use recency for news, releases and anything recent."
         ),
         args_schema={
