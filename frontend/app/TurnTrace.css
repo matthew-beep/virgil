@@ -23,3 +23,61 @@
   width: 1.5px;
   background: var(--line-strong);
 }
+
+/* A tool's result, folded until opened (TurnTrace.tsx ResultItems). Open, each
+   field is a row; multi-line values (a file's lines, a tree) keep their breaks
+   and scroll past a screenful. */
+.trace-result {
+  margin-top: 2px;
+  font: 400 11.5px/1.5 var(--font-mono);
+}
+
+.trace-result summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  list-style: none;
+  transition: color var(--t-hover) var(--ease);
+}
+
+.trace-result summary::-webkit-details-marker {
+  display: none;
+}
+
+.trace-result summary::before {
+  content: "▸";
+  font-size: 9px;
+  transition: transform var(--t-hover) var(--ease);
+}
+
+.trace-result[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.trace-result summary:hover {
+  color: var(--ink);
+}
+
+.trace-result dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 6px 0 2px;
+  padding: 10px 12px;
+  max-height: 360px;
+  overflow: auto;
+  border-radius: var(--r-well);
+  background: var(--wash);
+}
+
+.trace-result dl > div {
+  display: contents;
+}
+
+.trace-result dd {
+  margin: 0;
+  white-space: pre-wrap;
+  tab-size: 4;
+}

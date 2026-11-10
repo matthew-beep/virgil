@@ -144,28 +144,42 @@ function ToolRow({ step, depth }: { step: ToolStep; depth: number }) {
   );
 }
 
-// A result's `checks` (name → "ok" or a reason) get green and red dots; any
-// other key is a plain fact. See ToolResult in app/tools/base.py.
+// A result's `checks` (name → "ok" or a reason) get green and red dots, always
+// in view; the rest is what the tool returned, folded until opened: a file's
+// lines can run to hundreds. See ToolResult in app/tools/base.py.
 function ResultItems({ result }: { result: Record<string, unknown> }) {
   const { checks, ...rest } = result;
   const statuses = isStringMap(checks) ? Object.entries(checks) : [];
   const facts = Object.entries(isStringMap(checks) ? rest : result).filter(([, v]) => v != null);
   return (
-    <span className="trace-items">
-      {statuses.map(([name, status]) => (
-        <span key={name} className={`trace-item ${status === "ok" ? "good" : "bad"}`}>
-          <span className="trace-dot" aria-hidden="true" />
-          <span className="trace-key">{name}</span>
-          <span className="trace-value">{status}</span>
+    <>
+      {statuses.length > 0 && (
+        <span className="trace-items">
+          {statuses.map(([name, status]) => (
+            <span key={name} className={`trace-item ${status === "ok" ? "good" : "bad"}`}>
+              <span className="trace-dot" aria-hidden="true" />
+              <span className="trace-key">{name}</span>
+              <span className="trace-value">{status}</span>
+            </span>
+          ))}
         </span>
-      ))}
-      {facts.map(([name, value]) => (
-        <span key={name} className="trace-item">
-          <span className="trace-key">{name}</span>
-          <span className="trace-value">{typeof value === "object" ? JSON.stringify(value) : String(value)}</span>
-        </span>
-      ))}
-    </span>
+      )}
+      {facts.length > 0 && (
+        <details className="trace-result">
+          <summary>result</summary>
+          <dl>
+            {facts.map(([name, value]) => (
+              <div key={name}>
+                <dt className="trace-key">{name}</dt>
+                <dd className="trace-value">
+                  {typeof value === "object" ? JSON.stringify(value, null, 2) : String(value)}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
+    </>
   );
 }
 
