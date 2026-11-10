@@ -51,27 +51,29 @@ export function useAppearance() {
 export function AppearanceProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [themeChoice, setChoice] = useState<ThemeChoice>("system");
-  const [theme, setTheme] = useState<ThemeName>("dark");
+  // What the OS prefers. Only used while the choice is "system". Derived rather
+  // than stored as the theme itself, so an OS reading can't override an
+  // explicit choice (it used to, on load, when the OS was light and the choice dark).
+  const [systemTheme, setSystemTheme] = useState<ThemeName>("dark");
+  const theme: ThemeName = themeChoice === "system" ? systemTheme : themeChoice;
   const [saved, setSaved] = useState<SavedAppearance>({});
 
   // localStorage only exists in the browser, so it's read after mount. themeScript has
   // already applied it. A layout effect, so controls are right before paint.
   useLayoutEffect(() => {
     setChoice(readChoice());
-    setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
+    setSystemTheme(osTheme());
     setSaved(readSaved());
     setReady(true);
   }, []);
 
-  // "system" follows the OS setting, including when it changes.
+  // The OS setting, kept current so "system" follows it when it changes.
   useEffect(() => {
-    if (themeChoice !== "system") return;
     const os = window.matchMedia("(prefers-color-scheme: light)");
-    const follow = () => setTheme(os.matches ? "light" : "dark");
-    follow();
+    const follow = () => setSystemTheme(osTheme());
     os.addEventListener("change", follow);
     return () => os.removeEventListener("change", follow);
-  }, [themeChoice]);
+  }, []);
 
   const artOpacity = saved.artOpacity?.[theme] ?? DEFAULT_ART_OPACITY[theme];
   const sidebarFill = saved.sidebarFill ?? DEFAULT_SIDEBAR_FILL[theme];
@@ -101,7 +103,6 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
       theme,
       setThemeChoice(choice) {
         setChoice(choice);
-        if (choice !== "system") setTheme(choice);
         write(THEME_STORAGE_KEY, choice);
       },
       art: id === "none" ? null : (BACKGROUNDS.find((a) => a.id === id) ?? null),
@@ -129,6 +130,10 @@ function readChoice(): ThemeChoice {
   } catch {
     return "system";
   }
+}
+
+function osTheme(): ThemeName {
+  return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
 }
 
 function readSaved(): SavedAppearance {
