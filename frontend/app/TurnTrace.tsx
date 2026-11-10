@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 
 import type { DecisionStep, ToolStep, TurnStep } from "@/hooks/useChat";
 
+import { liveLabel } from "./liveLabel";
 import "./TurnTrace.css";
 
 // The work behind one reply, as one block above it: who decided what, which
@@ -53,7 +54,7 @@ export default function TurnTrace({
           <path d="M9 6l6 6-6 6" />
         </svg>
         {working && <span className="trace-pulse" aria-hidden="true" />}
-        <span className={working ? "trace-working" : undefined}>{working ? "Working" : summary}</span>
+        <span className={working ? "trace-working" : undefined}>{working ? liveLabel(steps, status) : summary}</span>
         <span className="trace-time">{formatMs(working ? elapsed : total)}</span>
       </button>
       <div className="trace-body" id={id} inert={!open}>

@@ -514,6 +514,91 @@ export interface components {
             latency_ms: number;
         };
         ChatEvent: components["schemas"]["StatusEvent"] | components["schemas"]["DecisionEvent"] | components["schemas"]["AgentDecisionEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["CancelledEvent"] | components["schemas"]["EndEvent"];
+        /** @enum {string} */
+        AgentName: "services_agent" | "github_agent" | "web_search_agent";
+        ToolArgs: {
+            get_service_health: Record<string, never>;
+            list_repos: {
+                /** @description A GitHub user; leave out for your own repos */
+                owner?: string;
+                limit?: number;
+            };
+            list_branches: {
+                /** @description owner/name, or just name for the default owner's repos */
+                repo: string;
+            };
+            get_repo: {
+                /** @description owner/name, or just name for the default owner's repos */
+                repo: string;
+            };
+            get_tree: {
+                /** @description owner/name, or just name for the default owner's repos */
+                repo: string;
+                /** @description A folder, e.g. backend/app; leave out for the whole repo */
+                path?: string;
+                /** @description Branch, tag or commit; default the default branch */
+                ref?: string;
+            };
+            get_file: {
+                /** @description owner/name, or just name for the default owner's repos */
+                repo: string;
+                /** @description The file's path in the repo, e.g. backend/app/turns.py */
+                path: string;
+                /** @description Branch, tag or commit; default the default branch */
+                ref?: string;
+                start_line?: number;
+                end_line?: number;
+            };
+            search_code: {
+                /** @description The text to find */
+                query: string;
+                /** @description owner/name, or just name for the default owner's repos */
+                repo: string;
+                /** @description Only search under this folder */
+                path?: string;
+                /** @description Branch, tag or commit; default the default branch */
+                ref?: string;
+            };
+            list_commits: {
+                /** @description owner/name, or just name for the default owner's repos */
+                repo: string;
+                /** @description Branch to list; default the default branch */
+                ref?: string;
+                /** @description Only commits after this date, YYYY-MM-DD */
+                since?: string;
+                /** @description Only commits before this date, YYYY-MM-DD */
+                until?: string;
+                /** @description Only commits that touched this file or folder */
+                path?: string;
+                /** @description GitHub username or email */
+                author?: string;
+                limit?: number;
+            };
+            get_commit: {
+                /** @description owner/name, or just name for the default owner's repos */
+                repo: string;
+                /** @description Commit SHA (short is fine) */
+                sha: string;
+            };
+            compare: {
+                /** @description owner/name, or just name for the default owner's repos */
+                repo: string;
+                /** @description The older point */
+                base: string;
+                /** @description The newer point */
+                head: string;
+            };
+            web_search: {
+                /** @description A few words naming what you're looking for */
+                query: string;
+                count?: number;
+                /**
+                 * @description Only results from the last day, week, month or year
+                 * @enum {string}
+                 */
+                recency?: "day" | "week" | "month" | "year";
+            };
+        };
     };
     responses: never;
     parameters: never;

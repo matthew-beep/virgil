@@ -16,6 +16,9 @@ export type ChatEvent = Schemas["ChatEvent"];
 export type Decision = Schemas["Decision"];
 export type DoneEvent = Schemas["DoneEvent"];
 export type ToolCallEvent = Schemas["ToolCallEvent"];
+export type AgentName = Schemas["AgentName"];
+// Each tool's arguments, by tool name.
+export type ToolArgs = Schemas["ToolArgs"];
 export type ConversationSummary = Schemas["ConversationSummary"];
 export type ConversationDetail = Schemas["ConversationDetail"];
 export type Message = Schemas["MessageOut"];
