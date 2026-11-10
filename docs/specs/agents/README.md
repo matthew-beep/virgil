@@ -6,7 +6,7 @@ One spec per agent. The loop that runs them, and what every agent and tool is, i
 |---|---|---|---|
 | `services_agent` | Fixed | Built (slice 1) | [Agent Loop](../Agent%20Loop.md) §4 |
 | `github_agent` | Model loop | Built (Nov 8, 2026) | [GitHub Agent](GitHub%20Agent.md) |
-| `web_search_agent` | Model loop | Spec | [Web Search Agent](Web%20Search%20Agent.md) |
+| `web_search_agent` | Model loop | Building (SearXNG up on central; tools next) | [Web Search Agent](Web%20Search%20Agent.md) |
 
 Later agents (`infra_agent`, `docs_agent` and others) are proposed in [Agent Loop](../Agent%20Loop.md) §6, and get a doc here when they're next.
 

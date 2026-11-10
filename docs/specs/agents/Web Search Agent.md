@@ -2,7 +2,7 @@
 
 Nov 8, 2026 · @Matthew Herradura
 
-Status: spec, nothing built. One decision is open before building: where searches go (§3).
+Status: building. §3 decided (SearXNG); step 0 done Nov 9, 2026: SearXNG runs on central at `http://100.91.166.111:8084` ([Dev Machine Setup](../../ops/Dev%20Machine%20Setup.md#central-searxng)). Next: step 1, the tools (§9).
 Depends on: [Agent Loop](../Agent%20Loop.md), the model-loop machinery built for the [GitHub Agent](GitHub%20Agent.md) (`complete_with_tools`, `run_agent`, findings with an outcome, `agent_decision` events, the nested trace)
 Related: the `agents` repo's `docs/WEB_AGENT.md` (a plan from Jul 2026, never built), [Connectors](../Connectors.md) (keys), Agent Loop §6 and §9
 
@@ -33,7 +33,9 @@ Its `docs/WEB_AGENT.md` settled three things that still hold:
 
 What changes: it planned Brave's free tier, which no longer exists (§3), returned `{"error": ...}` dicts (here, failures raise and `run_tool` makes them results), and had no tests (here, shaping is tested like the GitHub tools).
 
-## 3. Where searches go: the open decision
+## 3. Where searches go
+
+**Decided Nov 9, 2026: SearXNG**, self-hosted on central. Tavily stays the optional fallback: `TAVILY_API_KEY` blank means no fallback. First queries from the Mac: HTTP 200 with ~35 results, mostly Brave and Google CSE, and `time_range=week` works. DuckDuckGo already hit a CAPTCHA on one query and Wikidata timed out, which is the upstream-blocking weakness below; watch it and add the Tavily key if results get thin.
 
 Checked Nov 8, 2026. Prices move; check the providers' own pages before committing.
 
@@ -158,7 +160,7 @@ You answer one question from the web, using the tools.
 
 | # | Step | How to check it |
 |---|---|---|
-| 0 | Decide §3. If SearXNG: the container on central, JSON on, limiter off, port bound to Tailscale, UFW checked | `curl "<searxng>/search?q=test&format=json"` returns 200 with results |
+| 0 ✓ | Decide §3. If SearXNG: the container on central, JSON on, limiter off, port bound to Tailscale, UFW checked | `curl "<searxng>/search?q=test&format=json"` returns 200 with results. Done Nov 9, 2026; the LAN-refusal check is still open (Security Cleanup §10) |
 | 1 | `app/tools/web/`: `web_search` (both backends), `fetch_page` with extraction, paging, the cache and the §5.3 guard; `trafilatura` in requirements; settings; tests | Tests pass, including the guard against every range in §5.3 and redirects into them; each tool run live on §1's questions and pages |
 | 2 | Tool choice with the two schemas | The model searches before fetching, writes short queries, uses recency for recent things |
 | 3 | `app/agents/web.py`; sources collected from fetched pages | Run the agent directly on §1's questions; findings cite [n] that match fetched pages |
@@ -167,7 +169,6 @@ You answer one question from the web, using the tools.
 
 ## 10. Open questions
 
-- **§3**, the backend.
 - **robots.txt:** these are single fetches a person asked for, closer to a browser than a crawler. Lean: don't check it for now, identify honestly, and revisit if pages are fetched on a schedule (the roadmap's scheduled jobs).
 - **PDFs:** papers and specs are often PDFs. `pypdf` text extraction would cover most; worth adding once one comes up.
 - **JavaScript-built pages:** a headless browser if they turn out to matter. It's real infrastructure on central.

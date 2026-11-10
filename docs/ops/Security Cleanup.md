@@ -87,10 +87,10 @@ Nothing caps message count, message length, or concurrent requests. One client c
 
 ### 10. UFW not verified for the Virgil ports — open roadmap item
 
-The Phase 0 roadmap still has "Verify UFW isn't blocking the new ports on `tailscale0`" unchecked. Also verify the reverse: nothing on 5432 / 6333 / 8081 / 8083 is reachable from the LAN. Note that Docker-published ports bypass UFW, so the Tailscale-IP binding is what actually protects Postgres/Qdrant.
+The Phase 0 roadmap still has "Verify UFW isn't blocking the new ports on `tailscale0`" unchecked. Also verify the reverse: nothing on 5432 / 6333 / 8081 / 8083 / 8084 is reachable from the LAN. Note that Docker-published ports bypass UFW, so the Tailscale-IP binding is what actually protects Postgres/Qdrant/SearXNG.
 
-- [ ] From a LAN-only device: 5432, 6333, 8081, 8083 on central's LAN IP all refuse
-- [ ] From a tailnet device: all four answer
+- [ ] From a LAN-only device: 5432, 6333, 8081, 8083, 8084 on central's LAN IP all refuse
+- [ ] From a tailnet device: all five answer (8084, SearXNG, confirmed from the Mac Nov 9, 2026)
 
 ### 11. Default `changeme` values in templates
 

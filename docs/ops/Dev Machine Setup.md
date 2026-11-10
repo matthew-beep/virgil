@@ -22,6 +22,7 @@ Checklist for getting a new dev machine (or the other one) running against centr
    ```
    curl -s http://100.91.166.111:6333/        # Qdrant version JSON
    curl -s http://100.91.166.111:8081/health  # {"status":"ok"}
+   curl -s "http://100.91.166.111:8084/search?q=test&format=json" | head -c 200   # SearXNG results JSON
    ```
 2. **Clone** — `git clone <virgil repo> && cd virgil`
 3. **`.env.local`** — copy the template, then fill in the real values from central:
@@ -142,7 +143,46 @@ QDRANT_API_KEY=<real value>
 
 - Ports bind to the Tailscale IP only — not reachable from the LAN or internet.
 - Named volumes mean `docker compose down` / `up` keeps data. `docker compose down -v` **deletes it**.
-- Port 8082 is Seafile's; the embed llama-server goes on 8083.
+- Port 8082 is Seafile's; the embed llama-server goes on 8083; SearXNG is on 8084.
+
+## Central: SearXNG
+
+Web search for `web_search_agent` ([Web Search Agent](../specs/agents/Web%20Search%20Agent.md) §3). Its own folder, like llama-server, since it's a shared service rather than part of Virgil's stack. Set up Nov 9, 2026.
+
+`~/homelab/searxng/docker-compose.yml`:
+
+```yaml
+services:
+  searxng:
+    image: searxng/searxng:2026.11.9-57ff753ad
+    restart: unless-stopped
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?set SEARXNG_SECRET in .env}
+    volumes:
+      - ./settings.yml:/etc/searxng/settings.yml:ro
+    ports:
+      - "100.91.166.111:8084:8080"
+```
+
+`~/homelab/searxng/settings.yml`:
+
+```yaml
+use_default_settings: true   # SearXNG's defaults, overriding only what's below
+server:
+  limiter: false             # bot protection for public instances; also the only thing that needs Valkey/Redis
+  public_instance: false
+search:
+  formats: [html, json]      # JSON is off by default: a fresh install answers 403 to format=json
+```
+
+`~/homelab/searxng/.env` (mode `600`): `SEARXNG_SECRET=<value>`, generated as in "Rotating secrets". It signs SearXNG's own cookies; Virgil never sends it, and SearXNG refuses to start on the default.
+
+- Check: `curl -s "http://100.91.166.111:8084/search?q=postgres&format=json"` returns 200 with `results`. `unresponsive_engines` lists engines that were blocked or timed out (DuckDuckGo CAPTCHAs now and then).
+- Upgrade: change the pinned tag (newest at hub.docker.com/r/searxng/searxng/tags), then `docker compose up -d`.
+
+## SSH into central: garbled pastes
+
+If pasted commands redraw over themselves, with `<` at the start of the line and `^J` for newlines, bash doesn't know the terminal type the Mac sent (newer terminals like Ghostty send their own) and falls back to sideways scrolling. Check with `echo $TERM` on central. For the session: `export TERM=xterm-256color`. Or skip the interactive shell: `ssh matt@100.91.166.111 "cd ~/homelab/searxng && <command>"`.
 
 ## Rotating secrets
 
