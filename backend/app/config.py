@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     # Whose repos a bare name like "virgil" means.
     github_default_owner: str = "matthew-beep"
 
+    # SearXNG on central, for web_search (docs/specs/agents/"Web Search Agent.md" §3).
+    # Blank: web_search says it isn't set up.
+    searxng_url: str = ""
+
     # Stand-in for real auth until Phase 6: every request is treated as this
     # user. Must match a row created with `python -m app.scripts.create_user`.
     dev_username: str

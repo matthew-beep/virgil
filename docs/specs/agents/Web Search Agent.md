@@ -2,7 +2,7 @@
 
 Nov 8, 2026 · @Matthew Herradura
 
-Status: building. §3 decided (SearXNG); step 0 done Nov 9, 2026: SearXNG runs on central at `http://100.91.166.111:8084` ([Dev Machine Setup](../../ops/Dev%20Machine%20Setup.md#central-searxng)). Next: step 1, the tools (§9).
+Status: building. §3 decided (SearXNG); step 0 done Nov 9, 2026: SearXNG runs on central at `http://100.91.166.111:8084` ([Dev Machine Setup](../../ops/Dev%20Machine%20Setup.md#central-searxng)). Nov 9, 2026: `web_search` built and exposed through an interim fixed `web_search_agent` (one search, raw results; §9 steps 1 and 4). Next: `fetch_page`, then the model loop.
 Depends on: [Agent Loop](../Agent%20Loop.md), the model-loop machinery built for the [GitHub Agent](GitHub%20Agent.md) (`complete_with_tools`, `run_agent`, findings with an outcome, `agent_decision` events, the nested trace)
 Related: the `agents` repo's `docs/WEB_AGENT.md` (a plan from Jul 2026, never built), [Connectors](../Connectors.md) (keys), Agent Loop §6 and §9
 
@@ -35,7 +35,7 @@ What changes: it planned Brave's free tier, which no longer exists (§3), return
 
 ## 3. Where searches go
 
-**Decided Nov 9, 2026: SearXNG**, self-hosted on central. Tavily stays the optional fallback: `TAVILY_API_KEY` blank means no fallback. First queries from the Mac: HTTP 200 with ~35 results, mostly Brave and Google CSE, and `time_range=week` works. DuckDuckGo already hit a CAPTCHA on one query and Wikidata timed out, which is the upstream-blocking weakness below; watch it and add the Tavily key if results get thin.
+**Decided Nov 9, 2026: SearXNG**, self-hosted on central, and nothing else: no Tavily fallback (dropped Nov 9, 2026, below). First queries from the Mac: HTTP 200 with ~35 results, mostly Brave and Google CSE, and `time_range=week` works. DuckDuckGo already hit a CAPTCHA on one query and Wikidata timed out, which is the upstream-blocking weakness below; watch it, and tune which engines are on if results get thin.
 
 Checked Nov 8, 2026. Prices move; check the providers' own pages before committing.
 
@@ -47,11 +47,11 @@ Checked Nov 8, 2026. Prices move; check the providers' own pages before committi
 | Setup | A container on central, JSON enabled in `settings.yml` (off by default; a fresh install answers 403), its limiter off for this private use, bound to Tailscale with UFW checked like the other ports | A key in `.env.local` | A key in `.env.local` and a card |
 | Reliability | Upstream engines rate-limit and CAPTCHA scrapers, so results vary by engine and day; tune which engines are on | A paid service with an SLA | A paid service with its own index |
 
-**Recommendation: SearXNG**, with Tavily as the fallback behind the same `web_search`. It fits the homelab (no account, no bill, nothing sent under Matthew's name), and the volume is one person's questions. Its weakness is upstream engines blocking it now and then, which is what a fallback is for. Tavily over Brave for that role: a free tier without a card, and an API made for this.
+**SearXNG alone.** It fits the homelab (no account, no bill, nothing sent under Matthew's name), and the volume is one person's questions. Its weakness is upstream engines blocking it now and then, but it already spreads each query over several engines, so one engine's CAPTCHA thins the results rather than emptying them.
 
-If SearXNG is too much to run for now, starting on Tavily works too: the backend is one function (§5.1), and swapping it later changes nothing else.
+**Why no fallback (Nov 9, 2026).** A Tavily fallback was planned and dropped: SearXNG's own engines are the redundancy that matters, and when central is down, llama-server is too, so a second search service wouldn't keep Virgil answering. If SearXNG proves unreliable, the backend is one function (§5.1), so adding Tavily (free tier without a card, an API made for agents) or swapping to it changes only that function.
 
-**Settings:** `WEB_SEARCH_BACKEND` (`searxng` | `tavily`), `SEARXNG_URL`, `TAVILY_API_KEY`. A Tavily key is a server-wide key, not a user's account, so it stays in env rather than in [Connectors](../Connectors.md) (its §8).
+**Settings:** `SEARXNG_URL`. Blank: `web_search` says it isn't set up.
 
 ## 4. Reading pages
 
@@ -79,7 +79,7 @@ In `app/tools/web/`, read-only, `provenance: "web"`: a new tag, since `observed`
 |---|---|
 | `query`, `count` (default 8, max 15), `recency?` (`day` \| `week` \| `month` \| `year`) | One entry per result: `title`, `url`, `snippet` (cut at ~300 chars), `date` when the backend has one, `site` (the host). Numbered, so findings and `fetch_page` can refer to "result 3" |
 
-- **Backends behind it:** SearXNG `GET /search?q=…&format=json` (with `time_range` for recency); Tavily `POST /search` (with `topic`/`days`). Both map to the same shape. If the configured one fails or returns nothing, the fallback is tried, and the result says which answered.
+- **Behind it:** SearXNG `GET /search?q=…&format=json` (with `time_range` for recency), mapped to the shape above. If SearXNG fails, the tool fails with a message the model can act on ("SearXNG didn't answer in 10 s", "SearXNG answered 403: is JSON format enabled?"); no results is a result that says to try other words.
 - **Description steers:** search for the thing itself in a few words ("Next.js 16 release notes"), not a sentence; use `recency` for news and releases; snippets aren't enough to answer from, read the page.
 
 ### 5.2 `fetch_page`
@@ -153,7 +153,7 @@ You answer one question from the web, using the tools.
 
 - **Read-only.** Neither tool changes anything; the guard in §5.3 keeps it off the homelab network.
 - **Untrusted text.** Fetched pages are data (Agent Loop §6). The agent's instructions say so, its findings feed only the orchestrator and the reply, and nothing it finds can make a future acting agent do something without approval.
-- **Where queries go** depends on §3: to the upstream engines through SearXNG, or to Tavily under the key.
+- **Where queries go:** from central to the upstream engines through SearXNG (§3), under no account.
 - **Saved text:** fetched pages' text is trimmed into `decision_log` like any tool result. Public pages, so less sensitive than private code.
 
 ## 9. Build order
@@ -161,10 +161,10 @@ You answer one question from the web, using the tools.
 | # | Step | How to check it |
 |---|---|---|
 | 0 ✓ | Decide §3. If SearXNG: the container on central, JSON on, limiter off, port bound to Tailscale, UFW checked | `curl "<searxng>/search?q=test&format=json"` returns 200 with results. Done Nov 9, 2026; the LAN-refusal check is still open (Security Cleanup §10) |
-| 1 | `app/tools/web/`: `web_search` (both backends), `fetch_page` with extraction, paging, the cache and the §5.3 guard; `trafilatura` in requirements; settings; tests | Tests pass, including the guard against every range in §5.3 and redirects into them; each tool run live on §1's questions and pages |
+| 1 | `app/tools/web/`: `web_search`, `fetch_page` with extraction, paging, the cache and the §5.3 guard; `trafilatura` in requirements; settings; tests | Tests pass, including the guard against every range in §5.3 and redirects into them; each tool run live on §1's questions and pages. **`web_search` done Nov 9, 2026** (`search.py`, `tests/test_web_search.py`): live on three §1 questions, 0.8–1.2 s, the primary source in the top four each time. `fetch_page` still to do |
 | 2 | Tool choice with the two schemas | The model searches before fetching, writes short queries, uses recency for recent things |
 | 3 | `app/agents/web.py`; sources collected from fetched pages | Run the agent directly on §1's questions; findings cite [n] that match fetched pages |
-| 4 | Register it; the description and rule (§7); the decision test with the near misses | Web questions route to it; the existing 51 still pass |
+| 4 | Register it; the description and rule (§7); the decision test with the near misses | Web questions route to it; the existing 51 still pass. **Interim, Nov 9, 2026:** registered as a fixed agent (`choose` runs `web_search` on the query; no `fetch_page`, no `recency`) so the orchestrator can use it now. Decision test, 16 messages ×3 (the 51 weren't saved; rebuilt across every route): 45/48, all web questions and near misses right; the miss was "latest commit in my homelab repo?" → `ask_user`. One query added "as of 2024": the decision prompt has no date |
 | 5 | Sources under the reply, rendered from the data; the trace shows its steps nested (no new work: it's generic) | A real chat answers a §1 question with a Sources list that matches the pages read |
 
 ## 10. Open questions

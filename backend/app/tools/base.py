@@ -35,8 +35,9 @@ class Tool:
     run: Callable[..., Awaitable[dict[str, Any]]]
     # Changes something. Only agents that are allowed to act get these.
     mutating: bool
-    # Where its evidence comes from: a live observation or written-down knowledge.
-    provenance: Literal["observed", "documented"]
+    # Where its evidence comes from: a live observation, written-down knowledge,
+    # or text from the open web.
+    provenance: Literal["observed", "documented", "web"]
 
     def openai_schema(self) -> dict[str, Any]:
         """The tool as a model-loop agent offers it to llama-server (OpenAI tools)."""

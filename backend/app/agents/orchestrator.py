@@ -100,6 +100,9 @@ Rules:
   a question about its code, in the repo matthew-beep/virgil: ask
   github_agent. Never answer it from memory or from earlier in the
   conversation; the code changes.
+- Anything that may have changed since you were trained (news, releases,
+  versions, prices, current docs) needs web_search_agent. Never answer it
+  from memory.
 - General knowledge questions need no agent."""
 
 
