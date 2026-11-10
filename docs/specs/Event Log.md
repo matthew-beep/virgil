@@ -201,7 +201,7 @@ The dashboard's questions are mostly about jobs, and are answered from jobs, not
 - **Keeping it current**: re-fetch every few seconds at first. If the lag matters, `start_job` and `_finish` push a "jobs changed, re-fetch" notice to open dashboards; no history is kept for it.
 - **What happened in that job**: `GET /api/events?job_id=…` (§6).
 
-A live tail of events is optional and needs no buffer: `record_event` would hand each event to whoever is connected at that moment, and anything older comes from `GET /api/events`. It's in-memory push, like the job stream, which works because the backend runs one process. With more than one, the push would move to Postgres `LISTEN/NOTIFY` and callers wouldn't change. Not part of step 7.
+A live tail of events is optional and needs no buffer: `record_event` would hand each event to whoever is connected at that moment, and anything older comes from `GET /api/events`. It's in-memory push, like the job stream, which works because the backend runs one process. With more than one, the push would move to Postgres `LISTEN/NOTIFY` and callers wouldn't change. Not part of step 7; specced in [Monitor](Monitor.md) §5.
 
 ## 8. Other observability
 
