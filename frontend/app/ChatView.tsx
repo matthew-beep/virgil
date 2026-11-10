@@ -15,6 +15,7 @@ import type { DoneEvent } from "@/lib/api";
 import ChatViewport, { type ChatViewportHandle } from "./ChatViewport";
 import CodeExcerpts from "./CodeExcerpts";
 import { formatWhen } from "./formatWhen";
+import MessageToolbar from "./MessageToolbar";
 import Rise, { riseFrom, riseTo, riseTransition } from "./Rise";
 import TurnTrace from "./TurnTrace";
 import stripLeadColons from "./stripLeadColons";
@@ -125,8 +126,9 @@ export default function ChatView() {
               <div key={turn[0].key} className="turn">
                 {turn.map((msg) =>
                   msg.role === "user" ? (
-                    <motion.div key={msg.key} className="user" initial={arrival(msg)} animate={riseTo} transition={riseTransition}>
-                      {msg.content}
+                    <motion.div key={msg.key} className="user-msg" initial={arrival(msg)} animate={riseTo} transition={riseTransition}>
+                      <div className="user">{msg.content}</div>
+                      <MessageToolbar role="user" text={msg.content} />
                     </motion.div>
                   ) : (
                     <AssistantMessage
@@ -255,6 +257,7 @@ function AssistantMessage({
       )}
       {msg.error && <div className="error">{msg.error}</div>}
       {msg.stats && <StatsLine stats={msg.stats} />}
+      {msg.content && !streaming && <MessageToolbar role="assistant" text={msg.content} />}
       {followUps.length > 0 && (
         <div className="follow-ups">
           {followUps.map((text, i) => (

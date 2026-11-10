@@ -1203,10 +1203,17 @@ label:has(input:focus-visible) {
   color: var(--muted);
 }
 
-/* What you typed is a cream bubble. */
-.user {
+/* Your message: the bubble, and its toolbar under it on the right. */
+.user-msg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   align-self: flex-end;
   max-width: 72%;
+}
+
+/* What you typed is a cream bubble. */
+.user {
   padding: 11px 14px;
   border-radius: 14px 14px 4px 14px;
   background: var(--ink);
@@ -1222,6 +1229,61 @@ label:has(input:focus-visible) {
   align-self: stretch;
   color: var(--ink-soft);
   font: 400 17px/1.6 var(--font-serif);
+}
+
+/* Actions under a message (app/MessageToolbar.tsx). Shown while the message is
+   hovered or has focus; always on touch screens, which can't hover. */
+.msg-toolbar {
+  display: flex;
+  gap: 2px;
+  margin-top: 4px;
+  opacity: 0;
+  transition: opacity var(--t-press) var(--ease);
+}
+
+.msg-toolbar[data-role="assistant"] {
+  margin-left: -6px;
+}
+
+.msg-toolbar[data-role="user"] {
+  margin-right: -6px;
+}
+
+.user-msg:hover .msg-toolbar,
+.assistant:hover .msg-toolbar,
+.msg-toolbar:focus-within {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .msg-toolbar {
+    opacity: 1;
+  }
+}
+
+.msg-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-key);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--t-press) var(--ease), background var(--t-press) var(--ease);
+}
+
+.msg-action:hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.msg-action:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
 }
 
 /* Only a reply filed to a page keeps the margin rule. */
