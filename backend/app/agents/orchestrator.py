@@ -16,6 +16,7 @@ import logging
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Literal
 from uuid import UUID
 
@@ -68,7 +69,7 @@ AGENT_LIST = "\n".join(f"- {agent.name}: {agent.description}" for agent in AGENT
 INSTRUCTIONS = f"""
 
 ---
-Decide the next step for this turn. Don't answer the user here.
+Today is {{date}}. Decide the next step for this turn. Don't answer the user here.
 
 Agents you can send work to:
 {AGENT_LIST}
@@ -222,7 +223,9 @@ async def decide(prompt: list[dict], *, user_id: UUID, conversation_id: UUID) ->
     """
     ids = {"user_id": user_id, "conversation_id": conversation_id}
     last = prompt[-1]
-    messages = [*prompt[:-1], {**last, "content": last["content"] + INSTRUCTIONS}]
+    # The date, so "latest" and "this week" aren't read as the training cutoff.
+    instructions = INSTRUCTIONS.replace("{date}", date.today().isoformat())
+    messages = [*prompt[:-1], {**last, "content": last["content"] + instructions}]
 
     start = time.perf_counter()
     try:
