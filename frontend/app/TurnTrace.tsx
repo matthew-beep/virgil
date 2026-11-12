@@ -18,16 +18,19 @@ export default function TurnTrace({
   steps,
   working,
   status,
+  startedAt,
 }: {
   steps: TurnStep[];
   // The turn is still deciding or running agents: the reply hasn't started.
   working: boolean;
   // What it's doing right now ("Deciding…", "services_agent running…").
   status?: string;
+  // When the job started (epoch ms), so rejoining a running reply keeps its time.
+  startedAt?: number;
 }) {
   const [userOpen, setUserOpen] = useState(false);
   const id = useId();
-  const elapsed = useElapsed(working);
+  const elapsed = useElapsed(working, startedAt);
   // Folded unless the reader opens it, working or not.
   const open = userOpen;
 
@@ -185,18 +188,20 @@ function ResultItems({ result }: { result: Record<string, unknown> }) {
 }
 
 // Milliseconds since `running` turned on, ticking while it stays on.
-function useElapsed(running: boolean): number {
+// Time since `startedAt` (when the job started), or since `running` turned on
+// when that isn't known.
+function useElapsed(running: boolean, startedAt?: number): number {
   const [start, setStart] = useState<number | null>(null);
   const [now, setNow] = useState(0);
   useEffect(() => {
     if (!running) return;
     const begun = Date.now();
-    setStart(begun);
+    setStart(startedAt ?? begun);
     setNow(begun);
     const timer = setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(timer);
-  }, [running]);
-  return start === null ? 0 : now - start;
+  }, [running, startedAt]);
+  return start === null ? 0 : Math.max(0, now - start);
 }
 
 function isTool(step: TurnStep): step is ToolStep {
