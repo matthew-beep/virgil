@@ -6,7 +6,7 @@ result as `cite_as`, so the agent cites it as [n]. When the agent finishes,
 each [n] in its findings is matched to a page it read; one that matches nothing
 is flagged and shown nowhere. The list under the reply is built from these, so
 no model ever writes a link the user sees. See docs/specs/agents/"Web Search
-Agent.md" §6, and excerpts.py for the same idea with code.
+Agent.md" §6.1, and excerpts.py for the same idea with code.
 """
 
 import logging

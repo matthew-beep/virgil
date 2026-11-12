@@ -5,7 +5,7 @@ import "./Citations.css";
 // The pages an agent's findings cite, under the reply. Built from the step data:
 // the backend numbered each page as a tool read it and kept only the [n] that
 // match one, so every link here is a page that was actually read and no model
-// wrote it. docs/specs/agents/"Web Search Agent.md" §6.
+// wrote it. docs/specs/agents/"Web Search Agent.md" §6.1.
 export default function Citations({ citations }: { citations: Citation[] }) {
   if (!citations.length) return null;
   return (
