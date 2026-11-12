@@ -8,7 +8,7 @@ can't collide.
 
 import asyncio
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -31,6 +31,14 @@ class Steps:
     message_id: int
     # The last round handed out. Rounds start at 1.
     _round: int = 0
+    # Pages read this turn, URL → their [n]. In memory only: the numbers are
+    # saved with the results and findings that use them.
+    _citations: dict[str, int] = field(default_factory=dict)
+
+    def citation_number(self, url: str) -> int:
+        """The page's number for this turn, from 1. The same URL keeps its
+        number, so two agents or two reads of one page can't disagree."""
+        return self._citations.setdefault(url, len(self._citations) + 1)
 
     async def save(self, step: dict[str, Any], latency_ms: int) -> None:
         """Save one step as the turn's next round. A failure is logged and

@@ -26,12 +26,16 @@ export type DecisionStep = {
     findings?: string | null;
     outcome?: "answered" | "partial" | "not_found" | null;
     excerpts?: Excerpt[];
+    citations?: Citation[];
   };
   latency_ms: number;
 };
 // Exact lines an agent's findings cite, copied by the backend from what GitHub
 // returned (app/agents/excerpts.py). Rendered as code blocks under the reply.
 export type Excerpt = { repo: string; path: string; ref: string; start: number; end: number; code: string; cut: boolean };
+// A page an agent's findings cite as [n], numbered for the turn by the backend
+// from what its tools read (app/agents/citations.py). Listed under the reply.
+export type Citation = { n: number; url: string; title: string | null; date: string | null };
 
 export type ToolStep = { kind: "tool" } & Omit<ToolCallEvent, "type">;
 export type TurnStep = DecisionStep | ToolStep;
@@ -56,6 +60,9 @@ export type ChatMessage = {
   status?: string;
   // Oldest messages left out of this reply's prompt (summarizing failed). Live only.
   dropped?: number;
+  // When the reply's job started (epoch ms), so the trace's timer counts from
+  // there and not from when this screen began showing it. Live only.
+  startedAt?: number;
 };
 
 export type ChatStatus = "loading" | "not-found" | "load-error" | "ready";
@@ -282,7 +289,11 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
       setMessages(saved);
       return;
     }
-    setMessages([...saved, { key: key(), role: "assistant", content: "" }]);
+    // The job started when its question was saved. Capped at now in case the
+    // server's clock runs ahead of this one.
+    const asked = data.messages[data.messages.length - 1]?.created_at;
+    const startedAt = asked ? Math.min(Date.parse(asked), Date.now()) : undefined;
+    setMessages([...saved, { key: key(), role: "assistant", content: "", startedAt }]);
     // Already following it (StrictMode runs this effect twice in development).
     if (streamRef.current?.jobId === jobId) return;
     cancelStream();
@@ -319,7 +330,7 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
 
       const stream: Stream = { controller: new AbortController(), jobId: null, stopRequested: false };
       streamRef.current = stream;
-      const reply: ChatMessage = { key: key(), role: "assistant", content: "" };
+      const reply: ChatMessage = { key: key(), role: "assistant", content: "", startedAt: Date.now() };
       setMessages((prev) =>
         regenerate ? [...withoutFailedReply(prev), reply] : [...prev, { key: key(), role: "user", content }, reply],
       );

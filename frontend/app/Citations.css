@@ -1,0 +1,78 @@
+/* Pages an agent cited, under the reply (Citations.tsx), and the [n] marks in
+   the reply that link to them (linkCitations.ts). Colors from tokens.css. */
+.citations {
+  margin-top: 14px;
+  padding: 10px 14px 12px;
+  border-radius: var(--r-well);
+  background: var(--wash);
+}
+
+.citations h3 {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font: 400 11px/1.4 var(--font-mono);
+}
+
+.citations ol {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.citations li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.citation-n {
+  flex: none;
+  min-width: 1.5em;
+  color: var(--muted);
+  font: 400 11px/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.citations li a {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--body);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.citations li a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.citation-meta {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* An [n] in the reply: a small number that opens the page. */
+.md a.cite {
+  display: inline-block;
+  margin: 0 1px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--wash);
+  color: var(--muted);
+  font: 400 11px/1.5 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  vertical-align: 1px;
+}
+
+.md a.cite:hover {
+  color: var(--ink);
+}

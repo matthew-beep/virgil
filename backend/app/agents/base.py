@@ -18,6 +18,7 @@ from typing import Any, Literal
 import openai
 
 from app import llm
+from app.agents.citations import attach_citations, citation_for
 from app.agents.excerpts import attach_excerpts
 from app.agents.steps import Steps
 from app.event_log import record_event
@@ -77,6 +78,8 @@ class Findings:
     outcome: Literal["answered", "partial", "not_found"] | None = None
     # The code its findings cite, copied from its get_file results (excerpts.py).
     excerpts: list[dict[str, Any]] = field(default_factory=list)
+    # The pages its findings cite as [n], from what its tools read (citations.py).
+    citations: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def answered(self) -> bool:
@@ -243,14 +246,21 @@ async def _finish(
     """Save and stream the findings with the excerpts they cite, then hand
     them back."""
     excerpts, unchecked = attach_excerpts(text or "", results)
-    step: dict[str, Any] = {"findings": text, "outcome": outcome, "excerpts": excerpts}
+    citations, uncited = attach_citations(text or "", results)
+    step: dict[str, Any] = {"findings": text, "outcome": outcome, "excerpts": excerpts, "citations": citations}
     if unchecked:
         # Cited, but never fetched with get_file: no excerpt, so nothing shown.
         step["unchecked"] = unchecked
+    if uncited:
+        # [n] that matches no page this agent read: nothing shown for it.
+        step["unchecked_citations"] = uncited
     if not complete:
         step["incomplete"] = True
     yield await _decision(agent, step, ms, steps)
-    yield Findings(agent=agent.name, results=results, text=text, complete=complete, outcome=outcome, excerpts=excerpts)
+    yield Findings(
+        agent=agent.name, results=results, text=text, complete=complete, outcome=outcome,
+        excerpts=excerpts, citations=citations,
+    )
 
 
 async def _decision(agent: Agent, fields: dict[str, Any], ms: int, steps: Steps) -> Event:
@@ -319,6 +329,8 @@ async def _run_call(agent: Agent, allowed: dict[str, Tool], call: ToolCall, step
         if tool
         else ToolResult(ok=False, error=f"{call.name} isn't one of {agent.name}'s tools")
     )
+    if tool is not None:
+        result = citation_for(tool, result, steps)
     return await _record_call(agent, call, result, _ms_since(start), steps)
 
 
@@ -327,7 +339,7 @@ async def _record_call(
 ) -> tuple[ToolResult, Event]:
     """Trim the result, save it as a step, record a tool.call event, and return
     the result as kept and its stream event."""
-    result = ToolResult(ok=result.ok, content=trim(result.content), error=result.error)
+    result = ToolResult(ok=result.ok, content=trim(result.content), error=result.error, citation=result.citation)
     step = {
         "kind": "tool",
         "agent": agent.name,

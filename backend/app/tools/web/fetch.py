@@ -144,5 +144,6 @@ TOOLS = [
         run=fetch_page,
         mutating=False,
         provenance="web",
+        citation=lambda page: {"url": page["url"], "title": page.get("title"), "date": page.get("date")},
     ),
 ]

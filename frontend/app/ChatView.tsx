@@ -13,7 +13,9 @@ import { useConversations } from "@/hooks/useConversations";
 import type { DoneEvent } from "@/lib/api";
 
 import ChatViewport, { type ChatViewportHandle } from "./ChatViewport";
+import Citations, { citationsOf } from "./Citations";
 import CodeExcerpts from "./CodeExcerpts";
+import linkCitations from "./linkCitations";
 import { formatWhen } from "./formatWhen";
 import MessageToolbar from "./MessageToolbar";
 import Rise, { riseFrom, riseTo, riseTransition } from "./Rise";
@@ -225,11 +227,12 @@ function AssistantMessage({
   // Still deciding or running agents: the trace shows what's happening, so the
   // status line and the placeholder below stay out of the way.
   const working = streaming && !msg.content && !msg.thinking && !msg.error;
+  const citations = citationsOf(msg.steps ?? []);
   // The margin rule marks a reply filed to a page; nothing files one yet, so add
   // the `filed` class here once messages carry that.
   return (
     <motion.div className="assistant" initial={arrival(msg)} animate={riseTo} transition={riseTransition}>
-      {(working || !!msg.steps?.length) && <TurnTrace steps={msg.steps ?? []} working={working} status={msg.status} />}
+      {(working || !!msg.steps?.length) && <TurnTrace steps={msg.steps ?? []} working={working} status={msg.status} startedAt={msg.startedAt} />}
       {msg.thinking && (
         <details className="thinking" open={streaming && !msg.content}>
           <summary>Thinking</summary>
@@ -239,9 +242,12 @@ function AssistantMessage({
       {msg.content ? (
         <>
           <div className="md">
-            <ReactMarkdown remarkPlugins={[remarkGfm, stripLeadColons]}>{msg.content}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm, stripLeadColons, [linkCitations, { citations }]]}>
+              {msg.content}
+            </ReactMarkdown>
           </div>
           {msg.steps && <CodeExcerpts steps={msg.steps} />}
+          <Citations citations={citations} />
         </>
       ) : (
         streaming && !working && !msg.thinking && !msg.status && <div className="stats">…</div>

@@ -21,6 +21,9 @@ class ToolResult:
     # or a short reason, apart from plain facts; the trace dots only those.
     content: dict[str, Any] | None = None
     error: str | None = None
+    # Set by the agent loop when the tool read a citable page: {n, url, title,
+    # date}. n is the page's number for the turn, which the agent cites as [n].
+    citation: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -38,6 +41,11 @@ class Tool:
     # Where its evidence comes from: a live observation, written-down knowledge,
     # or text from the open web.
     provenance: Literal["observed", "documented", "web"]
+    # A tool that reads something an agent can cite: its result → {url, title,
+    # date}, or None when there's nothing to cite. The loop numbers it for the
+    # turn (app/agents/citations.py), so no agent-specific code knows which
+    # tools these are.
+    citation: Callable[[dict[str, Any]], dict[str, Any] | None] | None = None
 
     def openai_schema(self) -> dict[str, Any]:
         """The tool as a model-loop agent offers it to llama-server (OpenAI tools)."""

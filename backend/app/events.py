@@ -37,8 +37,8 @@ class DecisionEvent(TypedDict):
 
 class AgentDecisionEvent(TypedDict):
     # A model-loop agent's own decision, as its decision_log row: `calls` it asked
-    # for, or its `findings` with `outcome` and the `excerpts` it cites. After a
-    # reload it comes from there instead (MessageOut.decisions).
+    # for, or its `findings` with `outcome` and the `excerpts` and `citations` it
+    # cites. After a reload it comes from there instead (MessageOut.decisions).
     type: Literal["agent_decision"]
     decision: dict[str, Any]
     latency_ms: int

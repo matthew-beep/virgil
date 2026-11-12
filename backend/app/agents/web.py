@@ -22,9 +22,10 @@ You answer one question from the web, using the tools.
   security fix, also say what the last feature release was and what it added.
 - When you have enough, stop calling tools and write short findings: what
   the pages say, and the page's date when it matters.
-- End your findings with a "Sources:" line listing the full URL of every
-  page you used, even if there's only one. Only pages you read with
-  fetch_page; example URLs from a page's text don't count.
+- Each page you read has a number, its cite_as. Put it in brackets after
+  each fact that comes from that page, like "16.4 shipped October 6 [2]",
+  even when every fact comes from one page. Don't write URLs or a sources
+  list: the pages you cite are listed for the user from these numbers.
 - Only what the pages you read say: not search snippets, and not your own
   knowledge. Give dates as the page states them. Say what you couldn't
   confirm.

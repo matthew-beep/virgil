@@ -25,6 +25,7 @@ from pydantic import ValidationError
 
 from app import llm
 from app.agents import AGENTS, Findings, run_agent
+from app.agents.citations import citations_block
 from app.agents.excerpts import evidence_block
 from app.agents.steps import Steps
 from app.event_log import record_event
@@ -135,6 +136,8 @@ class Evidence:
                     note += " (didn't find what was asked for)"
                 lines.append(f"- {findings.agent} found{note}:\n{findings.text}")
                 if block := evidence_block(findings.excerpts):
+                    lines.append(block)
+                if block := citations_block(findings.citations):
                     lines.append(block)
                 continue
             for call, result in findings.results:
