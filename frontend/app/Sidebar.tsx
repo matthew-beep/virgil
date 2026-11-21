@@ -196,7 +196,14 @@ function ConversationRow({ conversation: c, active }: { conversation: Conversati
           <path d={CONVERSATION_ICON} />
         </svg>
         <span className="sb-conv-title">{c.title || "Untitled"}</span>
-        <span className="sb-when">{formatWhen(c.updated_at)}</span>
+        {c.active_job_id ? (
+          // A reply is running here: the trace's pulse in place of the time.
+          <span className="sb-when" role="img" aria-label="Reply running" title="Reply running">
+            <span className="trace-pulse small" />
+          </span>
+        ) : (
+          <span className="sb-when">{formatWhen(c.updated_at)}</span>
+        )}
       </Link>
 
       <Menu>

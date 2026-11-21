@@ -11,8 +11,9 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
-from app import db, event_log, jobs
+from app import db, event_log, jobs, monitor
 from app.api import chat, conversations, health, model
+from app.api import monitor as monitor_api
 # Aliased: app.events (the SSE event types) and app.jobs (the job machinery)
 # share these names.
 from app.api import events as events_api
@@ -29,6 +30,9 @@ logger = logging.getLogger("virgil.main")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # First, so startup's own lines reach the Monitor's buffer. Also wraps
+    # Ctrl+C / SIGTERM so open monitor streams end and shutdown can run.
+    monitor.start()
     # No real auth until Phase 6: every request is treated as DEV_USERNAME. Look
     # the user up once here so a missing row (or an unreachable database) stops
     # the backend at startup instead of failing the first request.
@@ -54,6 +58,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await event_log.shutdown()
     # Close pooled connections cleanly so Postgres isn't left holding them.
     await db.get_engine().dispose()
+    # Last: puts back uvicorn's signal handlers. Streams already ended on the
+    # signal, or uvicorn wouldn't have got this far.
+    monitor.shutdown()
 
 
 app = FastAPI(title="Virgil", lifespan=lifespan)
@@ -83,4 +90,5 @@ api.include_router(events_api.router)
 api.include_router(health.router)
 api.include_router(jobs_api.router)
 api.include_router(model.router)
+api.include_router(monitor_api.router)
 app.include_router(api)

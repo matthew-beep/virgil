@@ -378,9 +378,11 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
         shownIdRef.current = id;
         setShownId(id);
         setLoadedId(id);
-        refreshList();
         onCreatedRef.current(id);
       }
+      // A new conversation reaches the list; any reply starts its row's
+      // running indicator now rather than at the next poll (up to 45s idle).
+      refreshList();
       // Stop pressed while sending: cancel now that there's a job to cancel.
       if (stream.stopRequested) requestCancel(stream, started.job_id);
       await follow(stream, started.job_id);

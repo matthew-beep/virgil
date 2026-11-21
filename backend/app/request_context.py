@@ -33,8 +33,10 @@ logger = logging.getLogger("virgil.http")
 
 # An http.error event keeps the end of the traceback, where the cause is.
 TRACEBACK_CHARS = 4000
-# Polled by the frontend every 15s; logged at DEBUG so it doesn't drown the rest.
-QUIET_PATHS = {"/api/health"}
+# Logged at DEBUG so they don't drown the rest: health is polled by the frontend
+# every 15s; the monitor stream's line would be logged each time a page closes
+# one, and would show up in the very stream it describes.
+QUIET_PATHS = {"/api/health", "/api/monitor/stream"}
 
 
 class RequestContextMiddleware:
@@ -135,3 +137,14 @@ def setup_logging() -> None:
         handler.addFilter(ContextFilter())
     # Replaced by our own access line above, which carries the request id.
     logging.getLogger("uvicorn.access").disabled = True
+
+    # The same lines, live in the browser (docs/specs/Monitor.md §6). Imported
+    # here: app.monitor imports this module for the contextvars.
+    from app.monitor import MonitorHandler
+
+    monitor_handler = MonitorHandler(logging.INFO)
+    logging.getLogger().addHandler(monitor_handler)
+    # uvicorn's config stops its lines at its own logger (propagate: False).
+    uvicorn_logger = logging.getLogger("uvicorn")
+    if not uvicorn_logger.propagate:
+        uvicorn_logger.addHandler(monitor_handler)

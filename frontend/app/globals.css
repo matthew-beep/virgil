@@ -481,6 +481,13 @@ label:has(input:focus-visible) {
   color: var(--muted);
 }
 
+/* A reply running here: the trace's pulse in place of the time. Block, or as an
+   inline span it ignores its size and draws nothing. */
+.sb-when .trace-pulse {
+  display: block;
+  margin-right: 3px;
+}
+
 .sb-conv-row:hover .sb-when,
 .sb-conv-row:focus-within .sb-when,
 .sb-conv-row:has(.sb-conv-more[data-popup-open]) .sb-when {

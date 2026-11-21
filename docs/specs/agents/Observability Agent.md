@@ -101,7 +101,7 @@ Read-only: nothing it can call changes anything. Logs can hold tracebacks, reque
 
 ## 8. Build order
 
-1. Tools over `app/observability.py` (after Monitor steps 3–4), with shaping tests: sizes stay under the cap, tracebacks are cut, the current job is excluded, `previous` resolves from the job's context.
+1. Tools over `app/observability.py` (after Monitor steps 4–5), with shaping tests: sizes stay under the cap, tracebacks are cut, the current job is excluded, `previous` resolves from the job's context.
 2. `{time}` in agent instructions.
 3. The agent: description, instructions, registry entry; routing checks against `services_agent` and `github_agent` (the questions in §1 and the "Not for" ones).
 4. Exit check: every question in §1 answered in a real chat, with the trace showing the expected path.

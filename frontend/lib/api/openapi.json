@@ -458,6 +458,46 @@
           }
         }
       }
+    },
+    "/api/monitor/stream": {
+      "get": {
+        "tags": [
+          "monitor"
+        ],
+        "summary": "Stream Monitor",
+        "operationId": "stream_monitor_api_monitor_stream_get",
+        "parameters": [
+          {
+            "name": "topics",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Comma-separated: log, event, step, job",
+              "title": "Topics"
+            },
+            "description": "Comma-separated: log, event, step, job"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Monitor messages as SSE",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -600,13 +640,26 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "active_job_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Job Id"
           }
         },
         "type": "object",
         "required": [
           "id",
           "title",
-          "updated_at"
+          "updated_at",
+          "active_job_id"
         ],
         "title": "ConversationSummary",
         "description": "One sidebar entry."

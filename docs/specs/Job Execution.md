@@ -271,7 +271,7 @@ Not one stream per job for the summary: every token of every job would flow just
 - `GET /api/jobs?status=running`: the user's running jobs with `id`, `type`, `conversation_id`, `created_at` and `progress`.
 - The frontend polls these every few seconds while something is running (TanStack Query `refetchInterval`), and slowly (30–60 s) otherwise, so a job started elsewhere (another device, later a schedule) still shows up.
 
-**Stage 2, a user-level feed**, only if polling's lag bothers in practice:
+**Stage 2, a user-level feed**, only if polling's lag bothers in practice. *Superseded Nov 21, 2026: built as the `job` topic on the [Monitor](Monitor.md) hub (Monitor §4, §8, §14 step 3) rather than its own endpoint and wake-up. Kept below for the reasoning; the costs and the visible-only rule carry over.*
 - `GET /api/jobs/events`: one SSE stream per tab with lifecycle changes only (started, stage changed, finished), never tokens.
 - The same sleep-and-wake pattern as §5, one level up: a per-user `changed` event, rung when any of the user's jobs starts, changes stage or finishes.
 - No ids or log: a reconnect refetches the (small) list.

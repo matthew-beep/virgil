@@ -2,11 +2,11 @@
 
 Nov 9, 2026 · @Matthew Herradura
 
-Status: draft, nothing built. Design reviewed Nov 9, 2026 against the "Virgil — Logs & Agents" canvas (§13).
-Depends on: [Event Log](Event%20Log.md) (`record_event`, `GET /api/events`), [Job Execution](Job%20Execution.md) (the job registry and its event log), [Agent Loop](Agent%20Loop.md) (the agent registry, `decision_log`)
-Related: [Observability Agent](agents/Observability%20Agent.md) (reads the same sources through §10), the jobs dashboard ([Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md), Event Log §7), [Frontend Architecture](Frontend%20Architecture.md)
+Status: steps 0–1 built Nov 21, 2026 (sidebar polling; the hub, server lines, the stream with `log`); the rest is draft. Design reviewed Nov 9, 2026 against the "Virgil — Logs & Agents" canvas (§13). Revised Nov 21, 2026: topics per subscriber, `job` messages for the sidebar's running indicators (§8), streams closed while a tab is hidden (§4), scoping by role (§5), the shutdown risk spelled out (§12), build steps redone (§14).
+Depends on: [Event Log](Event%20Log.md) (`record_event`, `GET /api/events`), [Job Execution](Job%20Execution.md) (the job registry and its event log), [Agent Loop](Agent%20Loop.md) (the agent registry, `decision_log`), [Users](Users.md) (roles, for what each subscriber may see)
+Related: [Observability Agent](agents/Observability%20Agent.md) (reads the same sources through §10), the jobs dashboard and sidebar indicators (Job Execution §14, Event Log §7, [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md)), [Frontend Architecture](Frontend%20Architecture.md)
 
-Seeing the backend from the browser: the server's log lines live, the event log with history, and any turn start to finish. One SSE connection carries everything live; Postgres and a log file carry the history. The same queries back an agent that answers questions about the logs (§10).
+Seeing the backend from the browser: the server's log lines live, the event log with history, and any turn start to finish. One in-memory hub fans everything live out to SSE streams, each subscribed to the topics its page needs; Postgres and a log file carry the history. The same hub carries job starts and finishes for the sidebar's running indicators, and the same queries back an agent that answers questions about the logs (§10).
 
 ## 1. Problem
 
@@ -43,7 +43,7 @@ What ties them together already exists: `request_id` on every line and event; `j
 
 ## 3. What it's not
 
-- **Not the jobs dashboard** (what's running, what finished unseen: Event Log §7). They may merge later (§15).
+- **Not the jobs dashboard** (what's running, what finished unseen: Event Log §7). They may merge later (§15). The sidebar's running indicators do ride this hub once they go live (§8, Job Execution §14), as a `job` topic of their own.
 - **Not metrics.** Charts over time are Grafana over `events` (Event Log §8).
 - **Not a source of truth.** Lines and the live feed are best-effort, like events. Nothing here changes how a turn runs or what it saves, and a turn never waits on it.
 
@@ -51,9 +51,9 @@ What ties them together already exists: `request_id` on every line and event; `j
 
 **Load history once, then listen.**
 
-On page load, in parallel:
+On opening Home (or the Server sheet), in parallel:
 
-1. `GET /api/monitor/stream` opens the live connection. It first sends the buffered server lines (§6) and the steps so far of the user's running jobs (§8), then stays open.
+1. `GET /api/monitor/stream?topics=log,event,step,job` opens the live connection. It first sends the buffered server lines (§6) and the user's running jobs with their steps so far (§8), then stays open.
 2. `GET /api/events` fills the event list from Postgres.
 3. `GET /api/agents` if the page shows agents.
 
@@ -63,18 +63,32 @@ Opening a turn: `GET /api/jobs/{id}/timeline` (§9), from Postgres and the log f
 
 On disconnect the page reconnects (1 s, backing off to 10 s); the stream re-sends the buffer, the page replaces its lines with it and refetches the first page of events.
 
+**Two subscriptions, each owned by what uses it.** Same endpoint, separate connections, each with its own queue in the hub:
+
+| Subscriber | Topics | Lives in | Open while |
+|---|---|---|---|
+| Sidebar | `job` | the app layout | the app is open and the tab visible |
+| Dashboard | `log`, `event`, `step`, `job` | the Home page | Home is mounted and the tab visible |
+
+Leaving Home unmounts the page; its hook aborts the fetch, the connection closes, and the server drops that queue (the generator's `finally`). The sidebar's connection is untouched. Coming back opens a fresh stream, which replays. This is how the chat's job stream already behaves on switching conversations.
+
+**Hidden tabs hold nothing.** On `visibilitychange` to hidden, both hooks abort; on visible, they reconnect and the replay fills them back in. A visible tab holds at most 2 connections (sidebar plus the dashboard, or sidebar plus an open chat's job stream), which matters on HTTP/1.1's ~6 per host in dev.
+
+Not one connection per tab with topics changed as you navigate: SSE is one-way, so changing topics would need a second request naming the open stream (`POST /api/monitor/subscriptions/{id}`), stream ids on the server, and handling that request arriving before the stream is set up. It saves one connection while on Home.
+
 ## 5. The hub (`app/monitor.py`)
 
 One in-memory fan-out. It works because the backend is one process, like the job stream. With more than one, it moves to Postgres `LISTEN/NOTIFY` and callers don't change (Event Log §7).
 
 ```python
 def publish(message: dict) -> None: ...   # never raises, never waits, any thread
-async def subscribe(user_id, replay) -> AsyncIterator[dict]: ...
+async def subscribe(user, topics, replay) -> AsyncIterator[dict]: ...
 ```
 
-- **Subscribers**: one `asyncio.Queue(maxsize=1000)` per open stream. A pass-through: normally empty, its stream takes each message straight out. `publish` does `put_nowait` to each and returns.
+- **Subscribers**: one `asyncio.Queue(maxsize=1000)` per open stream, with the stream's user and topics. A pass-through: normally empty, its stream takes each message straight out. `publish` loops over the subscribers and does `put_nowait` to each that may see the message; with none open it does nothing. The queues share the one dict, which nothing changes after publishing; each stream serializes it as it sends.
+- **Topics**: the message `type` (`log`, `event`, `step`, `job`). A subscriber gets only the types it asked for; `gap` and pings go to everyone.
 - **A full queue** (a stalled tab): the message is dropped for that tab and counted; its next message is preceded by `{"type": "gap", "dropped": n}`. Other tabs and the turn are unaffected.
-- **Scoping**: `log` to every subscriber (the whole server's; admin-only in Phase 6). `event` to its owner and for unowned rows, as `GET /api/events`. `step` to the job's owner.
+- **Scoping** ([Users](Users.md) §4): `log` to admins only (the whole server's, belonging to no one). `event` to its owner; events with no owner to admins only, as `include_unowned`. `step` and `job` to the job's owner. Until roles exist, the one user is the admin.
 - **Threads**: `logging` can be called off the loop (SQLAlchemy, the default executor). Off the loop, `publish` hands off with `loop.call_soon_threadsafe`; the buffer and queues are only touched on the loop.
 - **Registering**: `subscribe` registers, then snapshots the buffer and `replay()` with no await between, so a message lands in exactly one of them.
 - **Memory**: bounded. At most 1,000 buffered lines, plus up to 1,000 messages per open tab in the worst case.
@@ -110,9 +124,9 @@ async def subscribe(user_id, replay) -> AsyncIterator[dict]: ...
 
 `EventOut.model_validate(row).model_dump(mode="json")`, at the point the row is queued, inside `record_event`'s existing try. Not buffered: history is the table.
 
-## 8. Steps
+## 8. Steps and jobs
 
-Steps aren't events: they go to the job's log and `decision_log`. `Job.publish` and `Job.finish` also hand them to the hub, so every turn is visible without following each job's stream:
+Steps aren't events: they go to the job's log and `decision_log`. `Job.publish` and `Job.finish` also hand them to the hub, after their existing "already finished" check (a step about to raise never reaches the feed), so every turn is visible without following each job's stream:
 
 ```json
 {"type": "step", "job_id": "…", "user_id": "…", "conversation_id": "…",
@@ -123,6 +137,17 @@ Steps aren't events: they go to the job's log and `decision_log`. `Job.publish` 
 - **Trimmed**: `tool_call.result` and `agent_decision`'s `excerpts` are dropped. The trace and the timeline have them.
 - **Replay**: a new subscriber gets the steps so far of the user's running jobs, from the registry.
 - `jobs.py` imports `monitor`, never the reverse, and nothing in `api/`: jobs stays free of HTTP code.
+
+**Job lifecycle.** `start_job` and `_finish` publish one small message each, for the sidebar's running indicators (Job Execution §14) and the dashboard's "what's running":
+
+```json
+{"type": "job", "job_id": "…", "user_id": "…", "conversation_id": "…", "job_type": "chat_reply",
+ "status": "running", "progress": null}
+```
+
+- `status`: `running`, then `done` / `error` / `cancelled`. `progress` is Job Execution §14's one-line state (`{"agent": "github_agent", "tool": "get_file"}`) once jobs keep one; a change to it publishes again.
+- **Replay**: a new subscriber gets a `job` message per running job of the user's, from the registry. A reconnect rebuilds the list from that; no ids.
+- On a `job` message with a terminal status, the sidebar refetches `GET /api/conversations` (new title, new order), as it does on a reply stream's `end`.
 
 ## 9. A turn, start to finish
 
@@ -139,7 +164,7 @@ Steps aren't events: they go to the job's log and `decision_log`. `Job.publish` 
 
 - **Events**: `WHERE job_id = :id`, plus `WHERE request_id = :rid AND job_id IS NULL`: `message.sent` and the rest of the starting request were recorded before the job existed.
 - **Steps**: `decision_log WHERE job_id = :id ORDER BY round`. `kind` is `decision["kind"]`, `"decision"` when absent. `at` is `created_at`, written just after the step finished, so a step sorts by its end.
-- **Lines**: from the buffer and the log file, matching `job_id` or the job's `request_id`. Optional (`?lines=false`), and empty past the file's 7 days.
+- **Lines**: from the buffer and the log file, matching `job_id` or the job's `request_id`. Optional (`?lines=false`), and empty past the file's 7 days. Read by time first: only the files covering the `jobs` row's start to finish (a few seconds either side, and to now while running), skipping lines outside that window before matching ids. `server_lines` with `since` / `until` reads the same way. Admins only, like all server lines; a member's timeline has events and steps (§15).
 - **Sorting**: all three are timestamptz; a stable sort keeps steps' round order on ties.
 - **Ownership**: the `jobs` row is checked first; another user's job is a 404, as the job stream.
 
@@ -162,23 +187,25 @@ They return plain data (rows or dicts). How much of it to show, and how to trim 
 
 | | |
 |---|---|
-| `GET /api/monitor/stream` | SSE. On connect: the line buffer, then running jobs' steps, then live `log` / `event` / `step` / `gap`. Ping every 15 s. No event ids: a reconnect gets the buffer again |
+| `GET /api/monitor/stream?topics=` | SSE. `topics`: any of `log`, `event`, `step`, `job` (comma-separated; required). On connect, for the topics asked: the line buffer, running jobs, their steps so far; then live messages and `gap`. Ping every 15 s. No event ids: a reconnect gets the replay again. A member asking for `log` gets no lines, not an error |
 | `GET /api/events` | Unchanged contract; adds `since` / `until`. Body moves to `query_events` |
 | `GET /api/jobs/{id}/timeline` | §9 |
 | `GET /api/jobs?since=&until=&conversation_id=&limit=` | `recent_turns`: the turns list, newest first |
 | `GET /api/agents` | The registry: `[{name, description, kind: "fixed" \| "model_loop", max_steps, tools: [{name, description, mutating, provenance}]}]`, from `AGENTS` |
 
-Server lines aren't scoped to a user, and carry tracebacks and arguments: admin-only once Phase 6 brings more users.
+Server lines aren't scoped to a user, and carry tracebacks and arguments: admins only (§5).
 
 ## 12. Shutting down with a page open
 
-uvicorn waits for open responses before running the lifespan shutdown, and the monitor stream never ends on its own. With a tail on Home, a page is almost always open, so a graceful stop (Ctrl+C, SIGTERM on central) would hang. `monitor.start()` wraps the SIGINT and SIGTERM handlers uvicorn installed: on a signal it first ends every open stream (a stop marker on each queue), then calls uvicorn's handler. `monitor.shutdown()` in the lifespan does the same for anything left. (On Windows, `fastapi dev`'s reload kills the worker outright, so reloads aren't affected either way.)
+uvicorn waits for open responses before running the lifespan shutdown (checked against 0.54), and the monitor stream never ends on its own. With the sidebar subscribed in every visible tab, a page is almost always open, so a graceful stop (Ctrl+C, SIGTERM on central) would hang. Worse than a hang: a second Ctrl+C forces the exit and skips the lifespan, so `event_log.shutdown()` never runs and the events still queued are lost. `monitor.start()` wraps the SIGINT and SIGTERM handlers uvicorn installed: on a signal it first ends every open stream (a stop marker on each queue), then calls uvicorn's handler. `monitor.shutdown()` in the lifespan does the same for anything left. (On Windows, `fastapi dev`'s reload kills the worker outright, so reloads aren't affected either way.)
 
 ## 13. The pages
 
 From the "Virgil — Logs & Agents" canvas. What holds, and what changes against the backend:
 
-**Home tail**: the last few lines on Home, with "Expand logs" opening the Server sheet. Keeps the stream open while Home is open (§12).
+**Sidebar**: a spinner on each conversation with a running reply. Polling first (§14 step 0), then the `job` topic (§4, §8).
+
+**Home tail**: the last few lines on Home, with "Expand logs" opening the Server sheet. Its stream is open while Home is mounted and visible, and closed when you leave (§4).
 
 **Server sheet, Output**: one row per line, level dot, message, logger in small mono; event lines tagged; tracebacks fold under their line; pause with "N new lines waiting"; a buffer count ("812 / 1,000"); "Python logging only · print() and the reload watcher aren't captured". Source chips `virgil.*`, `uvicorn + httpx`, `events`. Changes: no DEBUG chip (§6); the access line is `virgil.http`, not `uvicorn.access`.
 
@@ -186,23 +213,28 @@ From the "Virgil — Logs & Agents" canvas. What holds, and what changes against
 
 **Picking a job**: dims everything not of that job (by `job_id` or `request_id`, §9) and opens its **turn view**: the timeline, events and steps and lines together. That's where `decision` and `tool_call` belong. Works for any turn, live or past.
 
-**Agents**: the characters map onto `step` messages (decision chose an agent → working; `tool_call` → a bubble; findings → done). Three gaps: the roster on the canvas is invented (real: `services_agent`, `github_agent`, `web_search_agent`; "chat" is the orchestrator answering without one; no memory agent yet); `tool_call` arrives only once a tool finishes, so a "calling …" bubble works only for model-loop agents, which announce `calls` first; runs today, medians and activity lanes need history (§14 step 7).
+**Agents**: the characters map onto `step` messages (decision chose an agent → working; `tool_call` → a bubble; findings → done). Three gaps: the roster on the canvas is invented (real: `services_agent`, `github_agent`, `web_search_agent`; "chat" is the orchestrator answering without one; no memory agent yet); `tool_call` arrives only once a tool finishes, so a "calling …" bubble works only for model-loop agents, which announce `calls` first; runs today, medians and activity lanes need history (§14 step 8).
 
 ## 14. Build steps
 
-1. **Hub and server lines.** `app/monitor.py`, `MonitorHandler`, the stream with `log` only, lifespan wiring, `QUIET_PATHS`, the signal wrap (§12). Tests: fan-out, buffer replay, `gap` on a full queue, publish from a thread, `emit` never raises. By hand: the stream matches the terminal; Ctrl+C with a page open stops at once.
-2. **Events and steps live.** `record_event` and `Job.publish` / `finish` publish; replay of running jobs' steps. Tests: tokens never reach the hub; results and excerpts are trimmed; a late subscriber gets a running job's steps; scoping by user.
-3. **`app/observability.py` and the read endpoints.** `query_events` (`GET /api/events` moves onto it, adds `since` / `until`), `turn_timeline` without lines, `recent_turns`, `GET /api/agents`. Tests: a merged turn including `message.sent` from before the job; 404 on another user's job.
-4. **Log file.** The JSONL handler; `server_lines`; lines in the timeline.
-5. **Frontend**: Home tail, Server sheet, Events, turn view (separate plan).
-6. **[Observability Agent](agents/Observability%20Agent.md)**, on §10.
-7. **Later**: agent stats (runs, p50 / p95, outcomes from `decision_log`); the agent characters; looking back by time in the UI (a time picker on events and turns).
+Each step works and is tested on its own. 0 and 1 are independent; 2 needs 1; 3 needs 2; 4 and 5 can go alongside 3; 6 needs 2 and 4.
+
+0. **Sidebar spinners, polling** (Job Execution §14 stage 1; no hub). `active_job_id` on `ConversationSummary`; a spinner when it's set; refetch every few seconds while something runs, every 30–60 s otherwise, and at once on send and stream end. Test: the list carries `active_job_id` while a reply runs and drops it after. By hand: send in A, switch to B, the spinner on A comes and goes.
+1. **Hub and server lines.** `app/monitor.py` (`publish`, `subscribe(user, topics)`, the thread hand-off), `MonitorHandler`, the buffer, the stream with `log` only, lifespan wiring, `QUIET_PATHS`, the signal wrap (§12). Tests: fan-out to several queues, topic filtering, buffer replay, `gap` on a full queue, publish from a thread, `emit` never raises. By hand: the stream matches the terminal; Ctrl+C with a page open stops at once, and events queued at that moment are written.
+2. **Events, steps and jobs live.** `record_event` publishes `event`; `Job.publish` / `finish` publish `step` (after their check, never tokens, trimmed); `start_job` / `_finish` publish `job`; replay of running jobs and their steps; scoping by user and role. Tests: tokens never reach the hub; results and excerpts are trimmed; a late subscriber gets a running job; a `topics=job` subscriber never gets a `log`; user B never gets A's messages; a member gets no lines and no unowned events.
+3. **Sidebar live** (only if step 0's lag bothers). The layout's hook opens `?topics=job` and updates spinners from it; closes while the tab is hidden; polling drops to the slow interval as a fallback.
+4. **`app/observability.py` and the read endpoints.** `query_events` (`GET /api/events` moves onto it, adds `since` / `until`), `turn_timeline` without lines, `recent_turns`, `GET /api/jobs`, `GET /api/jobs/{id}/timeline`, `GET /api/agents`. Tests: a merged turn including `message.sent` from before the job; 404 on another user's job.
+5. **Log file.** The JSONL handler; `server_lines`; lines in the timeline, read by the job's time window (§9).
+6. **Frontend dashboard**: Home tail, Server sheet, Events, turn view (separate plan). Its hook lives on Home: opens the full-topics stream on mount, aborts on unmount and while hidden.
+7. **[Observability Agent](agents/Observability%20Agent.md)**, on §10.
+8. **Later**: agent stats (runs, p50 / p95, outcomes from `decision_log`); the agent characters; looking back by time in the UI (a time picker on events and turns).
 
 ## 15. Open questions
 
 - **Merge with the jobs dashboard?** Both want "what's running". Likely one page later.
 - **Buffer and file sizes.** 1,000 lines and 7 days are guesses; revisit once in use.
 - **Endpoint name**: `/api/monitor/stream` (this spec) vs `/api/logs/stream` (the canvas note). Keeping `monitor`: it carries more than logs.
+- **A member's own lines.** Server lines are admin-only (§5, Users §4), so a member's turn view has no lines, even ones tagged with their own job. Showing those would need confidence that a job's lines never carry another user's data; not until a second user is real.
 - **Steps sort by end time** (§9). If that reads wrong in the turn view, steps could carry a start time (`created_at − latency_ms`, or a new field).
 
 ## 16. Alternatives considered
@@ -214,4 +246,6 @@ From the "Virgil — Logs & Agents" canvas. What holds, and what changes against
 - **Poll `GET /api/events`.** Fine for events alone; the stream is needed for lines anyway.
 - **WebSocket.** One-way traffic; SSE matches the job stream and its parser.
 - **Steps as events** (`record_event("agent.step")`). Already durable in `decision_log`; doubling them buries turn timelines. The timeline joins them instead.
+- **A separate jobs feed** (`GET /api/jobs/events`, Job Execution §14 stage 2, with its own per-user wake-up). The hub already does the fan-out; a `job` topic on it is the same thing without a second mechanism.
+- **One connection per tab, topics changed in place.** Needs a client-to-server request naming the open stream; see §4.
 - **A buffered live event feed** (Event Log §10.5, dropped). Still unneeded for events; the buffer here is only for lines, which have no other history until the file.

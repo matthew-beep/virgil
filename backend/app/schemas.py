@@ -131,11 +131,12 @@ class ConversationSummary(BaseModel):
     id: UUID
     title: str | None
     updated_at: datetime
+    # The reply job running in this conversation, null when idle. On the list
+    # too, for the sidebar's spinner (docs/specs/Monitor.md §14 step 0).
+    active_job_id: UUID | None
 
 
 class ConversationDetail(ConversationSummary):
-    # The reply job running in this conversation, null when idle.
-    active_job_id: UUID | None
     messages: list[MessageOut]
 
 
