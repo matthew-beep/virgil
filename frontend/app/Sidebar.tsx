@@ -10,6 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useActiveConversationId } from "@/hooks/useActiveConversationId";
 import { useConversations } from "@/hooks/useConversations";
 import { useDeleteConversation } from "@/hooks/useDeleteConversation";
+import { useJobFeed } from "@/hooks/useJobFeed";
 import { ApiError, type ConversationSummary } from "@/lib/api";
 
 import AccountCard from "./AccountCard";
@@ -34,6 +35,8 @@ export default function Sidebar() {
   const pathname = usePathname();
   const activeId = useActiveConversationId();
   const conversations = useConversations().data;
+  // Keeps each row's running indicator current as replies start and end.
+  useJobFeed();
   const { sidebarCollapsed: collapsed, setSidebarCollapsed } = useAppearance();
 
   const railRef = useRef<HTMLDivElement>(null);

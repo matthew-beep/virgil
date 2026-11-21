@@ -65,11 +65,11 @@ export async function* streamJob(
   }
 }
 
-type SseMessage = { id?: string; event: string; data: string };
+export type SseMessage = { id?: string; event: string; data: string };
 
 // SSE messages from a response body. Each message is a block of `field: value`
 // lines ending in a blank line; comment lines (the server's ": ping") are skipped.
-async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<SseMessage> {
+export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator<SseMessage> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -112,7 +112,7 @@ function parseBlock(block: string): SseMessage | null {
 }
 
 // setTimeout that rejects with the signal's AbortError if it aborts first.
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);
     const onAbort = () => {

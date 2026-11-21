@@ -6,10 +6,12 @@ import { listConversations } from "@/lib/api";
 
 import { useApi } from "./ApiProvider";
 import { queryKeys } from "./queryKeys";
+import { isJobFeedLive } from "./useJobFeed";
 
 // While any reply is running, and otherwise: how often to refetch. The slow
-// one catches a reply started elsewhere (another tab or device). See
-// docs/specs/Monitor.md §14 step 0; a live feed replaces this in step 3.
+// one catches a reply started elsewhere (another tab or device). While the
+// sidebar's live feed is connected (useJobFeed) it says when replies start and
+// end, so only the slow one runs, as a fallback. docs/specs/Monitor.md §14 steps 0, 3.
 const POLL_RUNNING_MS = 3_000;
 const POLL_IDLE_MS = 45_000;
 
@@ -22,6 +24,6 @@ export function useConversations() {
     queryKey: queryKeys.conversations,
     queryFn: ({ signal }) => listConversations(api, signal),
     refetchInterval: (query) =>
-      query.state.data?.some((c) => c.active_job_id) ? POLL_RUNNING_MS : POLL_IDLE_MS,
+      !isJobFeedLive() && query.state.data?.some((c) => c.active_job_id) ? POLL_RUNNING_MS : POLL_IDLE_MS,
   });
 }

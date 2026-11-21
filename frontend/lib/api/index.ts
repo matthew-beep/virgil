@@ -4,6 +4,13 @@ export { ApiError, NetworkError, createApiClient, type ApiClient } from "./clien
 export { sendMessage } from "./chat";
 export { deleteConversation, getConversation, listConversations } from "./conversations";
 export { cancelJob, streamJob, type StreamJobOptions } from "./jobs";
+export {
+  streamMonitor,
+  type MonitorJob,
+  type MonitorMessage,
+  type MonitorTopic,
+  type StreamMonitorOptions,
+} from "./monitor";
 export { getHealth, getModel } from "./system";
 
 import type { components } from "./types";
