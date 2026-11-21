@@ -25,3 +25,10 @@ async def current_user_id(request: Request) -> UUID:
 
 # Use as a parameter type: `async def endpoint(user_id: CurrentUserId)`.
 CurrentUserId = Annotated[UUID, Depends(current_user_id)]
+
+
+def is_admin(user_id: UUID) -> bool:
+    """Whether the user sees what belongs to no one: the server's log lines,
+    events with no owner (docs/specs/Users.md §4). No roles until that's built:
+    the one user is the admin."""
+    return True

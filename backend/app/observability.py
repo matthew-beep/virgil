@@ -4,17 +4,25 @@ a session and the user, and returns plain data; how much of it to show, and
 how to trim it for a model, is the caller's business. See docs/specs/Monitor.md §10.
 """
 
-from datetime import datetime
+import asyncio
+import json
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import Text, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import monitor
 from app.models import Conversation, DecisionLog, Job, LogEvent, Message
 
 # A turn's question, cut here: enough to recognize it in a list.
 QUESTION_CHARS = 300
+# A turn's server lines are looked for this far either side of its job.
+LINES_MARGIN = timedelta(seconds=5)
+# record_event's log line for each event (app/event_log.py).
+EVENTS_LOGGER = "virgil.events"
+LEVELS = {"DEBUG": 10, "INFO": 20, "WARNING": 30, "ERROR": 40, "CRITICAL": 50}
 
 
 async def query_events(
@@ -96,10 +104,17 @@ async def turn_timeline(
     steps = list(
         await session.scalars(select(DecisionLog).where(DecisionLog.job_id == job_id).order_by(DecisionLog.round))
     )
-    server_lines: list[dict] = []
+    found_lines: list[dict] = []
     if lines:
-        # Step 5: from the log file, by the job's time window.
-        server_lines = []
+        # Read by time first: only the files covering the job, then its ids.
+        found_lines = await read_server_lines(
+            since=job.created_at - LINES_MARGIN,
+            until=(job.finished_at or datetime.now(UTC)) + LINES_MARGIN,
+            job_id=job.id.hex,
+            request_id=request_id,
+        )
+        # Each event's own log line says what its entry already does, structured.
+        found_lines = [line for line in found_lines if line.get("logger") != EVENTS_LOGGER]
     return {
         "job_id": job.id,
         "type": job.type,
@@ -109,7 +124,7 @@ async def turn_timeline(
         "error": job.error,
         "created_at": job.created_at,
         "finished_at": job.finished_at,
-        "entries": merge_timeline(events, steps, server_lines),
+        "entries": merge_timeline(events, steps, found_lines),
     }
 
 
@@ -251,3 +266,106 @@ def summarize_turn(
         "ttft_ms": reply.get("ttft_ms"),
         "gen_per_sec": reply.get("gen_per_sec"),
     }
+
+
+# ---- Server lines (spec §6): the log file, or the buffer without one ----
+
+
+async def read_server_lines(**filters: Any) -> list[dict]:
+    """server_lines without blocking the loop: the file is read on a thread.
+    The buffer (no file) is read here, on the loop that writes it."""
+    if monitor.log_dir() is None:
+        return server_lines(**filters)
+    return await asyncio.to_thread(server_lines, **filters)
+
+
+def server_lines(
+    *,
+    last_n: int | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    level: str | None = None,
+    logger: str | None = None,
+    text: str | None = None,
+    job_id: str | None = None,
+    request_id: str | None = None,
+) -> list[dict]:
+    """Lines oldest first, from the log file (or the in-memory buffer when
+    there's no file).
+
+    `level` is a minimum; `logger` a prefix (`virgil` matches `virgil.http`);
+    `text` anywhere in the message or traceback, ignoring case. `job_id` and
+    `request_id` match the start of a line's id, with or without dashes, so an
+    8-character short id works; given both, a line matching either is kept
+    (a turn's lines, before and after its job started). `last_n` keeps the
+    newest n of what matched.
+    """
+    minimum = LEVELS.get(level.upper(), 0) if level else 0
+    want_ids = [(key, _norm(value)) for key, value in (("job_id", job_id), ("request_id", request_id)) if value]
+    needle = text.lower() if text else None
+
+    def keep(line: dict) -> bool:
+        at = datetime.fromisoformat(line["at"])
+        if (since and at < since) or (until and at >= until):
+            return False
+        if LEVELS.get(line.get("level", ""), 0) < minimum:
+            return False
+        name = line.get("logger") or ""
+        if logger and name != logger and not name.startswith(logger + "."):
+            return False
+        if want_ids and not any(line.get(key) and _norm(line[key]).startswith(v) for key, v in want_ids):
+            return False
+        if needle and needle not in (line.get("message") or "").lower() and needle not in (line.get("exc") or "").lower():
+            return False
+        return True
+
+    found = [line for line in _all_lines(since) if keep(line)]
+    return found[-last_n:] if last_n else found
+
+
+def earliest_line_at() -> datetime | None:
+    """How far back lines reach: the first line of the oldest file (or of the
+    buffer). Anything asked for before this isn't there."""
+    for line in _all_lines(None):
+        return datetime.fromisoformat(line["at"])
+    return None
+
+
+def _all_lines(since: datetime | None):
+    directory = monitor.log_dir()
+    if directory is None:
+        yield from list(monitor._buffer)
+        return
+    for path in _log_files(directory, since):
+        with path.open(encoding="utf-8") as f:
+            for raw in f:
+                try:
+                    yield json.loads(raw)
+                except ValueError:
+                    # A line cut short by a crash mid-write.
+                    continue
+
+
+def _log_files(directory, since: datetime | None) -> list:
+    """Oldest first: the rotated files (server.jsonl.YYYY-MM-DD), then today's.
+
+    A rotated file holds lines up to the end of the day it's named for, so one
+    named for a day before `since` is skipped unread. (It can hold older days
+    too, after a quiet spell with nothing logged, so the name only rules files
+    out by their end, never by their start.)
+    """
+    current = directory / monitor.LOG_FILE
+    rotated = []
+    for path in directory.glob(monitor.LOG_FILE + ".*"):
+        try:
+            day = datetime.strptime(path.name.rsplit(".", 1)[1], "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        if since is None or day >= since.astimezone(UTC).date():
+            rotated.append((day, path))
+    files = [path for _, path in sorted(rotated)]
+    return files + [current] if current.exists() else files
+
+
+def _norm(value: str) -> str:
+    return value.replace("-", "").lower()

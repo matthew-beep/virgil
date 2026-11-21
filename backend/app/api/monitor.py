@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 
 from app import jobs, monitor
-from app.auth import CurrentUserId
+from app.auth import CurrentUserId, is_admin
 from app.events import emit_sse
 
 router = APIRouter(prefix="/monitor", tags=["monitor"])
@@ -38,8 +38,7 @@ async def stream_monitor(
 ) -> StreamingResponse:
     messages = monitor.subscribe(
         user_id,
-        # No roles until Users §4 is built: the one user is the admin.
-        is_admin=True,
+        is_admin=is_admin(user_id),
         topics=parse_topics(topics),
         # The user's running jobs and their steps so far, so a page opened
         # mid-reply catches up.

@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     # user. Must match a row created with `python -m app.scripts.create_user`.
     dev_username: str
 
+    # The server's log lines as JSON, one file a day, kept 7 days
+    # (docs/specs/Monitor.md §6). Relative paths are from the repo root. Blank:
+    # no file, and only the last 1,000 lines (in memory) can be looked back on.
+    log_dir: str = "backend/logs"
+
     # A chat reply job is stopped with an error after this long. Long enough for a
     # thinking-mode reply at full max_tokens; revisit once those are measured.
     job_deadline_s: float = 600

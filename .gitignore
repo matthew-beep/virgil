@@ -9,3 +9,6 @@ node_modules/
 next-env.d.ts
 *.tsbuildinfo
 .venv/
+
+# The server's log lines (backend/app/monitor.py; LOG_DIR).
+backend/logs/

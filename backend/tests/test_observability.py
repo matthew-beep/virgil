@@ -97,3 +97,119 @@ def test_agents_describe_their_kind_and_tools():
     tools = {t.name: t for t in by_name["web_search_agent"].tools}
     assert tools["web_search"].mutating is False
     assert tools["web_search"].provenance
+
+
+# ---- Server lines: the log file (Monitor §6) ----
+
+import json  # noqa: E402
+import logging  # noqa: E402
+from collections import deque  # noqa: E402
+
+import pytest  # noqa: E402
+
+from app import monitor  # noqa: E402
+from app.observability import earliest_line_at, server_lines  # noqa: E402
+
+JOB_HEX = "9c1e44b2" + "0" * 24
+REQ_HEX = "3f2a91c0" + "1" * 24
+
+
+def a_line(at_: str, message: str, *, level="INFO", logger="virgil.http", job=None, req=None, exc=None) -> dict:
+    return {"type": "log", "at": at_, "level": level, "logger": logger, "request_id": req, "job_id": job,
+            "message": message, "exc": exc}
+
+
+@pytest.fixture
+def log_dir(tmp_path, monkeypatch):
+    """Three days of files: two rotated, and today's."""
+    files = {
+        "server.jsonl.2026-11-19": [a_line("2026-11-19T10:00:00.000+00:00", "tuesday")],
+        "server.jsonl.2026-11-20": [
+            a_line("2026-11-20T09:00:00.000+00:00", "wednesday morning"),
+            a_line("2026-11-20T23:59:59.000+00:00", "a crash", level="ERROR", logger="virgil.jobs", exc="Traceback…\nValueError: boom"),
+        ],
+        "server.jsonl": [
+            a_line("2026-11-21T08:00:00.000+00:00", "POST /api/chat 202", req=REQ_HEX),
+            a_line("2026-11-21T08:00:01.000+00:00", "HTTP Request: POST …/v1/chat", logger="httpx", job=JOB_HEX, req=REQ_HEX),
+            a_line("2026-11-21T08:00:02.000+00:00", "Application startup complete.", logger="uvicorn.error"),
+        ],
+    }
+    for name, lines in files.items():
+        (tmp_path / name).write_text("".join(json.dumps(line) + "\n" for line in lines) + ('{"cut sh' if name == "server.jsonl" else ""))
+    # Not a day: ignored.
+    (tmp_path / "server.jsonl.bak").write_text(json.dumps(a_line("2026-01-01T00:00:00+00:00", "junk")) + "\n")
+    monkeypatch.setattr(monitor, "_log_dir", tmp_path)
+    return tmp_path
+
+
+def messages(lines: list[dict]) -> list[str]:
+    return [line["message"] for line in lines]
+
+
+def test_lines_come_oldest_first_across_files_and_skip_broken_ones(log_dir):
+    assert messages(server_lines()) == [
+        "tuesday", "wednesday morning", "a crash",
+        "POST /api/chat 202", "HTTP Request: POST …/v1/chat", "Application startup complete.",
+    ]
+
+
+def test_last_n_keeps_the_newest(log_dir):
+    assert messages(server_lines(last_n=2)) == ["HTTP Request: POST …/v1/chat", "Application startup complete."]
+
+
+def test_a_time_range(log_dir):
+    lines = server_lines(since=datetime(2026, 11, 20, 12, tzinfo=UTC), until=datetime(2026, 11, 21, 8, 0, 1, tzinfo=UTC))
+    assert messages(lines) == ["a crash", "POST /api/chat 202"]
+
+
+def test_files_named_for_days_before_since_are_not_read(log_dir):
+    (log_dir / "server.jsonl.2026-11-19").write_text("this would fail to parse if read\n")
+    assert messages(server_lines(since=datetime(2026, 11, 20, tzinfo=UTC)))[0] == "wednesday morning"
+
+
+def test_level_logger_and_text(log_dir):
+    assert messages(server_lines(level="warning")) == ["a crash"]
+    assert messages(server_lines(logger="virgil")) == ["tuesday", "wednesday morning", "a crash", "POST /api/chat 202"]
+    assert messages(server_lines(logger="virgil.jobs")) == ["a crash"]
+    assert messages(server_lines(logger="uvicorn")) == ["Application startup complete."]
+    # A prefix of the logger's name, not of any string: "virgil.h" isn't "virgil.http".
+    assert server_lines(logger="virgil.h") == []
+    assert messages(server_lines(text="valueerror")) == ["a crash"]  # in the traceback
+
+
+def test_ids_match_short_and_either(log_dir):
+    assert messages(server_lines(job_id="9c1e44b2")) == ["HTTP Request: POST …/v1/chat"]
+    dashed = str(uuid.UUID(JOB_HEX))
+    assert messages(server_lines(job_id=dashed)) == ["HTTP Request: POST …/v1/chat"]
+    # A turn's lines: the request's, and the job's.
+    assert messages(server_lines(job_id=JOB_HEX, request_id=REQ_HEX)) == [
+        "POST /api/chat 202", "HTTP Request: POST …/v1/chat",
+    ]
+
+
+def test_earliest_line(log_dir):
+    assert earliest_line_at() == datetime(2026, 11, 19, 10, tzinfo=UTC)
+
+
+def test_without_a_file_lines_come_from_the_buffer(monkeypatch):
+    monkeypatch.setattr(monitor, "_log_dir", None)
+    monkeypatch.setattr(monitor, "_buffer", deque([a_line("2026-11-21T08:00:00+00:00", "buffered", logger="httpx")]))
+    assert messages(server_lines(logger="httpx")) == ["buffered"]
+
+
+def test_the_handler_writes_each_line_to_the_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(monitor, "_loop", None)  # no hub: the file only
+    monitor.close_log_file()
+    monitor.open_log_file(tmp_path)
+    try:
+        log = logging.getLogger("virgil.test_file")
+        log.propagate = False
+        # Tests configure no logging, so the root's WARNING would drop INFO first.
+        log.setLevel(logging.INFO)
+        log.addHandler(handler := monitor.MonitorHandler(logging.INFO))
+        log.info("to the %s", "file")
+        log.removeHandler(handler)
+    finally:
+        monitor.close_log_file()  # stops the writer thread, flushing what's queued
+    written = [json.loads(raw) for raw in (tmp_path / "server.jsonl").read_text().splitlines()]
+    assert [(w["logger"], w["message"], w["level"]) for w in written] == [("virgil.test_file", "to the file", "INFO")]

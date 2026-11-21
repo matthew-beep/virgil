@@ -18,7 +18,10 @@ saves, and a turn never waits on it. See docs/specs/Monitor.md.
 """
 
 import asyncio
+import atexit
+import json
 import logging
+import queue
 import signal
 import threading
 import traceback
@@ -26,6 +29,8 @@ from collections import deque
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from logging.handlers import QueueListener, TimedRotatingFileHandler
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -265,27 +270,86 @@ def shutdown() -> None:
     _loop = _loop_thread = None
 
 
+# ---- The log file (spec §6) ----
+
+LOG_FILE = "server.jsonl"
+# Days of rotated files kept beside today's.
+LOG_DAYS = 7
+
+# Set by open_log_file(): where the file is, and the queue its writer thread reads.
+_log_dir: Path | None = None
+_file_queue: queue.SimpleQueue | None = None
+_file_listener: QueueListener | None = None
+
+
+def open_log_file(log_dir: Path) -> None:
+    """Append every line to log_dir/server.jsonl as one JSON object, rotated at
+    midnight UTC (the old one becomes server.jsonl.YYYY-MM-DD) and kept 7 days.
+
+    Called by setup_logging() at import, before the event loop exists, so
+    startup's lines are kept too. Writes happen on a thread of their own: a
+    line is queued where it's logged and returns at once.
+    """
+    global _log_dir, _file_queue, _file_listener
+    if _file_listener is not None:
+        return
+    log_dir.mkdir(parents=True, exist_ok=True)
+    handler = TimedRotatingFileHandler(
+        log_dir / LOG_FILE, when="midnight", backupCount=LOG_DAYS, utc=True, encoding="utf-8"
+    )
+    handler.setFormatter(logging.Formatter("%(message)s"))
+    _file_queue = queue.SimpleQueue()
+    _file_listener = QueueListener(_file_queue, handler)
+    _file_listener.start()
+    _log_dir = log_dir
+    # Write out what's queued when the process ends.
+    atexit.register(close_log_file)
+
+
+def close_log_file() -> None:
+    global _log_dir, _file_queue, _file_listener
+    if _file_listener is not None:
+        _file_listener.stop()
+        for handler in _file_listener.handlers:
+            handler.close()
+    _log_dir = _file_queue = _file_listener = None
+
+
+def log_dir() -> Path | None:
+    """Where the file is, or None when there isn't one (no LOG_DIR)."""
+    return _log_dir
+
+
+def _write_line(message: dict) -> None:
+    file_queue = _file_queue
+    if file_queue is not None:
+        # The listener's handler formats a record's message: the line, as JSON.
+        record = logging.makeLogRecord({"msg": json.dumps(message, default=str), "levelno": logging.INFO})
+        file_queue.put_nowait(record)
+
+
 class MonitorHandler(logging.Handler):
-    """Each log record becomes a `log` message (spec §6). Added to the root
-    logger and uvicorn's by setup_logging(), at INFO like the terminal."""
+    """Each log record becomes a `log` message (spec §6): live to open streams
+    and into the log file. Added to the root logger and uvicorn's by
+    setup_logging(), at INFO like the terminal."""
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
             exc = None
             if record.exc_info and record.exc_info[0] is not None:
                 exc = "".join(traceback.format_exception(*record.exc_info))[-TRACEBACK_CHARS:]
-            publish(
-                {
-                    "type": "log",
-                    "at": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
-                    "level": record.levelname,
-                    "logger": record.name,
-                    # As ContextFilter reads them. A line from another thread has neither.
-                    "request_id": request_context.request_id.get(),
-                    "job_id": request_context.job_id.get(),
-                    "message": record.getMessage(),
-                    "exc": exc,
-                }
-            )
+            message = {
+                "type": "log",
+                "at": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
+                "level": record.levelname,
+                "logger": record.name,
+                # As ContextFilter reads them. A line from another thread has neither.
+                "request_id": request_context.request_id.get(),
+                "job_id": request_context.job_id.get(),
+                "message": record.getMessage(),
+                "exc": exc,
+            }
+            _write_line(message)
+            publish(message)
         except Exception:
             self.handleError(record)

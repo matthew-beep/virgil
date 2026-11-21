@@ -138,10 +138,14 @@ def setup_logging() -> None:
     # Replaced by our own access line above, which carries the request id.
     logging.getLogger("uvicorn.access").disabled = True
 
-    # The same lines, live in the browser (docs/specs/Monitor.md §6). Imported
-    # here: app.monitor imports this module for the contextvars.
-    from app.monitor import MonitorHandler
+    # The same lines, live in the browser and in a file a day (docs/specs/
+    # Monitor.md §6). Imported here: app.monitor imports this module for the
+    # contextvars.
+    from app.config import REPO_ROOT, get_settings
+    from app.monitor import MonitorHandler, open_log_file
 
+    if log_dir := get_settings().log_dir:
+        open_log_file(REPO_ROOT / log_dir)
     monitor_handler = MonitorHandler(logging.INFO)
     logging.getLogger().addHandler(monitor_handler)
     # uvicorn's config stops its lines at its own logger (propagate: False).
