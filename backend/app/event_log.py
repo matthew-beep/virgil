@@ -15,9 +15,10 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-from app import request_context
+from app import monitor, request_context
 from app.db import get_sessionmaker
 from app.models import LogEvent
+from app.schemas import EventOut
 
 logger = logging.getLogger("virgil.events")
 
@@ -73,6 +74,9 @@ def record_event(
         logger.log(LEVELS[level], "%s %s", kind, json.dumps(data) if data else "")
         if _queue is not None:
             _queue.put_nowait(row)
+        # Live to open Monitor pages, in GET /api/events' shape. Not buffered:
+        # history is the table (docs/specs/Monitor.md §7).
+        monitor.publish({"type": "event", **EventOut.model_validate(row).model_dump(mode="json")})
     except Exception:
         logger.exception("recording %s failed", kind)
 

@@ -23,7 +23,7 @@ from sqlalchemy import func, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import models, request_context
+from app import models, monitor, request_context
 from app.db import get_sessionmaker
 from app.event_log import record_event
 from app.events import error_event
@@ -88,6 +88,9 @@ class Job:
             raise RuntimeError(f"publish after the terminal event: {event.get('type')}")
         self.log.append(event)
         self._wake()
+        # After the check above: a step that raised never reaches the Monitor.
+        if event["type"] in monitor.STEP_TYPES:
+            monitor.publish(monitor.step_message(self, event))
 
     def finish(self, terminal: dict) -> None:
         """Set the terminal event (done, error or cancelled)."""
@@ -95,6 +98,10 @@ class Job:
             raise RuntimeError("finish called twice")
         self.terminal = terminal
         self._wake()
+        # _finish has already freed the conversation, so a sidebar that
+        # refetches on this sees it idle.
+        monitor.publish(monitor.step_message(self, terminal))
+        monitor.publish(monitor.job_message(self, terminal["type"]))
 
     def mark_ended(self) -> None:
         """The task is over: watchers send `end` and stop."""
@@ -217,7 +224,21 @@ def start_job(
     job = Job(job_id, user_id, conversation_id, type)
     _registry[job.id] = job
     job.task = asyncio.create_task(_run(job, body, deadline_s))
+    monitor.publish(monitor.job_message(job, "running"))
     return job
+
+
+def monitor_replay(user_id: UUID) -> list[dict]:
+    """What a new Monitor stream gets first: each of the user's running jobs
+    and its steps so far (docs/specs/Monitor.md §8). Finished jobs sitting out
+    their grace period aren't running."""
+    out = []
+    for job in _registry.values():
+        if job.user_id != user_id or job.terminal is not None:
+            continue
+        out.append(monitor.job_message(job, "running"))
+        out += [monitor.step_message(job, e, live=False) for e in job.log if e["type"] in monitor.STEP_TYPES]
+    return out
 
 
 async def cancel(job: Job, timeout_s: float = 5) -> None:

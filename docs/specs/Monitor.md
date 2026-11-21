@@ -2,7 +2,7 @@
 
 Nov 9, 2026 · @Matthew Herradura
 
-Status: steps 0–1 built Nov 21, 2026 (sidebar polling; the hub, server lines, the stream with `log`); the rest is draft. Design reviewed Nov 9, 2026 against the "Virgil — Logs & Agents" canvas (§13). Revised Nov 21, 2026: topics per subscriber, `job` messages for the sidebar's running indicators (§8), streams closed while a tab is hidden (§4), scoping by role (§5), the shutdown risk spelled out (§12), build steps redone (§14).
+Status: steps 0–2 built Nov 21, 2026 (sidebar polling; the hub and its stream with server lines, events, steps and jobs live); the rest is draft. Steps replayed on connect carry `at: null`: the job log keeps no times. Design reviewed Nov 9, 2026 against the "Virgil — Logs & Agents" canvas (§13). Revised Nov 21, 2026: topics per subscriber, `job` messages for the sidebar's running indicators (§8), streams closed while a tab is hidden (§4), scoping by role (§5), the shutdown risk spelled out (§12), build steps redone (§14).
 Depends on: [Event Log](Event%20Log.md) (`record_event`, `GET /api/events`), [Job Execution](Job%20Execution.md) (the job registry and its event log), [Agent Loop](Agent%20Loop.md) (the agent registry, `decision_log`), [Users](Users.md) (roles, for what each subscriber may see)
 Related: [Observability Agent](agents/Observability%20Agent.md) (reads the same sources through §10), the jobs dashboard and sidebar indicators (Job Execution §14, Event Log §7, [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md)), [Frontend Architecture](Frontend%20Architecture.md)
 

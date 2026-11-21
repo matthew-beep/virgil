@@ -8,9 +8,9 @@ the caller or the other streams.
 
 Messages, by `type` (the topic):
   log    one server log line (MonitorHandler, below); the last 1,000 are buffered
-  event  an event-log row as it's recorded (step 2)
-  step   a job's decision, tool call or end, never its tokens (step 2)
-  job    a job started or finished, for the sidebar (step 2)
+  event  an event-log row as it's recorded (record_event)
+  step   a job's decision, tool call or end, never its tokens (Job.publish / finish)
+  job    a job started or finished, for the sidebar (start_job, Job.finish)
 
 In memory, so it works because the backend is one process, like the job
 stream. Best-effort, like events: nothing here changes what a turn does or
@@ -23,7 +23,7 @@ import signal
 import threading
 import traceback
 from collections import deque
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -41,6 +41,10 @@ QUEUE_MAX = 1000
 PING_S = 15
 # A line keeps the end of its traceback, where the cause is (as http.error).
 TRACEBACK_CHARS = 4000
+
+# A job's events that reach the hub as `step` (spec §8). Never `token` or
+# `thinking`: the reply itself, many a second, for the job's own stream only.
+STEP_TYPES = frozenset({"status", "decision", "agent_decision", "tool_call", "done", "error", "cancelled"})
 
 PING: dict = {"type": "ping"}
 # Put on every queue by shutdown(): its stream ends. Never sent.
@@ -124,8 +128,18 @@ def _put(sub: Subscriber, message: dict) -> None:
     queue.put_nowait(message)
 
 
-async def subscribe(user_id: UUID, *, is_admin: bool, topics: frozenset[str]) -> AsyncIterator[dict]:
+async def subscribe(
+    user_id: UUID,
+    *,
+    is_admin: bool,
+    topics: frozenset[str],
+    replay: Callable[[], list[dict]] | None = None,
+) -> AsyncIterator[dict]:
     """The replay for `topics`, then each live message, then pings while quiet.
+
+    `replay` gives the messages of what's already running (the user's running
+    jobs and their steps, from the job registry): passed in, so this module
+    never imports jobs. Filtered like live messages.
 
     Runs until the client disconnects (the generator is closed) or shutdown().
     Registering and taking the replay happen with no await between, so every
@@ -134,7 +148,7 @@ async def subscribe(user_id: UUID, *, is_admin: bool, topics: frozenset[str]) ->
     sub = Subscriber(user_id, is_admin, topics)
     _subscribers.add(sub)
     try:
-        for message in _replay(sub):
+        for message in _replay(sub, replay):
             yield message
         while True:
             try:
@@ -149,11 +163,56 @@ async def subscribe(user_id: UUID, *, is_admin: bool, topics: frozenset[str]) ->
         _subscribers.discard(sub)
 
 
-def _replay(sub: Subscriber) -> list[dict]:
-    """What a new stream gets first. Running jobs and their steps: step 2."""
-    if "log" in sub.topics and sub.is_admin:
-        return list(_buffer)
-    return []
+def _replay(sub: Subscriber, replay: Callable[[], list[dict]] | None) -> list[dict]:
+    """What a new stream gets first: the buffered lines, then what's running."""
+    out = list(_buffer) if "log" in sub.topics and sub.is_admin else []
+    if replay is not None:
+        out += [m for m in replay() if m["type"] in sub.topics and _allowed(sub, m)]
+    return out
+
+
+def step_message(job: Any, event: dict, *, live: bool = True) -> dict:
+    """A job's event as a `step` (spec §8), trimmed: a tool's result and an
+    agent's excerpts stay in the trace and the timeline. `at` is when it was
+    published; None when replayed from the job's log, which keeps no times."""
+    trimmed = dict(event)
+    if trimmed["type"] == "tool_call":
+        trimmed["result"] = None
+    elif trimmed["type"] == "agent_decision" and "excerpts" in trimmed.get("decision", {}):
+        trimmed["decision"] = {k: v for k, v in trimmed["decision"].items() if k != "excerpts"}
+    return {
+        "type": "step",
+        "at": _now() if live else None,
+        **_job_ids(job),
+        "event": trimmed,
+    }
+
+
+def job_message(job: Any, status: str) -> dict:
+    """A job started (`running`) or ended (`done` / `error` / `cancelled`), for
+    the sidebar and the dashboard's "what's running" (spec §8)."""
+    return {
+        "type": "job",
+        "at": _now(),
+        **_job_ids(job),
+        "job_type": job.type,
+        "status": status,
+        # Job Execution §14's one-line state, once jobs keep one.
+        "progress": None,
+    }
+
+
+def _job_ids(job: Any) -> dict:
+    # Strings: the messages go through json.dumps as they are.
+    return {
+        "job_id": str(job.id),
+        "user_id": str(job.user_id),
+        "conversation_id": str(job.conversation_id) if job.conversation_id else None,
+    }
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
 
 
 def start(*, wrap_signals: bool = True) -> None:

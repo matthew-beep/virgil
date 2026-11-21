@@ -256,3 +256,160 @@ def test_handler_turns_a_record_into_a_log_message():
 def test_handler_never_raises():
     record = logging.LogRecord("virgil.x", logging.INFO, __file__, 1, "%d", ("not a number",), None)
     monitor.MonitorHandler().emit(record)  # getMessage fails: handleError, no exception
+
+
+# ---- Step 2: events, steps and jobs (spec §7–8) ----
+
+from app import event_log, jobs  # noqa: E402
+
+CONV = uuid.uuid4()
+
+
+def a_job(user=ME) -> jobs.Job:
+    return jobs.Job(uuid.uuid4(), user, CONV, "chat_reply")
+
+
+async def collect(topics, action, *, user=ME, is_admin=True, replay=None) -> list[dict]:
+    """Open a stream, run `action`, return everything it received."""
+    gen = monitor.subscribe(user, is_admin=is_admin, topics=frozenset(topics), replay=replay)
+    got = []
+    task = await started(gen)
+    action()
+    try:
+        async with asyncio.timeout(0.05):
+            got.append(await task)
+            while True:
+                got.append(await anext(gen))
+    except TimeoutError:
+        pass
+    return got
+
+
+TOOL_CALL = {
+    "type": "tool_call", "agent": "github_agent", "name": "get_file", "args": {"path": "x"},
+    "ok": True, "result": {"text": "a whole file"}, "error": None, "latency_ms": 812,
+}
+AGENT_DECISION = {
+    "type": "agent_decision", "latency_ms": 300,
+    "decision": {"findings": "it's fine", "outcome": "ok", "excerpts": [{"text": "long"}], "citations": []},
+}
+
+
+def test_a_jobs_steps_reach_the_hub_but_never_its_tokens():
+    job = a_job()
+
+    def action():
+        job.publish({"type": "status", "message": "Thinking…"})
+        job.publish({"type": "thinking", "content": "hmm"})
+        job.publish({"type": "token", "content": "Hel"})
+        job.publish(TOOL_CALL)
+        job.publish({"type": "token", "content": "lo"})
+
+    got = run(collect({"step"}, action))
+    assert [m["event"]["type"] for m in got] == ["status", "tool_call"]
+    assert got[0]["job_id"] == str(job.id)
+    assert got[0]["user_id"] == str(ME)
+    assert got[0]["conversation_id"] == str(CONV)
+    assert got[0]["at"] is not None
+
+
+def test_results_and_excerpts_are_trimmed_but_the_job_keeps_them():
+    job = a_job()
+    got = run(collect({"step"}, lambda: (job.publish(TOOL_CALL), job.publish(AGENT_DECISION))))
+    assert got[0]["event"]["result"] is None
+    assert got[0]["event"]["latency_ms"] == 812
+    assert "excerpts" not in got[1]["event"]["decision"]
+    assert got[1]["event"]["decision"]["findings"] == "it's fine"
+    # The job's own stream and the trace still have everything.
+    assert job.log[0]["result"] == {"text": "a whole file"}
+    assert job.log[1]["decision"]["excerpts"] == [{"text": "long"}]
+
+
+def test_finishing_publishes_the_last_step_and_the_jobs_end():
+    job = a_job()
+    got = run(collect({"step", "job"}, lambda: job.finish({"type": "done", "total_ms": 900})))
+    assert got[0]["type"] == "step" and got[0]["event"]["type"] == "done"
+    assert got[1]["type"] == "job" and got[1]["status"] == "done"
+    assert got[1]["job_type"] == "chat_reply"
+
+
+def test_starting_a_job_publishes_running(monkeypatch):
+    async def no_run(job, body, deadline_s):
+        pass
+
+    monkeypatch.setattr(jobs, "_registry", {})
+    monkeypatch.setattr(jobs, "_run", no_run)
+
+    def action():
+        jobs.start_job(uuid.uuid4(), type="chat_reply", user_id=ME, conversation_id=CONV, body=None, deadline_s=60)
+
+    got = run(collect({"job"}, action))
+    assert [(m["type"], m["status"], m["conversation_id"]) for m in got] == [("job", "running", str(CONV))]
+
+
+def test_the_sidebar_topic_gets_jobs_not_steps_or_lines():
+    job = a_job()
+
+    def action():
+        monitor.publish(line("a server line"))
+        job.publish(TOOL_CALL)
+        job.finish({"type": "done"})
+
+    got = run(collect({"job"}, action))
+    assert [(m["type"], m["status"]) for m in got] == [("job", "done")]
+
+
+def test_a_late_stream_gets_running_jobs_and_their_steps(monkeypatch):
+    running, finished, someone_elses = a_job(), a_job(), a_job(user=OTHER)
+    for job in (running, finished, someone_elses):
+        job.log += [{"type": "status", "message": "…"}, {"type": "token", "content": "x"}, TOOL_CALL]
+    finished.terminal = {"type": "done"}
+    monkeypatch.setattr(jobs, "_registry", {j.id: j for j in (running, finished, someone_elses)})
+
+    got = run(collect({"job", "step"}, lambda: None, replay=lambda: jobs.monitor_replay(ME)))
+    assert {m["job_id"] for m in got} == {str(running.id)}
+    assert [(m["type"], m.get("status") or m["event"]["type"]) for m in got] == [
+        ("job", "running"),
+        ("step", "status"),
+        ("step", "tool_call"),
+    ]
+    # Replayed from the log, which keeps no times.
+    assert got[1]["at"] is None
+    assert got[2]["event"]["result"] is None
+
+
+def test_replay_is_filtered_by_topic():
+    job = a_job()
+    job.log.append(TOOL_CALL)
+    replay = lambda: [monitor.job_message(job, "running"), monitor.step_message(job, TOOL_CALL, live=False)]  # noqa: E731
+    got = run(collect({"job"}, lambda: None, replay=replay))
+    assert [m["type"] for m in got] == ["job"]
+
+
+def test_recording_an_event_publishes_it(monkeypatch):
+    monkeypatch.setattr(event_log, "_queue", None)  # no writer: terminal and hub only
+
+    def action():
+        event_log.record_event("llm.call", user_id=ME, conversation_id=CONV, total_ms=812)
+
+    got = run(collect({"event"}, action))
+    assert len(got) == 1
+    event = got[0]
+    assert event["type"] == "event"
+    assert event["kind"] == "llm.call"
+    assert event["level"] == "info"
+    assert event["user_id"] == str(ME)
+    assert event["data"] == {"total_ms": 812}
+    assert uuid.UUID(event["id"]).version == 7
+
+
+def test_one_user_never_sees_anothers_jobs_steps_or_events(monkeypatch):
+    monkeypatch.setattr(event_log, "_queue", None)
+    theirs = a_job(user=OTHER)
+
+    def action():
+        theirs.publish(TOOL_CALL)
+        theirs.finish({"type": "done"})
+        event_log.record_event("llm.call", user_id=OTHER)
+
+    assert run(collect({"event", "step", "job"}, action, is_admin=False)) == []

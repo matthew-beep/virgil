@@ -10,7 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 
-from app import monitor
+from app import jobs, monitor
 from app.auth import CurrentUserId
 from app.events import emit_sse
 
@@ -41,6 +41,9 @@ async def stream_monitor(
         # No roles until Users §4 is built: the one user is the admin.
         is_admin=True,
         topics=parse_topics(topics),
+        # The user's running jobs and their steps so far, so a page opened
+        # mid-reply catches up.
+        replay=lambda: jobs.monitor_replay(user_id),
     )
     return StreamingResponse(
         # No ids: a reconnect gets the replay again (spec §11).
