@@ -1,4 +1,7 @@
-"""/api/jobs — follow a job's events as SSE, or stop it.
+"""/api/jobs — list turns, see one start to finish, follow it live, or stop it.
+
+GET "": the turns list. GET /{id}/timeline: one job's events, steps and server
+lines merged (docs/specs/Monitor.md §9–10).
 
 GET /{id}/stream: a first connection starts at the beginning of the log; a
 reconnect sends Last-Event-ID and gets only what came after. A job that's left
@@ -7,19 +10,22 @@ job. See docs/specs/"Job Execution.md" §6–7.
 """
 
 from collections.abc import AsyncIterator
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 
 from app import jobs, models
 from app.auth import CurrentUserId
-from app.db import get_sessionmaker
+from app.db import SessionDep, get_sessionmaker
 from app.event_log import record_event
 from app.events import emit_sse, error_event
 from app.jobs import Watched, get_job
+from app.observability import recent_turns, turn_timeline
+from app.schemas import TimelineOut, TurnOut
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -66,6 +72,41 @@ async def stream_job(
         # Keep proxies from buffering the stream into one lump.
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("")
+async def list_turns(
+    session: SessionDep,
+    user_id: CurrentUserId,
+    # Started at or after `since`, before `until`. ISO times with an offset.
+    since: datetime | None = None,
+    until: datetime | None = None,
+    conversation_id: UUID | None = None,
+    status: Literal["running", "done", "error", "cancelled"] | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+) -> list[TurnOut]:
+    """The user's jobs, newest first: what each was asked, what it ran, how
+    long it took (docs/specs/Monitor.md §10)."""
+    turns = await recent_turns(
+        session, user_id, since=since, until=until, conversation_id=conversation_id, status=status, limit=limit
+    )
+    return [TurnOut.model_validate(turn) for turn in turns]
+
+
+@router.get("/{job_id}/timeline", responses=NOT_FOUND)
+async def get_timeline(
+    job_id: JobIdPath,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    # Server lines too, from the log file (admins only).
+    lines: bool = True,
+) -> TimelineOut:
+    """One job start to finish: its events, steps and server lines in time
+    order, live or past (docs/specs/Monitor.md §9)."""
+    timeline = await turn_timeline(session, user_id, job_id, lines=lines)
+    if timeline is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Job not found")
+    return TimelineOut.model_validate(timeline)
 
 
 @router.post("/{job_id}/cancel", status_code=status.HTTP_204_NO_CONTENT, responses=NOT_FOUND)

@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Agents */
+        get: operations["list_agents_api_agents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chat": {
         parameters: {
             query?: never;
@@ -107,6 +124,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Turns
+         * @description The user's jobs, newest first: what each was asked, what it ran, how
+         *     long it took (docs/specs/Monitor.md §10).
+         */
+        get: operations["list_turns_api_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Timeline
+         * @description One job start to finish: its events, steps and server lines in time
+         *     order, live or past (docs/specs/Monitor.md §9).
+         */
+        get: operations["get_timeline_api_jobs__job_id__timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/{job_id}/cancel": {
         parameters: {
             query?: never;
@@ -166,6 +225,36 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AgentOut
+         * @description One agent the orchestrator can choose (GET /api/agents).
+         */
+        AgentOut: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "fixed" | "model_loop";
+            /** Max Steps */
+            max_steps: number;
+            /** Tools */
+            tools: components["schemas"]["AgentToolOut"][];
+        };
+        /** AgentToolOut */
+        AgentToolOut: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Mutating */
+            mutating: boolean;
+            /** Provenance */
+            provenance: string;
+        };
         /**
          * ChatRequest
          * @description Send one message, or regenerate: answer the conversation's unanswered
@@ -357,6 +446,119 @@ export interface components {
             name: string | null;
             /** Ctx Max */
             ctx_max: number | null;
+        };
+        /**
+         * TimelineEntry
+         * @description An event, a step (decision_log row) or a server line.
+         */
+        TimelineEntry: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "event" | "step" | "line";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Kind */
+            kind: string;
+            /** Level */
+            level: string;
+            /** Latency Ms */
+            latency_ms: number | null;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+        };
+        /**
+         * TimelineOut
+         * @description GET /api/jobs/{id}/timeline: a turn start to finish, oldest first.
+         */
+        TimelineOut: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Type */
+            type: string;
+            /** Conversation Id */
+            conversation_id: string | null;
+            /** Request Id */
+            request_id: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "done" | "error" | "cancelled";
+            /** Error */
+            error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Entries */
+            entries: components["schemas"]["TimelineEntry"][];
+        };
+        /**
+         * TurnOut
+         * @description One job in the turns list (GET /api/jobs), newest first.
+         */
+        TurnOut: {
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Type */
+            type: string;
+            /** Conversation Id */
+            conversation_id: string | null;
+            /** Conversation Title */
+            conversation_title: string | null;
+            /** Question */
+            question: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "done" | "error" | "cancelled";
+            /** Error */
+            error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Agents */
+            agents: string[];
+            /** Tools */
+            tools: components["schemas"]["TurnTool"][];
+            /** Ttft Ms */
+            ttft_ms: number | null;
+            /** Gen Per Sec */
+            gen_per_sec: number | null;
+        };
+        /** TurnTool */
+        TurnTool: {
+            /** Agent */
+            agent: string | null;
+            /** Name */
+            name: string | null;
+            /** Ok */
+            ok: boolean;
+            /** Latency Ms */
+            latency_ms: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -633,6 +835,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_agents_api_agents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentOut"][];
+                };
+            };
+        };
+    };
     chat_api_chat_post: {
         parameters: {
             query?: never;
@@ -796,6 +1018,9 @@ export interface operations {
                 request_id?: string | null;
                 level?: ("info" | "warning" | "error") | null;
                 kind?: string[] | null;
+                since?: string | null;
+                until?: string | null;
+                text?: string | null;
                 include_unowned?: boolean;
                 before?: string | null;
                 limit?: number;
@@ -866,6 +1091,81 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": unknown;
+                };
+            };
+            /** @description Job not found, or not yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_turns_api_jobs_get: {
+        parameters: {
+            query?: {
+                since?: string | null;
+                until?: string | null;
+                conversation_id?: string | null;
+                status?: ("running" | "done" | "error" | "cancelled") | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurnOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_timeline_api_jobs__job_id__timeline_get: {
+        parameters: {
+            query?: {
+                lines?: boolean;
+            };
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineOut"];
                 };
             };
             /** @description Job not found, or not yours */

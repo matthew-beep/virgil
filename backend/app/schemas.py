@@ -163,3 +163,80 @@ class EventPage(BaseModel):
 
     events: list[EventOut]
     next_before: UUID | None
+
+
+# ---- The Monitor's read endpoints (docs/specs/Monitor.md §9–11) ----
+
+
+class TurnTool(BaseModel):
+    agent: str | None
+    name: str | None
+    ok: bool
+    latency_ms: int
+
+
+class TurnOut(BaseModel):
+    """One job in the turns list (GET /api/jobs), newest first."""
+
+    job_id: UUID
+    type: str
+    conversation_id: UUID | None
+    conversation_title: str | None
+    # The user message it answered, cut to 300 characters.
+    question: str | None
+    status: Literal["running", "done", "error", "cancelled"]
+    error: str | None
+    created_at: datetime
+    finished_at: datetime | None
+    duration_ms: int | None
+    # The agents the orchestrator chose, in order.
+    agents: list[str]
+    tools: list[TurnTool]
+    # The reply call's timings, from its llm.call event.
+    ttft_ms: int | None
+    gen_per_sec: float | None
+
+
+class TimelineEntry(BaseModel):
+    """An event, a step (decision_log row) or a server line."""
+
+    source: Literal["event", "step", "line"]
+    at: datetime
+    # An event's kind; a step's (decision, agent_decision, tool); a line's logger.
+    kind: str
+    level: str
+    # Steps only.
+    latency_ms: int | None
+    data: dict
+
+
+class TimelineOut(BaseModel):
+    """GET /api/jobs/{id}/timeline: a turn start to finish, oldest first."""
+
+    job_id: UUID
+    type: str
+    conversation_id: UUID | None
+    request_id: str | None
+    status: Literal["running", "done", "error", "cancelled"]
+    error: str | None
+    created_at: datetime
+    finished_at: datetime | None
+    entries: list[TimelineEntry]
+
+
+class AgentToolOut(BaseModel):
+    name: str
+    description: str
+    mutating: bool
+    provenance: str
+
+
+class AgentOut(BaseModel):
+    """One agent the orchestrator can choose (GET /api/agents)."""
+
+    name: str
+    description: str
+    # fixed: picks its tool calls in code; model_loop: the model decides each step.
+    kind: Literal["fixed", "model_loop"]
+    max_steps: int
+    tools: list[AgentToolOut]

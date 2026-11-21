@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app import db, event_log, jobs, monitor
-from app.api import chat, conversations, health, model
+from app.api import agents, chat, conversations, health, model
 from app.api import monitor as monitor_api
 # Aliased: app.events (the SSE event types) and app.jobs (the job machinery)
 # share these names.
@@ -84,6 +84,7 @@ app.add_middleware(
 # be unreachable. Prefixing here rather than stripping in the proxy keeps dev and
 # deployed paths identical. New routers attach to `api`, never directly to `app`.
 api = APIRouter(prefix="/api")
+api.include_router(agents.router)
 api.include_router(chat.router)
 api.include_router(conversations.router)
 api.include_router(events_api.router)
