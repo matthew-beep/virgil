@@ -2,7 +2,8 @@ import { useEffect, useId, useState } from "react";
 
 import type { DecisionStep, ToolStep, TurnStep } from "@/hooks/useChat";
 
-import { liveLabel } from "./liveLabel";
+import { liveLabel, liveOrb } from "./liveLabel";
+import Orb from "./Orb";
 import "./TurnTrace.css";
 
 // The work behind one reply, as one block above it: who decided what, which
@@ -17,12 +18,15 @@ import "./TurnTrace.css";
 export default function TurnTrace({
   steps,
   working,
+  writing,
   status,
   startedAt,
 }: {
   steps: TurnStep[];
   // The turn is still deciding or running agents: the reply hasn't started.
   working: boolean;
+  // The reply itself is streaming in: the head says so until it's done.
+  writing: boolean;
   // What it's doing right now ("Deciding…", "services_agent running…").
   status?: string;
   // When the job started (epoch ms), so rejoining a running reply keeps its time.
@@ -30,7 +34,8 @@ export default function TurnTrace({
 }) {
   const [userOpen, setUserOpen] = useState(false);
   const id = useId();
-  const elapsed = useElapsed(working, startedAt);
+  const busy = working || writing;
+  const elapsed = useElapsed(busy, startedAt);
   // Folded unless the reader opens it, working or not.
   const open = userOpen;
 
@@ -56,9 +61,11 @@ export default function TurnTrace({
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
           <path d="M9 6l6 6-6 6" />
         </svg>
-        {working && <span className="trace-pulse" aria-hidden="true" />}
-        <span className={working ? "trace-working" : undefined}>{working ? liveLabel(steps, status) : summary}</span>
-        <span className="trace-time">{formatMs(working ? elapsed : total)}</span>
+        {busy && <Orb kind={working ? liveOrb(steps, status) : "composing"} size={16} className="trace-orb" />}
+        <span className={busy ? "trace-working trace-shimmer" : undefined}>
+          {working ? liveLabel(steps, status) : writing ? "Writing…" : summary}
+        </span>
+        <span className="trace-time">{formatMs(busy ? elapsed : total)}</span>
       </button>
       <div className="trace-body" id={id} inert={!open}>
         <div>
@@ -72,7 +79,7 @@ export default function TurnTrace({
             )}
             {working && status && (
               <li className="trace-step trace-pending" data-depth={status.endsWith(" running…") ? 1 : 0}>
-                <span className="trace-pulse small" aria-hidden="true" />
+                <Orb kind={liveOrb(steps, status)} size={14} className="trace-orb" />
                 <span className="trace-shimmer">{status}</span>
               </li>
             )}

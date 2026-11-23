@@ -1,6 +1,8 @@
 import type { AgentName, ToolArgs } from "@/lib/api";
 import type { TurnStep } from "@/hooks/useChat";
 
+import type { OrbKind } from "./orbs";
+
 // What a turn is doing right now, for the trace's folded head while it works.
 // Each step lands just before the next piece of work starts, so the last one
 // says what's running: after the orchestrator's decision its agent runs, after
@@ -54,6 +56,40 @@ export function liveLabel(steps: TurnStep[], status?: string): string {
     return query ? `Asking ${agentName(next_action)}: ${quote(query)}` : `Asking ${agentName(next_action)}…`;
   }
   return "Writing the reply…";
+}
+
+// The orb for what liveLabel says (orbs.ts), from the same steps.
+//   breathing   sent, nothing back yet (queued, model loading)
+//   weaving     summarizing earlier conversation
+//   solving     the orchestrator or an agent deciding
+//   searching   a web search, or the web search agent starting
+//   connecting  reading pages
+//   working     any other tool or agent
+//   composing   writing the reply
+export function liveOrb(steps: TurnStep[], status?: string): OrbKind {
+  const last = steps.at(-1);
+  if (!last) {
+    if (!status) return "breathing";
+    if (status.startsWith("Summarizing")) return "weaving";
+    if (status.endsWith(" running…")) return agentOrb(status.slice(0, -" running…".length));
+    return "solving";
+  }
+  if (status?.endsWith(" running…")) return agentOrb(status.slice(0, -" running…".length));
+  if (last.kind === "tool") return "solving";
+
+  const { agent, calls, next_action } = last.decision;
+  if (agent) {
+    if (!calls?.length) return "solving";
+    if (calls.some((c) => c.name === "fetch_page")) return "connecting";
+    if (calls.some((c) => c.name === "web_search")) return "searching";
+    return "working";
+  }
+  if (next_action && next_action !== "ask_user") return agentOrb(next_action);
+  return "composing";
+}
+
+function agentOrb(agent: string): OrbKind {
+  return agent === "web_search_agent" ? "searching" : "working";
 }
 
 function agentName(name: string): string {

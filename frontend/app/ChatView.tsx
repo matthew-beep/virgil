@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -18,6 +18,8 @@ import CodeExcerpts from "./CodeExcerpts";
 import linkCitations from "./linkCitations";
 import { formatWhen } from "./formatWhen";
 import MessageToolbar from "./MessageToolbar";
+import Orb from "./Orb";
+import revealWords from "./revealWords";
 import Rise, { riseFrom, riseTo, riseTransition } from "./Rise";
 import TurnTrace from "./TurnTrace";
 import stripLeadColons from "./stripLeadColons";
@@ -54,13 +56,14 @@ export default function ChatView() {
   }, [messages]);
 
   // The composer grows with its text, up to its CSS max-height, then scrolls.
-  // `status`: the composer only exists once the chat is ready.
+  // `status` and `empty`: this composer only exists once the chat is ready and
+  // has a message (a blank chat has the opening's well instead).
   useLayoutEffect(() => {
     const el = inputRef.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
-  }, [input, status]);
+  }, [input, status, empty]);
 
   // The title comes from the server (placeholder, then generated) via the list.
   const summary = useConversations().data?.find((c) => c.id === conversationId);
@@ -114,21 +117,30 @@ export default function ChatView() {
           <span className="status-line">{summary ? `UPDATED ${formatWhen(summary.updated_at)}` : "NEW"}</span>
         </header>
         <ChatViewport ref={viewportRef}>
-          {status === "loading" && <p className="empty">Loading…</p>}
+          {status === "loading" && (
+            <p className="empty loading">
+              <Orb kind="breathing" size={20} />
+              Loading…
+            </p>
+          )}
           {status === "not-found" && (
             <p className="empty">
               This conversation doesn&apos;t exist. <Link href="/c/new">Start a new chat</Link>
             </p>
           )}
           {status === "load-error" && <p className="empty">Couldn&apos;t load this conversation.</p>}
-          {status === "ready" && messages.length === 0 && <p className="empty">Say something to Virgil.</p>}
-
           {status === "ready" &&
             toTurns(messages).map((turn) => (
               <div key={turn[0].key} className="turn">
                 {turn.map((msg) =>
                   msg.role === "user" ? (
-                    <motion.div key={msg.key} className="user-msg" initial={arrival(msg)} animate={riseTo} transition={riseTransition}>
+                    <motion.div
+                      key={msg.key}
+                      className="user-msg"
+                      initial={live(msg) ? sentFrom : false}
+                      animate={sentTo}
+                      transition={sentTransition}
+                    >
                       <div className="user">{msg.content}</div>
                       <MessageToolbar role="user" text={msg.content} />
                     </motion.div>
@@ -164,8 +176,45 @@ export default function ChatView() {
           )}
         </ChatViewport>
 
-        {status === "ready" && (
-          <form className="composer" onSubmit={handleSubmit}>
+        {/* A blank chat opens on a question and a big composer. The first send blurs
+            it away while the message flies up into the thread. */}
+        <AnimatePresence>
+          {status === "ready" && empty && (
+            <motion.div
+              key="ask"
+              className="ask"
+              initial={riseFrom}
+              animate={riseTo}
+              exit={askExit}
+              transition={riseTransition}
+            >
+              <h1 className="ask-title">What can I find for you?</h1>
+              <form className="composer ask-well" onSubmit={handleSubmit}>
+                <textarea
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder="Ask anything — it stays on your server"
+                  aria-label="Message"
+                  autoFocus
+                />
+                <button type="submit" className="btn primary send" aria-label="Send" disabled={!input.trim()}>
+                  <SendIcon size={18} />
+                </button>
+              </form>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {status === "ready" && !empty && (
+          <motion.form
+            className="composer"
+            onSubmit={handleSubmit}
+            // Slides up under the first message; an opened conversation just has it.
+            initial={live(messages[0]) ? { opacity: 0, y: 10 } : false}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, ease: SETTLE, delay: 0.3 }}
+          >
             <textarea
               ref={inputRef}
               rows={1}
@@ -176,29 +225,48 @@ export default function ChatView() {
               aria-label="Message"
               autoFocus
             />
+            {!streaming && input.trim() && <Orb kind="listening" size={20} className="composer-orb" />}
             {streaming ? (
               <button type="submit" className="btn">
                 Stop
               </button>
             ) : (
               <button type="submit" className="btn primary send" aria-label="Send" disabled={!input.trim()}>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <path d="M12 19V5M5 12l7-7 7 7" />
-                </svg>
+                <SendIcon size={15} />
               </button>
             )}
-          </form>
+          </motion.form>
         )}
       </Rise>
     </div>
   );
 }
 
-// Rise when a message is sent here; history that loads just appears. On the message
-// and not its .turn, because ChatViewport measures .turn to anchor it.
-function arrival(msg: ChatMessage) {
-  return msg.key.startsWith("local-") ? riseFrom : false;
+function SendIcon({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 19V5M5 12l7-7 7 7" />
+    </svg>
+  );
 }
+
+// Sent or streamed in this tab (useChat's local keys), not loaded from history.
+// Only these animate in; history just appears.
+function live(msg: ChatMessage | undefined) {
+  return !!msg?.key.startsWith("local-");
+}
+
+// Arrivals glide in and settle: slower to finish than a plain rise.
+const SETTLE = [0.2, 0.8, 0.2, 1] as const;
+
+// The opening question leaves softly upward.
+const askExit = { opacity: 0, filter: "blur(8px)", y: -18, scale: 0.97, transition: { duration: 0.45, ease: SETTLE } };
+
+// A sent message flies up from the composer, large and soft, and lands. On the
+// message and not its .turn, because ChatViewport measures .turn to anchor it.
+const sentFrom = { opacity: 0, filter: "blur(6px)", y: 90, scale: 1.15 };
+const sentTo = { opacity: 1, filter: "blur(0px)", y: 0, scale: 1 };
+const sentTransition = { duration: 0.6, ease: SETTLE, delay: 0.12 };
 
 // A turn is a user message and the replies after it, so a sent turn can be
 // scrolled to the top as one block.
@@ -231,48 +299,60 @@ function AssistantMessage({
   // The margin rule marks a reply filed to a page; nothing files one yet, so add
   // the `filed` class here once messages carry that.
   return (
-    <motion.div className="assistant" initial={arrival(msg)} animate={riseTo} transition={riseTransition}>
-      {(working || !!msg.steps?.length) && <TurnTrace steps={msg.steps ?? []} working={working} status={msg.status} startedAt={msg.startedAt} />}
-      {msg.thinking && (
-        <details className="thinking" open={streaming && !msg.content}>
-          <summary>Thinking</summary>
-          <div>{msg.thinking}</div>
-        </details>
-      )}
-      {msg.content ? (
-        <>
-          <div className="md">
-            <ReactMarkdown remarkPlugins={[remarkGfm, stripLeadColons, [linkCitations, { citations }]]}>
-              {msg.content}
-            </ReactMarkdown>
+    <motion.div className="assistant" initial={live(msg) ? riseFrom : false} animate={riseTo} transition={riseTransition}>
+      <div className="assistant-body">
+        {(working || !!msg.steps?.length) && <TurnTrace
+            steps={msg.steps ?? []}
+            working={working}
+            writing={streaming && !working}
+            status={msg.status}
+            startedAt={msg.startedAt}
+          />}
+        {msg.thinking && (
+          <details className="thinking" open={streaming && !msg.content}>
+            <summary>Thinking</summary>
+            <div>{msg.thinking}</div>
+          </details>
+        )}
+        {msg.content ? (
+          <>
+            {/* A reply arriving here softens in word by word (revealWords.ts). */}
+            <div className={live(msg) ? "md reveal" : "md"}>
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm, stripLeadColons, [linkCitations, { citations }]]}
+                rehypePlugins={live(msg) ? [revealWords] : []}
+              >
+                {msg.content}
+              </ReactMarkdown>
+            </div>
+            {msg.steps && <CodeExcerpts steps={msg.steps} />}
+            <Citations citations={citations} />
+          </>
+        ) : (
+          streaming && !working && !msg.thinking && !msg.status && <div className="stats">…</div>
+        )}
+        {msg.status && !working && <div className="stats">{msg.status}</div>}
+        {reconnecting && <div className="stats">Reconnecting…</div>}
+        {msg.stopped && <div className="stats">Stopped</div>}
+        {msg.truncated && <div className="stats">Truncated: ran out of room. Ask it to continue.</div>}
+        {!!msg.dropped && (
+          <div className="stats">
+            Earlier messages not included: {msg.dropped} left out to fit the context window.
           </div>
-          {msg.steps && <CodeExcerpts steps={msg.steps} />}
-          <Citations citations={citations} />
-        </>
-      ) : (
-        streaming && !working && !msg.thinking && !msg.status && <div className="stats">…</div>
-      )}
-      {msg.status && !working && <div className="stats">{msg.status}</div>}
-      {reconnecting && <div className="stats">Reconnecting…</div>}
-      {msg.stopped && <div className="stats">Stopped</div>}
-      {msg.truncated && <div className="stats">Truncated: ran out of room. Ask it to continue.</div>}
-      {!!msg.dropped && (
-        <div className="stats">
-          Earlier messages not included: {msg.dropped} left out to fit the context window.
-        </div>
-      )}
-      {msg.error && <div className="error">{msg.error}</div>}
-      {msg.stats && <StatsLine stats={msg.stats} />}
-      {msg.content && !streaming && <MessageToolbar role="assistant" text={msg.content} />}
-      {followUps.length > 0 && (
-        <div className="follow-ups">
-          {followUps.map((text, i) => (
-            <button key={i} type="button" className="follow-up" onClick={() => onFollowUp(text)}>
-              {text}
-            </button>
-          ))}
-        </div>
-      )}
+        )}
+        {msg.error && <div className="error">{msg.error}</div>}
+        {msg.stats && <StatsLine stats={msg.stats} />}
+        {msg.content && !streaming && <MessageToolbar role="assistant" text={msg.content} />}
+        {followUps.length > 0 && (
+          <div className="follow-ups">
+            {followUps.map((text, i) => (
+              <button key={i} type="button" className="follow-up" onClick={() => onFollowUp(text)}>
+                {text}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
     </motion.div>
   );
 }

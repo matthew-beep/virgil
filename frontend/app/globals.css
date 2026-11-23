@@ -1884,6 +1884,7 @@ label:has(input:focus-visible) {
 /* ---- Chat ---- */
 
 .chat {
+  position: relative; /* holds .ask */
   flex: 1 1 0;
   min-height: 0;
   display: flex;
@@ -2017,11 +2018,51 @@ label:has(input:focus-visible) {
   white-space: pre-wrap;
 }
 
-/* Anything Virgil wrote: Newsreader, and a mono line under it. */
+/* Anything Virgil wrote: Newsreader, and a mono line under it. Virgil's mark
+   sits beside it. */
 .assistant {
   align-self: stretch;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
   color: var(--ink-soft);
   font: 400 17px/1.6 var(--font-serif);
+}
+
+.assistant-body {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Word reveal (app/revealWords.ts): each word of a reply arriving live starts
+   soft and settles. Inline-block so it can move; a link's underline would stop
+   at the word, so the word draws its own. */
+.md.reveal .w {
+  display: inline-block;
+  animation: word-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.md.reveal a .w {
+  text-decoration: inherit;
+}
+
+@keyframes word-in {
+  from {
+    opacity: 0;
+    filter: blur(7px);
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .md.reveal .w {
+    animation: none;
+  }
 }
 
 /* Actions under a message (app/MessageToolbar.tsx). Shown while the message is
@@ -2144,6 +2185,25 @@ label:has(input:focus-visible) {
 .trace-pulse.small {
   width: 6px;
   height: 6px;
+}
+
+/* A thinking orb (Orb.tsx): dots drawn in the element's text color. */
+.orb {
+  flex: none;
+  display: block;
+  color: var(--ink);
+}
+
+/* Beside the send key while you type, centered on its 34px line. */
+.composer-orb {
+  margin-bottom: 7px;
+  opacity: 0.7;
+}
+
+.empty.loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* Opens by animating the row from 0fr to 1fr; the inner div clips. */
@@ -2633,6 +2693,60 @@ label:has(input:focus-visible) {
   height: 34px;
 }
 
+/* ---- Ask: a blank chat's opening (ChatView) ----
+   A question and a deep well, centered over the empty card. */
+.ask {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 18px;
+  width: min(600px, 100% - 48px);
+  margin: 0 auto;
+}
+
+.ask-title {
+  margin: 0;
+  font: 400 40px/1.05 var(--font-serif);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.composer.ask-well {
+  position: relative;
+  align-items: stretch;
+  width: 100%;
+  max-width: none;
+  min-height: 150px;
+  margin: 0;
+  padding: 20px 22px;
+  border-radius: var(--r-card);
+  box-shadow: var(--sink), inset 0 0 0 1px var(--track);
+}
+
+.composer.ask-well:focus-within {
+  box-shadow: var(--sink), inset 0 0 0 1px var(--rule);
+}
+
+/* Fills the well; the send key sits in its corner, so long text keeps clear of it. */
+.ask-well textarea {
+  max-height: 260px;
+  padding: 0 0 48px;
+  font-size: 20px;
+  line-height: 1.4;
+}
+
+.composer.ask-well .btn.send {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+}
+
 /* A pill: a wash when off, cream when on. */
 .toggle {
   position: relative;
@@ -2712,6 +2826,15 @@ label:has(input:focus-visible) {
   padding: 0;
   border-radius: var(--r-key);
   box-shadow: none;
+  transition:
+    background var(--t-hover) var(--ease),
+    color var(--t-hover) var(--ease),
+    transform var(--t-press) var(--ease);
+}
+
+/* Ready, it presses in. */
+.btn.send:active:not(:disabled) {
+  transform: translateY(2px) scale(0.92);
 }
 
 .btn.send:disabled {
