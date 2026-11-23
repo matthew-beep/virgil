@@ -1125,6 +1125,65 @@ label:has(input:focus-visible) {
   cursor: pointer;
 }
 
+/* Events (ServerEvents.tsx): each row opens to its data. */
+.sheet-toolbar.kinds {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.chip.clear {
+  border-style: dashed;
+}
+
+.server-empty.pad {
+  padding: 14px 16px;
+}
+
+.ev-row summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.ev-row summary::-webkit-details-marker {
+  display: none;
+}
+
+.ev-row details[open] > summary {
+  background: var(--wash-soft);
+}
+
+.ev-kind {
+  flex: none;
+  color: var(--ink);
+}
+
+.ev-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.ev-data {
+  margin: 2px 16px 8px 92px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--wash);
+  font: 400 11.5px/1.5 var(--font-mono);
+  color: var(--body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sheet-more {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0 16px;
+}
+
 @media (max-width: 640px) {
   .sheet {
     top: 8px;
@@ -1135,6 +1194,10 @@ label:has(input:focus-visible) {
 
   .out-meta {
     display: none;
+  }
+
+  .ev-data {
+    margin-left: 16px;
   }
 }
 

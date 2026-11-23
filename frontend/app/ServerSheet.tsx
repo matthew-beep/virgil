@@ -7,8 +7,9 @@ import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MAX_LINES, type FeedLine, type MonitorFeed } from "@/hooks/useMonitorFeed";
 
 import { clock, levelTone } from "./ServerCard";
+import ServerEvents from "./ServerEvents";
 
-export type SheetTab = "output";
+export type SheetTab = "output" | "events";
 
 // The Server sheet (docs/specs/Monitor.md §13): everything the Home card
 // summarizes, in full, over Home. It reads Home's feed, so opening it opens no
@@ -36,6 +37,9 @@ export default function ServerSheet({
                 <Tabs.Tab className="sheet-tab" value="output">
                   Output
                 </Tabs.Tab>
+                <Tabs.Tab className="sheet-tab" value="events">
+                  Events
+                </Tabs.Tab>
               </Tabs.List>
               <span className="status-line">
                 {feed.connected ? (
@@ -55,6 +59,9 @@ export default function ServerSheet({
             </header>
             <Tabs.Panel className="sheet-panel" value="output">
               <Output feed={feed} />
+            </Tabs.Panel>
+            <Tabs.Panel className="sheet-panel" value="events">
+              <ServerEvents feed={feed} />
             </Tabs.Panel>
           </Tabs.Root>
         </Dialog.Popup>

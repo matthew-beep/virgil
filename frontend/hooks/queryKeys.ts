@@ -5,4 +5,6 @@ export const queryKeys = {
   model: ["model"] as const,
   conversations: ["conversations"] as const,
   conversation: (id: string) => ["conversations", id] as const,
+  // The Server sheet's event list, one cache entry per filter set.
+  events: (filters: object) => ["events", filters] as const,
 };
