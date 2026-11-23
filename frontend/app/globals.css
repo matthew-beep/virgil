@@ -718,6 +718,135 @@ label:has(input:focus-visible) {
   align-items: start;
 }
 
+/* The Server card (ServerCard.tsx): running jobs, then the newest server lines.
+   Full width: a line is a sentence long. */
+.server-section {
+  grid-column: 1 / -1;
+}
+
+.server-card {
+  padding: 6px 14px;
+}
+
+.live-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 6px 1px 0;
+  border-radius: 50%;
+  background: var(--done);
+  vertical-align: middle;
+}
+
+.server-running {
+  margin: 0;
+  padding: 4px 0 8px;
+  list-style: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.server-job {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 32px;
+  font-size: 13px;
+}
+
+.server-job .trace-pulse {
+  display: block;
+  flex: none;
+}
+
+.server-job-title {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.server-job-now {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.server-lines {
+  margin: 0;
+  padding: 6px 0;
+  list-style: none;
+}
+
+.server-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 26px;
+  font: 400 12px/1.4 var(--font-mono);
+  color: var(--body);
+}
+
+.server-line.attention .server-message {
+  color: var(--attention);
+}
+
+.server-line.gap {
+  justify-content: center;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.dot.warning {
+  background: var(--attention);
+  opacity: 0.55;
+}
+
+.server-at {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.server-message {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.server-logger {
+  flex: none;
+  max-width: 30%;
+  overflow: hidden;
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.server-empty {
+  margin: 0;
+  padding: 14px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  .server-at,
+  .server-logger {
+    display: none;
+  }
+}
+
 .health-card {
   padding: 4px 14px;
 }

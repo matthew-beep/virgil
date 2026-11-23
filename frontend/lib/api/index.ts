@@ -6,11 +6,16 @@ export { deleteConversation, getConversation, listConversations } from "./conver
 export { cancelJob, streamJob, type StreamJobOptions } from "./jobs";
 export {
   streamMonitor,
+  type MonitorEvent,
+  type MonitorGap,
   type MonitorJob,
+  type MonitorLog,
   type MonitorMessage,
+  type MonitorStep,
   type MonitorTopic,
   type StreamMonitorOptions,
 } from "./monitor";
+export { getTimeline, listAgents, listEvents, listTurns, type EventFilters } from "./observability";
 export { getHealth, getModel } from "./system";
 
 import type { components } from "./types";
@@ -31,3 +36,9 @@ export type ConversationDetail = Schemas["ConversationDetail"];
 export type Message = Schemas["MessageOut"];
 export type Health = Schemas["Health"];
 export type ModelInfo = Schemas["ModelInfo"];
+export type EventOut = Schemas["EventOut"];
+export type EventPage = Schemas["EventPage"];
+export type Turn = Schemas["TurnOut"];
+export type Timeline = Schemas["TimelineOut"];
+export type TimelineEntry = Schemas["TimelineEntry"];
+export type Agent = Schemas["AgentOut"];

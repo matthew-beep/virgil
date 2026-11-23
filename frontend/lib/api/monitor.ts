@@ -1,4 +1,5 @@
 import type { ApiClient } from "./client";
+import type { ChatEvent, EventOut } from "./index";
 import { readSse, sleep } from "./jobs";
 
 // Reconnect backoff: wait this long after a drop, doubling up to the max.
@@ -19,11 +20,38 @@ export type MonitorJob = {
   progress: unknown;
 };
 
-// The other topics stay loose until a page shows them (the dashboard, Monitor §14 step 6).
-export type MonitorMessage =
-  | MonitorJob
-  | { type: "log" | "event" | "step"; [field: string]: unknown }
-  | { type: "gap"; dropped: number };
+// A server line (backend/app/monitor.py's MonitorHandler): every Python logging
+// call at INFO or above. Ids are hex without dashes; tracebacks are in `exc`.
+export type MonitorLog = {
+  type: "log";
+  at: string;
+  level: "INFO" | "WARNING" | "ERROR" | "CRITICAL";
+  logger: string;
+  request_id: string | null;
+  job_id: string | null;
+  message: string;
+  exc: string | null;
+};
+
+// A row written to the event log, as GET /api/events returns it.
+export type MonitorEvent = { type: "event" } & EventOut;
+
+// One step a job published (monitor.py's step_message): what the chat's own job
+// stream sends, minus tokens, with a tool's result and an agent's excerpts left
+// out. `at` is null when replayed on connect: the job's log keeps no times.
+export type MonitorStep = {
+  type: "step";
+  at: string | null;
+  job_id: string;
+  user_id: string;
+  conversation_id: string | null;
+  event: Exclude<ChatEvent, { type: "token" | "thinking" }>;
+};
+
+// The stream fell behind and lost `dropped` messages (docs/specs/Monitor.md §5).
+export type MonitorGap = { type: "gap"; dropped: number };
+
+export type MonitorMessage = MonitorJob | MonitorLog | MonitorEvent | MonitorStep | MonitorGap;
 
 export type StreamMonitorOptions = {
   signal: AbortSignal;
