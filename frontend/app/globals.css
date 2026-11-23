@@ -772,10 +772,22 @@ label:has(input:focus-visible) {
 
 .server-job-now {
   min-width: 0;
+  padding: 0;
   overflow: hidden;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted);
+  cursor: pointer;
+}
+
+.server-job-now:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .server-lines {
@@ -1182,6 +1194,297 @@ label:has(input:focus-visible) {
   display: flex;
   justify-content: center;
   padding: 12px 0 16px;
+}
+
+/* Turns (ServerTurns.tsx) and the turn view (TurnView.tsx). A picked turn
+   splits the sheet: the tab on the left, the turn on the right, and lines and
+   events of other turns dimmed. */
+.sheet-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.sheet-body > .sheet-panel {
+  flex: 1;
+  min-width: 0;
+}
+
+.out-line.dim,
+.ev-row.dim {
+  opacity: 0.32;
+}
+
+.out-id.pick {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 10.5px;
+  color: var(--muted);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.out-id.pick:hover {
+  color: var(--ink);
+}
+
+.turns {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+}
+
+.turn-row {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 16px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--body);
+  cursor: pointer;
+}
+
+.turn-row:hover {
+  background: var(--wash-soft);
+}
+
+.turn-row.picked {
+  background: var(--wash);
+}
+
+.turn-status {
+  flex: none;
+  width: 10px;
+  padding-top: 6px;
+}
+
+.turn-status .trace-pulse {
+  display: block;
+}
+
+.turn-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.turn-question {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.turn-ran {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.turn-ran .trace-chip {
+  font-size: 10.5px;
+}
+
+.turn-now,
+.turn-plain {
+  color: var(--muted);
+}
+
+.turn-tool {
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--wash);
+  font: 400 10.5px/1.6 var(--font-mono);
+}
+
+.turn-tool.failed {
+  background: var(--attention-wash);
+  color: var(--attention);
+}
+
+.turn-numbers {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font: 400 12px/1.4 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.turn-when {
+  flex: none;
+  width: 92px;
+  text-align: right;
+}
+
+.turn-view {
+  flex: none;
+  width: 48%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--bubble);
+}
+
+.turn-view-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.turn-view-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.turn-view-link {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.turn-view-error {
+  margin: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--attention-wash);
+  font: 400 12px/1.5 var(--font-mono);
+  color: var(--attention);
+  white-space: pre-wrap;
+}
+
+.tl {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tl-row summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 16px;
+  font: 400 12px/1.5 var(--font-mono);
+  color: var(--body);
+  list-style: none;
+  cursor: pointer;
+}
+
+.tl-row summary::-webkit-details-marker {
+  display: none;
+}
+
+.tl-row summary:hover,
+.tl-row details[open] > summary {
+  background: var(--wash-soft);
+}
+
+.tl-row.line summary {
+  color: var(--muted);
+}
+
+.tl-row.attention .tl-text {
+  color: var(--attention);
+}
+
+.tl-row .ev-data {
+  margin-left: 16px;
+}
+
+.tl-at {
+  flex: none;
+  width: 58px;
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-source {
+  flex: none;
+  width: 38px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.tl-source.step {
+  color: var(--virgil-text);
+}
+
+.tl-kind {
+  flex: none;
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.tl-row.line .tl-kind {
+  color: var(--muted);
+}
+
+.tl-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tl-ms {
+  flex: none;
+  color: var(--muted);
+}
+
+.tl-live {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  font: 400 12px/1.5 var(--font-mono);
+  color: var(--muted);
+}
+
+.tl-live .trace-pulse {
+  display: block;
+}
+
+@media (max-width: 900px) {
+  /* No room for both: the turn covers the tab. */
+  .turn-view {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    border-left: 0;
+  }
+
+  .turn-when {
+    display: none;
+  }
 }
 
 @media (max-width: 640px) {

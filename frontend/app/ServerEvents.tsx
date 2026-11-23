@@ -6,14 +6,22 @@ import { useEvents } from "@/hooks/useEvents";
 import type { MonitorFeed } from "@/hooks/useMonitorFeed";
 import type { EventOut } from "@/lib/api";
 
-import { clock, levelTone } from "./ServerCard";
+import { levelTone, summarize, when, type Highlight } from "./serverFormat";
 
 type Level = EventOut["level"];
 
 // The Server sheet's Events tab (docs/specs/Monitor.md §13): the event log,
 // newest first, from Postgres, with live events from Home's feed on top.
 // Kind chips are built from the kinds seen; "Load older" pages back.
-export default function ServerEvents({ feed }: { feed: MonitorFeed }) {
+export default function ServerEvents({
+  feed,
+  highlight,
+  onPick,
+}: {
+  feed: MonitorFeed;
+  highlight: Highlight | null;
+  onPick: (jobId: string) => void;
+}) {
   const [kinds, setKinds] = useState<Set<string>>(new Set());
   const [level, setLevel] = useState<Level | undefined>();
   const [typed, setTyped] = useState("");
@@ -88,7 +96,12 @@ export default function ServerEvents({ feed }: { feed: MonitorFeed }) {
         ) : events.length ? (
           <ol className="output-lines">
             {events.map((event) => (
-              <EventRow key={event.id} event={event} />
+              <EventRow
+                key={event.id}
+                event={event}
+                dim={!!highlight && event.job_id !== highlight.job && !(highlight.request && event.request_id === highlight.request)}
+                onPick={onPick}
+              />
             ))}
           </ol>
         ) : (
@@ -112,11 +125,19 @@ export default function ServerEvents({ feed }: { feed: MonitorFeed }) {
 }
 
 // One event: the line, and its data opened underneath.
-const EventRow = memo(function EventRow({ event }: { event: EventOut }) {
+const EventRow = memo(function EventRow({
+  event,
+  dim,
+  onPick,
+}: {
+  event: EventOut;
+  dim: boolean;
+  onPick: (jobId: string) => void;
+}) {
   const tone = levelTone(event.level);
-  const ids = [event.job_id && `job ${event.job_id.slice(0, 8)}`, event.request_id && `req ${event.request_id.slice(0, 8)}`].filter(Boolean);
+  const jobId = event.job_id;
   return (
-    <li className="ev-row">
+    <li className={`ev-row${dim ? " dim" : ""}`}>
       <details>
         <summary className={`out-line ${tone}`}>
           <time className="server-at" dateTime={event.at} title={new Date(event.at).toLocaleString()}>
@@ -126,11 +147,21 @@ const EventRow = memo(function EventRow({ event }: { event: EventOut }) {
           <span className="ev-kind">{event.kind}</span>
           <span className="ev-summary">{summarize(event.data)}</span>
           <span className="out-meta">
-            {ids.map((id) => (
-              <span key={id} className="out-id">
-                {id}
-              </span>
-            ))}
+            {jobId && (
+              <button
+                type="button"
+                className="out-id pick"
+                title="Open this turn"
+                onClick={(e) => {
+                  // Not the row's own toggle.
+                  e.preventDefault();
+                  onPick(jobId);
+                }}
+              >
+                job {jobId.slice(0, 8)}
+              </button>
+            )}
+            {event.request_id && <span className="out-id">req {event.request_id.slice(0, 8)}</span>}
           </span>
         </summary>
         <pre className="ev-data">{JSON.stringify({ id: event.id, ...event.data }, null, 2)}</pre>
@@ -139,21 +170,7 @@ const EventRow = memo(function EventRow({ event }: { event: EventOut }) {
   );
 });
 
-// The clock, with the date in front when it isn't today.
-function when(iso: string): string {
-  const at = new Date(iso);
-  if (at.toDateString() === new Date().toDateString()) return clock(iso);
-  return `${at.toLocaleDateString(undefined, { month: "short", day: "numeric" })} ${clock(iso)}`;
-}
 
-// The data's short fields, as `key=value`; long text (a traceback) stays in the details.
-function summarize(data: Record<string, unknown>): string {
-  return Object.entries(data)
-    .filter(([, v]) => v !== null && v !== undefined && typeof v !== "object" && !(typeof v === "string" && v.length > 80))
-    .slice(0, 6)
-    .map(([k, v]) => `${k}=${typeof v === "number" && !Number.isInteger(v) ? v.toFixed(1) : v}`)
-    .join("  ");
-}
 
 // The same test the server applies, for a live event arriving under filters.
 function matches(event: EventOut, filters: { kind?: string[]; level?: Level; text?: string }): boolean {

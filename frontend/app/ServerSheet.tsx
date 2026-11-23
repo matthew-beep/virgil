@@ -5,32 +5,45 @@ import { Tabs } from "@base-ui/react/tabs";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { MAX_LINES, type FeedLine, type MonitorFeed } from "@/hooks/useMonitorFeed";
+import { useTimeline } from "@/hooks/useTurns";
 
-import { clock, levelTone } from "./ServerCard";
 import ServerEvents from "./ServerEvents";
+import { clock, dashed, highlightOf, levelTone, type Highlight } from "./serverFormat";
+import ServerTurns from "./ServerTurns";
+import TurnView from "./TurnView";
 
-export type SheetTab = "output" | "events";
+export type SheetTab = "output" | "events" | "turns";
 
 // The Server sheet (docs/specs/Monitor.md §13): everything the Home card
 // summarizes, in full, over Home. It reads Home's feed, so opening it opens no
-// second connection.
+// second connection. Picking a turn (in Turns, or a job id on any line or
+// event) opens the turn view beside the tab and dims everything else.
 export default function ServerSheet({
   feed,
   open,
   onOpenChange,
+  tab,
+  onTab,
+  focus,
+  onFocus,
 }: {
   feed: MonitorFeed;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  tab: SheetTab;
+  onTab: (tab: SheetTab) => void;
+  // The picked turn's job id.
+  focus: string | null;
+  onFocus: (jobId: string | null) => void;
 }) {
-  const [tab, setTab] = useState<SheetTab>("output");
+  const highlight = highlightOf(focus, useTimeline(focus).data?.request_id);
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="sheet-backdrop" />
         <Dialog.Popup className="sheet">
-          <Tabs.Root className="sheet-tabs" value={tab} onValueChange={(v) => setTab(v as SheetTab)}>
+          <Tabs.Root className="sheet-tabs" value={tab} onValueChange={(v) => onTab(v as SheetTab)}>
             <header className="sheet-head">
               <Dialog.Title className="sheet-title">Server</Dialog.Title>
               <Tabs.List className="sheet-tab-list">
@@ -39,6 +52,9 @@ export default function ServerSheet({
                 </Tabs.Tab>
                 <Tabs.Tab className="sheet-tab" value="events">
                   Events
+                </Tabs.Tab>
+                <Tabs.Tab className="sheet-tab" value="turns">
+                  Turns
                 </Tabs.Tab>
               </Tabs.List>
               <span className="status-line">
@@ -57,12 +73,18 @@ export default function ServerSheet({
                 </svg>
               </Dialog.Close>
             </header>
-            <Tabs.Panel className="sheet-panel" value="output">
-              <Output feed={feed} />
-            </Tabs.Panel>
-            <Tabs.Panel className="sheet-panel" value="events">
-              <ServerEvents feed={feed} />
-            </Tabs.Panel>
+            <div className={`sheet-body${focus ? " split" : ""}`}>
+              <Tabs.Panel className="sheet-panel" value="output">
+                <Output feed={feed} highlight={highlight} onPick={onFocus} />
+              </Tabs.Panel>
+              <Tabs.Panel className="sheet-panel" value="events">
+                <ServerEvents feed={feed} highlight={highlight} onPick={onFocus} />
+              </Tabs.Panel>
+              <Tabs.Panel className="sheet-panel" value="turns">
+                <ServerTurns feed={feed} focus={focus} onPick={onFocus} />
+              </Tabs.Panel>
+              {focus && <TurnView key={focus} jobId={focus} feed={feed} onClose={() => onFocus(null)} />}
+            </div>
           </Tabs.Root>
         </Dialog.Popup>
       </Dialog.Portal>
@@ -89,7 +111,15 @@ function sourceOf(logger: string): Source {
 // Close enough to the bottom to count as following along.
 const FOLLOW_PX = 24;
 
-function Output({ feed }: { feed: MonitorFeed }) {
+function Output({
+  feed,
+  highlight,
+  onPick,
+}: {
+  feed: MonitorFeed;
+  highlight: Highlight | null;
+  onPick: (jobId: string) => void;
+}) {
   const [sources, setSources] = useState<Set<Source>>(() => new Set(SOURCES.map((s) => s.id)));
   const [problemsOnly, setProblemsOnly] = useState(false);
   const [text, setText] = useState("");
@@ -153,7 +183,7 @@ function Output({ feed }: { feed: MonitorFeed }) {
         {shown.length ? (
           <ol className="output-lines">
             {shown.map((line) => (
-              <OutputLine key={line.seq} line={line} />
+              <OutputLine key={line.seq} line={line} dim={!!highlight && !ofTurn(line, highlight)} onPick={onPick} />
             ))}
           </ol>
         ) : (
@@ -176,7 +206,16 @@ function Output({ feed }: { feed: MonitorFeed }) {
 }
 
 // Memoized: a new line re-renders only itself, not the thousand before it.
-const OutputLine = memo(function OutputLine({ line }: { line: FeedLine }) {
+const OutputLine = memo(function OutputLine({
+  line,
+  dim,
+  onPick,
+}: {
+  line: FeedLine;
+  // Another turn is picked.
+  dim: boolean;
+  onPick: (jobId: string) => void;
+}) {
   if (line.type === "gap") {
     return (
       <li className="out-line gap">
@@ -185,9 +224,9 @@ const OutputLine = memo(function OutputLine({ line }: { line: FeedLine }) {
     );
   }
   const tone = levelTone(line.level);
-  const ids = [line.request_id && `req ${line.request_id.slice(0, 8)}`, line.job_id && `job ${line.job_id.slice(0, 8)}`].filter(Boolean);
+  const jobId = line.job_id;
   return (
-    <li className={`out-line ${tone}`}>
+    <li className={`out-line ${tone}${dim ? " dim" : ""}`}>
       <time className="server-at" dateTime={line.at}>
         {clock(line.at)}
       </time>
@@ -205,13 +244,20 @@ const OutputLine = memo(function OutputLine({ line }: { line: FeedLine }) {
         )}
       </div>
       <span className="out-meta">
-        {ids.map((id) => (
-          <span key={id} className="out-id">
-            {id}
-          </span>
-        ))}
+        {line.request_id && <span className="out-id">req {line.request_id.slice(0, 8)}</span>}
+        {jobId && (
+          <button type="button" className="out-id pick" title="Open this turn" onClick={() => onPick(dashed(jobId))}>
+            job {jobId.slice(0, 8)}
+          </button>
+        )}
         <span className="server-logger">{line.logger}</span>
       </span>
     </li>
   );
 });
+
+// A line of the picked turn: its job's, or the request's that started it.
+function ofTurn(line: FeedLine, h: Highlight): boolean {
+  if (line.type === "gap") return true;
+  return line.job_id === h.hex || (h.request !== null && line.request_id === h.request);
+}

@@ -8,7 +8,8 @@ import { useMonitorFeed, type FeedLine, type RunningJob } from "@/hooks/useMonit
 
 import { liveLabel } from "./liveLabel";
 import Rise from "./Rise";
-import ServerSheet from "./ServerSheet";
+import { clock, levelTone } from "./serverFormat";
+import ServerSheet, { type SheetTab } from "./ServerSheet";
 
 // How many of the newest lines Home shows; the Server sheet has the rest.
 const TAIL = 8;
@@ -19,6 +20,14 @@ const TAIL = 8;
 export default function ServerCard() {
   const feed = useMonitorFeed();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [tab, setTab] = useState<SheetTab>("output");
+  // The turn picked in the sheet, kept while it's closed.
+  const [focus, setFocus] = useState<string | null>(null);
+  const openTurn = (jobId: string) => {
+    setTab("turns");
+    setFocus(jobId);
+    setSheetOpen(true);
+  };
   const tail = feed.lines.slice(-TAIL);
 
   return (
@@ -43,7 +52,7 @@ export default function ServerCard() {
         {feed.running.length > 0 && (
           <ul className="server-running">
             {feed.running.map((job) => (
-              <Running key={job.job_id} job={job} />
+              <Running key={job.job_id} job={job} onOpen={() => openTurn(job.job_id)} />
             ))}
           </ul>
         )}
@@ -62,12 +71,20 @@ export default function ServerCard() {
           </button>
         </div>
       </Rise>
-      <ServerSheet feed={feed} open={sheetOpen} onOpenChange={setSheetOpen} />
+      <ServerSheet
+        feed={feed}
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        tab={tab}
+        onTab={setTab}
+        focus={focus}
+        onFocus={setFocus}
+      />
     </section>
   );
 }
 
-function Running({ job }: { job: RunningJob }) {
+function Running({ job, onOpen }: { job: RunningJob; onOpen: () => void }) {
   const title = useConversations().data?.find((c) => c.id === job.conversation_id)?.title;
   const name = title ?? (job.job_type === "chat_reply" ? "New conversation" : job.job_type);
   return (
@@ -80,7 +97,9 @@ function Running({ job }: { job: RunningJob }) {
       ) : (
         <span className="server-job-title">{name}</span>
       )}
-      <span className="server-job-now">{liveLabel(job.steps, job.status)}</span>
+      <button type="button" className="server-job-now" title="Open this turn" onClick={onOpen}>
+        {liveLabel(job.steps, job.status)}
+      </button>
     </li>
   );
 }
@@ -105,19 +124,4 @@ export function Line({ line }: { line: FeedLine }) {
   );
 }
 
-export function levelTone(level: string): string {
-  switch (level.toUpperCase()) {
-    case "ERROR":
-    case "CRITICAL":
-      return "attention";
-    case "WARNING":
-      return "warning";
-    default:
-      return "";
-  }
-}
 
-// 18:04:09, in the browser's time zone.
-export function clock(iso: string): string {
-  return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
-}

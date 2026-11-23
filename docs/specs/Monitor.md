@@ -2,7 +2,7 @@
 
 Nov 9, 2026 · @Matthew Herradura
 
-Status: steps 0–5 built Nov 21, 2026: sidebar running indicator (polling, then live on the `job` topic); the hub and its stream; `app/observability.py` with `GET /api/events` (now with `since` / `until` / `text`), `GET /api/jobs`, `GET /api/jobs/{id}/timeline`, `GET /api/agents`; the log file (`backend/logs/server.jsonl`, `LOG_DIR`). Next: the dashboard (step 6, its own plan) and the Observability Agent (step 7). Steps replayed on connect carry `at: null`: the job log keeps no times. Design reviewed Nov 9, 2026 against the "Virgil — Logs & Agents" canvas (§13). Revised Nov 21, 2026: topics per subscriber, `job` messages for the sidebar's running indicators (§8), streams closed while a tab is hidden (§4), scoping by role (§5), the shutdown risk spelled out (§12), build steps redone (§14).
+Status: steps 0–6 built Nov 21–22, 2026. Step 6, the dashboard: the Server card on Home (running turns, the last lines), the Server sheet (Output, Events, Turns) and the turn view, all on one `useMonitorFeed` stream (frontend/hooks/useMonitorFeed.ts). Steps 0–5: sidebar running indicator (polling, then live on the `job` topic); the hub and its stream; `app/observability.py` with `GET /api/events` (now with `since` / `until` / `text`), `GET /api/jobs`, `GET /api/jobs/{id}/timeline`, `GET /api/agents`; the log file (`backend/logs/server.jsonl`, `LOG_DIR`). Next: the Observability Agent (step 7). Steps replayed on connect carry `at: null`: the job log keeps no times. Design reviewed Nov 9, 2026 against the "Virgil — Logs & Agents" canvas (§13). Revised Nov 21, 2026: topics per subscriber, `job` messages for the sidebar's running indicators (§8), streams closed while a tab is hidden (§4), scoping by role (§5), the shutdown risk spelled out (§12), build steps redone (§14).
 Depends on: [Event Log](Event%20Log.md) (`record_event`, `GET /api/events`), [Job Execution](Job%20Execution.md) (the job registry and its event log), [Agent Loop](Agent%20Loop.md) (the agent registry, `decision_log`), [Users](Users.md) (roles, for what each subscriber may see)
 Related: [Observability Agent](agents/Observability%20Agent.md) (reads the same sources through §10), the jobs dashboard and sidebar indicators (Job Execution §14, Event Log §7, [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md)), [Frontend Architecture](Frontend%20Architecture.md)
 
@@ -59,7 +59,7 @@ On opening Home (or the Server sheet), in parallel:
 
 While open, the stream sends each new `log`, `event` and `step` as it happens; `gap` if the tab fell behind. A live event the page already fetched is skipped by `id`.
 
-Opening a turn: `GET /api/jobs/{id}/timeline` (§9), from Postgres and the log file, for a turn from now or last week. If it's still running, live `step` / `event` / `log` messages with its `job_id` append to it.
+Opening a turn: `GET /api/jobs/{id}/timeline` (§9), from Postgres and the log file, for a turn from now or last week. If it's still running, each live `step` / `event` / `log` message for it refetches the timeline (debounced 400 ms) rather than being merged in by hand: the server's merge stays the only one, and a turn is a few dozen entries.
 
 On disconnect the page reconnects (1 s, backing off to 10 s); the stream re-sends the buffer, the page replaces its lines with it and refetches the first page of events.
 
