@@ -264,4 +264,4 @@ With a tool that takes arguments, such as `get_container_stats(service)`, test n
 - **History:** a tool agents call, or context the orchestrator gets before its first decision? Phase 7's context compiler suggests the second.
 - **Memory:** durable facts and preferences are in the architecture doc's taxonomy, but no phase plans them as tools.
 - **Web search:** which provider (self-hosted SearXNG or an API that sends queries off the homelab), and a `web` provenance tag, since none of the existing tags fit.
-- **Pages and errands:** whether a page needs approval or just a draft state, and how errands are defined, since they'd be the first jobs that aren't chat replies.
+- **Pages and errands:** whether a page needs approval or just a draft state. Errands are drafted in [Errands](Errands.md) (Nov 17, 2026), with who they run as in [Users](Users.md).
