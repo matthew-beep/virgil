@@ -29,12 +29,15 @@ export type RunningJob = {
   status?: string;
 };
 
-// A gap stays in the lines where it happened, as "N missed".
-export type FeedLine = MonitorLog | MonitorGap;
+// A gap stays in the lines where it happened, as "N missed". `seq` numbers
+// every line this page has received, so a row keeps its key as old ones drop off.
+export type FeedLine = (MonitorLog | MonitorGap) & { seq: number };
 
 export type MonitorFeed = {
   connected: boolean;
   lines: FeedLine[];
+  // The last line's seq: lines received so far, replays included.
+  received: number;
   // Newest last.
   events: MonitorEvent[];
   running: RunningJob[];
@@ -43,7 +46,7 @@ export type MonitorFeed = {
   epoch: number;
 };
 
-const EMPTY: MonitorFeed = { connected: false, lines: [], events: [], running: [], epoch: 0 };
+const EMPTY: MonitorFeed = { connected: false, lines: [], received: 0, events: [], running: [], epoch: 0 };
 
 // What the reducer takes: stream messages, plus the connection coming and going.
 type Input = MonitorMessage | { type: "open" } | { type: "drop" };
@@ -126,9 +129,9 @@ function reduce(feed: MonitorFeed, input: Input): MonitorFeed {
     case "drop":
       return feed.connected ? { ...feed, connected: false } : feed;
     case "log":
-      return { ...feed, lines: [...feed.lines, input] };
+      return addLine(feed, input);
     case "gap":
-      return { ...feed, lines: [...feed.lines, input], epoch: feed.epoch + 1 };
+      return { ...addLine(feed, input), epoch: feed.epoch + 1 };
     case "event":
       if (feed.events.some((e) => e.id === input.id)) return feed;
       return { ...feed, events: [...feed.events, input].slice(-MAX_EVENTS) };
@@ -147,6 +150,11 @@ function reduce(feed: MonitorFeed, input: Input): MonitorFeed {
     case "step":
       return { ...feed, running: applyStep(feed.running, input) };
   }
+}
+
+function addLine(feed: MonitorFeed, line: MonitorLog | MonitorGap): MonitorFeed {
+  const seq = feed.received + 1;
+  return { ...feed, lines: [...feed.lines, { ...line, seq }], received: seq };
 }
 
 function applyStep(running: RunningJob[], { job_id, conversation_id, event }: MonitorStep): RunningJob[] {

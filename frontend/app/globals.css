@@ -847,6 +847,297 @@ label:has(input:focus-visible) {
   }
 }
 
+.server-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 4px 0 8px;
+}
+
+/* ---- The Server sheet (ServerSheet.tsx) ----
+   A Base UI Dialog sliding in from the right over Home. Opaque, like a
+   popover: it's for reading lines, not for seeing the art through. */
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.28);
+  transition: opacity 300ms var(--ease);
+}
+
+.sheet-backdrop[data-starting-style],
+.sheet-backdrop[data-ending-style] {
+  opacity: 0;
+}
+
+.sheet {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 61;
+  width: min(1120px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-card);
+  background: var(--bubble);
+  box-shadow: var(--shadow-float);
+  outline: none;
+  overflow: hidden;
+  transition:
+    opacity 300ms var(--ease),
+    transform 360ms var(--ease);
+}
+
+.sheet[data-starting-style],
+.sheet[data-ending-style] {
+  opacity: 0;
+  transform: translateX(32px);
+}
+
+.sheet-tabs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 16px 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sheet-title {
+  margin: 0;
+  font: 400 26px/1.1 var(--font-serif);
+  letter-spacing: -0.01em;
+}
+
+.sheet-tab-list {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+}
+
+.sheet-tab {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: 500 13px/28px var(--font-ui);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.sheet-tab:hover {
+  color: var(--ink);
+}
+
+.sheet-tab[data-active] {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.btn.sheet-close {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+
+.sheet-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+
+.sheet-toolbar {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.chip {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-status);
+  background: none;
+  font: 400 11.5px/24px var(--font-mono);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.chip[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.sheet-search {
+  flex: 1;
+  min-width: 140px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: none;
+  font: 400 12.5px/1 var(--font-ui);
+  color: var(--ink);
+}
+
+.sheet-search:focus {
+  outline: none;
+  border-color: var(--muted);
+}
+
+.sheet-foot {
+  flex: none;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.output {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.output-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 0;
+}
+
+.output-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.out-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 16px;
+  font: 400 12px/1.5 var(--font-mono);
+  color: var(--body);
+}
+
+.out-line:hover {
+  background: var(--wash-soft);
+}
+
+.out-line .dot {
+  align-self: center;
+}
+
+.out-line.attention .out-message {
+  color: var(--attention);
+}
+
+.out-line.gap {
+  justify-content: center;
+  padding: 8px 16px;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.out-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.out-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.out-tag {
+  margin-right: 8px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--virgil-fill);
+  font-size: 10.5px;
+  color: var(--virgil-text);
+}
+
+.out-exc summary {
+  font-size: 11px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.out-exc pre {
+  margin: 4px 0 6px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border-radius: 8px;
+  background: var(--wash);
+  font: 400 11.5px/1.5 var(--font-mono);
+  color: var(--body);
+}
+
+.out-meta {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  max-width: 34%;
+}
+
+.out-id {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.out-meta .server-logger {
+  max-width: none;
+}
+
+.output-waiting {
+  position: absolute;
+  bottom: 50px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--ink);
+  font: 500 12px/30px var(--font-ui);
+  color: var(--on-primary);
+  box-shadow: var(--shadow-float);
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .sheet {
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: calc(100vw - 16px);
+  }
+
+  .out-meta {
+    display: none;
+  }
+}
+
 .health-card {
   padding: 4px 14px;
 }

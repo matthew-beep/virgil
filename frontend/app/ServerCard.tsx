@@ -1,21 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 
 import { useConversations } from "@/hooks/useConversations";
 import { useMonitorFeed, type FeedLine, type RunningJob } from "@/hooks/useMonitorFeed";
 
 import { liveLabel } from "./liveLabel";
 import Rise from "./Rise";
+import ServerSheet from "./ServerSheet";
 
 // How many of the newest lines Home shows; the Server sheet has the rest.
 const TAIL = 8;
 
 // Home's view of the backend, live (docs/specs/Monitor.md §13 "Home tail"):
 // what's running right now, then the last few server lines. The feed is open
-// while Home is mounted and the tab visible.
+// while Home is mounted and the tab visible; the Server sheet reads the same one.
 export default function ServerCard() {
   const feed = useMonitorFeed();
+  const [sheetOpen, setSheetOpen] = useState(false);
   const tail = feed.lines.slice(-TAIL);
 
   return (
@@ -46,14 +49,20 @@ export default function ServerCard() {
         )}
         {tail.length ? (
           <ol className="server-lines" aria-live="off">
-            {tail.map((line, i) => (
-              <Line key={feed.lines.length - tail.length + i} line={line} />
+            {tail.map((line) => (
+              <Line key={line.seq} line={line} />
             ))}
           </ol>
         ) : (
           <p className="server-empty">{feed.connected ? "Nothing logged yet." : "Waiting for the server…"}</p>
         )}
+        <div className="server-foot">
+          <button type="button" className="btn" onClick={() => setSheetOpen(true)}>
+            Expand logs
+          </button>
+        </div>
       </Rise>
+      <ServerSheet feed={feed} open={sheetOpen} onOpenChange={setSheetOpen} />
     </section>
   );
 }
