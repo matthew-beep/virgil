@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
 from app import db, event_log, jobs, monitor
-from app.api import agents, chat, conversations, health, model
+from app.api import agents, chat, conversations, health, icons, model
 from app.api import monitor as monitor_api
 # Aliased: app.events (the SSE event types) and app.jobs (the job machinery)
 # share these names.
@@ -89,6 +89,7 @@ api.include_router(chat.router)
 api.include_router(conversations.router)
 api.include_router(events_api.router)
 api.include_router(health.router)
+api.include_router(icons.router)
 api.include_router(jobs_api.router)
 api.include_router(model.router)
 api.include_router(monitor_api.router)

@@ -30,6 +30,8 @@ export type ApiClient = {
   json<T>(path: string, options?: RequestOptions): Promise<T>;
   // For 2xx responses with no body (204).
   send(path: string, options?: RequestOptions): Promise<void>;
+  // The full URL of a path, for what the browser fetches itself (an <img src>).
+  url(path: string): string;
 };
 
 // The backend answered with a non-2xx status. `detail` is FastAPI's error message.
@@ -98,6 +100,9 @@ export function createApiClient({ baseUrl, fetch: fetchImpl = fetch }: ApiClient
     },
     async send(path: string, options?: RequestOptions) {
       await checked(path, options);
+    },
+    url(path: string) {
+      return `${baseUrl}${path}`;
     },
   };
 }

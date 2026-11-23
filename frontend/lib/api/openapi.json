@@ -422,6 +422,48 @@
         }
       }
     },
+    "/api/icons/{host}": {
+      "get": {
+        "tags": [
+          "icons"
+        ],
+        "summary": "Site Icon",
+        "operationId": "site_icon_api_icons__host__get",
+        "parameters": [
+          {
+            "name": "host",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Host"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The site's icon",
+            "content": {
+              "image/png": {},
+              "image/x-icon": {}
+            }
+          },
+          "404": {
+            "description": "No icon, or not a host this user has cited"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/jobs/{job_id}/stream": {
       "get": {
         "tags": [

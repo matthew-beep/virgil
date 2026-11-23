@@ -17,6 +17,7 @@ from sqlalchemy import (
     ForeignKey,
     Identity,
     Index,
+    LargeBinary,
     MetaData,
     Text,
     UniqueConstraint,
@@ -219,3 +220,24 @@ class LogEvent(Base):
     request_id: Mapped[str | None]
     # The event's own fields (spec §4).
     data: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+
+
+class SiteIcon(Base):
+    """A site's icon, shown next to its citations. Shared by every user: an icon
+    is public, and a host only ever reaches here once someone has cited it.
+
+    See app/site_icons.py and docs/specs/agents/"Web Search Agent.md" §6.1. A
+    row with no image is a miss (no icon found), kept so we don't ask again
+    straight away.
+    """
+
+    __tablename__ = "site_icons"
+
+    # Lowercase, without "www." (the same form the frontend asks for).
+    host: Mapped[str] = mapped_column(primary_key=True)
+    image: Mapped[bytes | None] = mapped_column(LargeBinary)
+    content_type: Mapped[str | None]
+    # When the image we hold was downloaded.
+    fetched_at: Mapped[datetime | None]
+    # Until then, answer from this row; after it, try the icon services again.
+    check_after: Mapped[datetime]
