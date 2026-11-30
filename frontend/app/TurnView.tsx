@@ -59,6 +59,9 @@ export default function TurnView({
           <span className="meta">
             {timeline ? `${when(timeline.created_at)} · ${timeline.type}` : "Turn"} · job {jobId.slice(0, 8)}
           </span>
+          <Link className="turn-view-link" href={`/jobs/${jobId}`}>
+            Open job page
+          </Link>
           {timeline?.conversation_id ? (
             <Link className="turn-view-link" href={`/c/${timeline.conversation_id}`}>
               Open conversation
@@ -108,7 +111,8 @@ export default function TurnView({
   );
 }
 
-function Entry({ entry, offset }: { entry: TimelineEntry; offset: number }) {
+// One timeline row; the job page's Raw timeline and Logs tabs use it too.
+export function Entry({ entry, offset }: { entry: TimelineEntry; offset: number }) {
   const tone = levelTone(entry.level);
   return (
     <li className={`tl-row ${entry.source} ${tone}`}>

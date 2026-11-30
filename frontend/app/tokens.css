@@ -52,6 +52,13 @@
   --done-wash: rgba(91, 196, 138, 0.12);
   --attention: #F07A6E;
   --attention-wash: rgba(240, 122, 110, 0.12);
+  --slow: #E0B566; /* a call over the slow mark: amber, not alarm */
+  --slow-wash: rgba(224, 181, 102, 0.12);
+
+  /* A turn's stages (app/jobs): agents, the orchestrator's decisions, the reply */
+  --stage-agent: #7FA0CF;
+  --stage-decision: #CFC8BA;
+  --stage-reply: var(--done);
 
   /* The ring's blocks */
   --ring-fill: rgba(255, 255, 255, 0.04);
@@ -163,6 +170,11 @@
   --done-wash: rgba(63, 122, 69, 0.12);
   --attention: #9E3626;
   --attention-wash: rgba(158, 54, 38, 0.12);
+  --slow: #8A5A0E;
+  --slow-wash: rgba(138, 90, 14, 0.12);
+
+  --stage-agent: #4A6C9E;
+  --stage-decision: #8E8676;
 
   --ring-fill: rgba(40, 32, 20, 0.054);
   --ring-line: rgba(40, 32, 20, 0.135);
