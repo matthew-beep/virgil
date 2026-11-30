@@ -39,7 +39,7 @@ export default function HomeView() {
       <HomeHeader now={<NowChip feed={feed} />} />
       <HomeNow feed={feed} turns={turns.data ?? []} />
       <div className="home-grid">
-        <HomeTurns query={turns} />
+        <HomeTurns query={turns} feed={feed} />
         <HomeIssues feed={feed} turns={turns.data ?? []} />
         <HealthStatus />
         <RecentRing />

@@ -827,38 +827,10 @@ label:has(input:focus-visible) {
   background: var(--attention);
 }
 
-/* Home's Turns (HomeTurns.tsx): full width, a bar needs room. */
+/* Home's turns (HomeTurns.tsx): what happened, in words. The row opens the
+   conversation; the Details key at its end is set apart so the two read as two. */
 .home-turns {
   flex: none;
-}
-
-.home-turns-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.home-key {
-  display: inline-block;
-  width: 9px;
-  height: 5px;
-  margin-left: 6px;
-  border-radius: 2px;
-  background: var(--stage-agent);
-}
-
-.home-key.decision {
-  background: var(--stage-decision);
-}
-
-.home-key.reply {
-  background: var(--stage-reply);
-}
-
-.home-key.fail {
-  width: 3px;
-  height: 10px;
-  background: var(--attention);
 }
 
 .home-turns-card {
@@ -872,20 +844,30 @@ label:has(input:focus-visible) {
 }
 
 .home-turn {
-  display: grid;
-  grid-template-columns: 12px minmax(0, 1fr) minmax(90px, 180px) 60px 48px;
-  gap: 14px;
+  display: flex;
   align-items: center;
-  min-height: 46px;
-  padding: 4px 12px;
+  gap: 8px;
+  padding-right: 4px;
   border-radius: var(--r-well);
-  color: inherit;
-  text-decoration: none;
   transition: background var(--t-hover) var(--ease);
 }
 
 .home-turn:hover {
   background: var(--wash-soft);
+}
+
+.home-turn-open {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  min-height: 56px;
+  padding: 6px 6px 6px 12px;
+  border-radius: var(--r-well);
+  color: inherit;
+  text-decoration: none;
 }
 
 .home-turn-status {
@@ -897,7 +879,7 @@ label:has(input:focus-visible) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .home-turn-title {
@@ -913,33 +895,51 @@ label:has(input:focus-visible) {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 14px;
+  font-weight: 500;
   color: var(--ink);
 }
 
-.home-turn-name.gone {
-  color: var(--muted);
+.home-turn-name.untitled {
   font-style: italic;
+  color: var(--muted);
 }
 
-.home-turn-ms {
-  text-align: right;
-  font: 400 12px/1 var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--body);
+.home-turn-name.live {
+  color: var(--virgil-text);
+}
+
+.home-turn-did {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--muted);
 }
 
 .home-turn-when {
   text-align: right;
 }
 
-@media (max-width: 640px) {
-  .home-turn {
-    grid-template-columns: 12px minmax(0, 1fr) 56px;
-  }
+/* Its own key: outlined, labelled, a 44 px target. */
+.btn.home-turn-details {
+  flex: none;
+  min-width: 44px;
+  height: 44px;
+  gap: 7px;
+  padding: 0 12px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--body);
+  text-decoration: none;
+}
 
-  .home-turn-bar,
-  .home-turn-when,
-  .home-turns-key {
+.btn.home-turn-details:hover {
+  background: var(--raised-key);
+  color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .home-turn-details-text {
     display: none;
   }
 }
