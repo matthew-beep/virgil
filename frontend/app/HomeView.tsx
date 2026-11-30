@@ -34,14 +34,12 @@ export default function HomeView() {
   }, [signature, refetch]);
 
   return (
-    <div className="stage scrolls">
+    <div className="stage scrolls home">
       <HomeHeader now={<NowChip feed={feed} />} />
       <HomeNow feed={feed} turns={turns.data ?? []} />
-      <div className="home-row">
+      <div className="home-grid">
         <HomeTurns query={turns} />
         <HomeIssues feed={feed} turns={turns.data ?? []} />
-      </div>
-      <div className="home-row">
         <HealthStatus />
         <RecentRing />
         <ServerCard feed={feed} />
