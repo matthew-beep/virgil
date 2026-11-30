@@ -8,7 +8,7 @@ import { useTurns } from "@/hooks/useTurns";
 import HealthStatus from "./HealthStatus";
 import HomeHeader from "./HomeHeader";
 import HomeIssues from "./HomeIssues";
-import HomeNow from "./HomeNow";
+import HomeNow, { NowChip } from "./HomeNow";
 import HomeTurns from "./HomeTurns";
 import RecentRing from "./RecentRing";
 import ServerCard from "./ServerCard";
@@ -17,7 +17,7 @@ import ServerCard from "./ServerCard";
 // burst of steps is one request (as the turn view does).
 const SETTLE_MS = 400;
 
-// Home: what's running now, the latest turns, and the rest. Its one Monitor
+// Home (canvas board G2): what's running, then two rows of three. Its one Monitor
 // feed (docs/specs/Monitor.md §4) is opened here and shared: the running card,
 // the turns list and the Server card all read it.
 export default function HomeView() {
@@ -35,13 +35,15 @@ export default function HomeView() {
 
   return (
     <div className="stage scrolls">
-      <HomeHeader />
+      <HomeHeader now={<NowChip feed={feed} />} />
       <HomeNow feed={feed} turns={turns.data ?? []} />
-      <HomeTurns query={turns} />
-      <div className="home-grid">
+      <div className="home-row">
+        <HomeTurns query={turns} />
+        <HomeIssues feed={feed} turns={turns.data ?? []} />
+      </div>
+      <div className="home-row">
         <HealthStatus />
         <RecentRing />
-        <HomeIssues feed={feed} turns={turns.data ?? []} />
         <ServerCard feed={feed} />
       </div>
     </div>

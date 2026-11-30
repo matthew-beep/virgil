@@ -13,24 +13,43 @@ import { liveLabel } from "./liveLabel";
 import Rise from "./Rise";
 import { seconds } from "./serverFormat";
 
-// Home's top card (canvas "Virgil — Events log refinement", board E · Home):
-// the turn running right now, or one quiet line when nothing is. "Waiting on
-// you" joins it in Job view step 5.
+// What's running (canvas "Virgil — Events log refinement", board G2): while
+// a turn runs, a card above Home's rows; otherwise a chip in the header.
+// "Waiting on you" joins them in Job view step 5.
+
+// Replies only: a title or summary job isn't something you'd watch.
+function watched(feed: MonitorFeed) {
+  return feed.running.find((j) => j.job_type === "chat_reply") ?? feed.running[0];
+}
+
 export default function HomeNow({ feed, turns }: { feed: MonitorFeed; turns: Turn[] }) {
-  // Replies only: a title or summary job isn't something you'd watch.
-  const job = feed.running.find((j) => j.job_type === "chat_reply") ?? feed.running[0];
-  if (!job) {
-    return (
-      <Rise className="card home-now quiet">
-        <span className="dot done" aria-hidden="true" />
-        <span className="home-now-quiet">{feed.connected ? "Nothing running." : "Connecting…"}</span>
-        <Link className="btn primary" href="/c/new">
-          New chat
-        </Link>
-      </Rise>
-    );
-  }
+  const job = watched(feed);
+  if (!job) return null;
   return <Running job={job} turn={turns.find((t) => t.job_id === job.job_id)} others={feed.running.length - 1} />;
+}
+
+// The header's chip: "Nothing running" and New chat, or how many are running
+// (the card below says which).
+export function NowChip({ feed }: { feed: MonitorFeed }) {
+  const job = watched(feed);
+  return (
+    <span className="now-chip">
+      {job ? (
+        <>
+          <span className="trace-pulse small" aria-hidden="true" />
+          <span className="now-chip-text">{feed.running.length} running</span>
+        </>
+      ) : (
+        <>
+          <span className="dot done" aria-hidden="true" />
+          <span className="now-chip-text">{feed.connected ? "Nothing running" : "Connecting…"}</span>
+        </>
+      )}
+      <Link className="btn primary now-chip-key" href="/c/new">
+        New chat
+      </Link>
+    </span>
+  );
 }
 
 function Running({ job, turn, others }: { job: RunningJob; turn?: Turn; others: number }) {
