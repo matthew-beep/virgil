@@ -10,6 +10,8 @@ export type EventFilters = {
   job_id?: string;
   request_id?: string;
   text?: string;
+  // At or after this time (ISO, with an offset).
+  since?: string;
   // Rows with no user: a crash before auth ran.
   include_unowned?: boolean;
   // Older than this event's id: the next page.

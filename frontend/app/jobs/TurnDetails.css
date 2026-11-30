@@ -1,0 +1,198 @@
+/* Details (TurnDetails.tsx): a turn's execution story in a panel over Home.
+   docs/specs/Monitor.md §13.1. The stage cards and call rows are the job page's
+   (JobView.css); this file is the panel and its own parts. */
+
+.details-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.details-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: rgba(10, 9, 8, 0.28);
+  cursor: default;
+  animation: details-fade var(--t-panel) var(--ease);
+}
+
+.details {
+  position: absolute;
+  top: var(--frame);
+  right: var(--frame);
+  bottom: var(--frame);
+  width: min(560px, calc(100vw - 2 * var(--frame)));
+  overflow: hidden auto;
+  border-radius: var(--r-side);
+  background: var(--bubble);
+  box-shadow: var(--shadow-float);
+  outline: none;
+  animation: details-in var(--t-panel) var(--ease);
+}
+
+@keyframes details-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+
+@keyframes details-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .details,
+  .details-backdrop {
+    animation: none;
+  }
+}
+
+.details-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 32px;
+  padding: 0;
+}
+
+.details-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px 22px 26px;
+}
+
+.details-status {
+  padding-right: 44px;
+}
+
+.details-status.live {
+  color: var(--virgil-text);
+}
+
+.details-status.attention {
+  color: var(--attention);
+}
+
+.details-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.details-title {
+  margin: 0;
+  font: 400 26px/1.15 var(--font-serif);
+  letter-spacing: -0.01em;
+}
+
+.details-did {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--body);
+}
+
+.details-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--attention);
+}
+
+.details-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.details-actions .btn {
+  text-decoration: none;
+}
+
+.details-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.details-stages {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Inside the panel the stage cards sit on the panel, not on the art. */
+.details .job-stage {
+  background: var(--wash-soft);
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+.details .job-item {
+  grid-template-columns: 10px 92px minmax(0, 1fr) 60px;
+}
+
+/* The picked call, under its row. */
+.details-call {
+  margin: 2px 6px 8px 30px;
+  padding: 10px 12px;
+  border-radius: var(--r-well);
+  background: var(--wash-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--body);
+}
+
+.details-call p {
+  margin: 0 0 8px;
+}
+
+.details-call dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 12px;
+}
+
+.details-call dl > div {
+  display: contents;
+}
+
+.details-call dt {
+  color: var(--muted);
+}
+
+.details-call dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.details-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.details-lines-box {
+  align-self: stretch;
+  max-height: 340px;
+  overflow: auto;
+  padding: 6px 0;
+  border-radius: var(--r-well);
+  background: var(--wash-soft);
+  box-shadow: var(--sink);
+}
+
+.details-empty {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}

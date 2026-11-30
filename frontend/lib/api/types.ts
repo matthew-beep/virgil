@@ -465,6 +465,72 @@ export interface components {
             ctx_max: number | null;
         };
         /**
+         * Stage
+         * @description A decision, an agent's run, the reply, or summarizing (app/stages.py).
+         */
+        Stage: {
+            /** N */
+            n: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "decision" | "agent" | "reply" | "summary";
+            /** Name */
+            name: string;
+            /** Start Ms */
+            start_ms: number;
+            /** Ms */
+            ms: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "error" | "running" | "cancelled";
+            /** Next Action */
+            next_action: string | null;
+            /** Confidence */
+            confidence: number | null;
+            /** Llm Calls */
+            llm_calls: number;
+            /** Tool Calls */
+            tool_calls: number;
+            /** Failed */
+            failed: number;
+            /** Skipped */
+            skipped: number;
+            /** Items */
+            items: components["schemas"]["StageItem"][];
+        };
+        /**
+         * StageItem
+         * @description One call within a stage: a model call, a tool call, or one of the reply's events.
+         */
+        StageItem: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "llm" | "tool" | "event";
+            /** Name */
+            name: string;
+            /** End Ms */
+            end_ms: number;
+            /** Ms */
+            ms: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "error" | "skipped";
+            /** Error */
+            error: string | null;
+            /** Data */
+            data: {
+                [key: string]: unknown;
+            };
+        };
+        /**
          * TimelineEntry
          * @description An event, a step (decision_log row) or a server line.
          */
@@ -522,6 +588,8 @@ export interface components {
             finished_at: string | null;
             /** Entries */
             entries: components["schemas"]["TimelineEntry"][];
+            /** Stages */
+            stages: components["schemas"]["Stage"][];
         };
         /**
          * TurnOut
@@ -565,6 +633,36 @@ export interface components {
             ttft_ms: number | null;
             /** Gen Per Sec */
             gen_per_sec: number | null;
+            /** Stages */
+            stages: components["schemas"]["TurnStage"][];
+        };
+        /**
+         * TurnStage
+         * @description A stage for the turns list: its bar, and where its calls failed.
+         */
+        TurnStage: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "decision" | "agent" | "reply" | "summary";
+            /** Name */
+            name: string;
+            /** Start Ms */
+            start_ms: number;
+            /** Ms */
+            ms: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "error" | "running" | "cancelled";
+            /** Next Action */
+            next_action: string | null;
+            /** Tool Calls */
+            tool_calls: number;
+            /** Fail Ms */
+            fail_ms: number[];
         };
         /** TurnTool */
         TurnTool: {

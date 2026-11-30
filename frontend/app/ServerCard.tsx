@@ -3,32 +3,37 @@
 import Link from "next/link";
 import { useState } from "react";
 
-import { useConversations } from "@/hooks/useConversations";
-import { useMonitorFeed, type FeedLine, type RunningJob } from "@/hooks/useMonitorFeed";
+import type { FeedLine, MonitorFeed } from "@/hooks/useMonitorFeed";
 
-import { liveLabel } from "./liveLabel";
+import { formatWhen } from "./formatWhen";
 import Rise from "./Rise";
 import { clock, levelTone } from "./serverFormat";
 import ServerSheet, { type SheetTab } from "./ServerSheet";
 
-// How many of the newest lines Home shows; the Server sheet has the rest.
-const TAIL = 8;
+// What the buffer holds, counted: lines in the last minute, warnings and
+// errors, and since when. The header's logs icon reads the same.
+export function bufferCounts(feed: MonitorFeed) {
+  const lines = feed.lines.filter((l) => l.type === "log");
+  const now = Date.now();
+  return {
+    perMinute: lines.filter((l) => now - Date.parse(l.at) < 60_000).length,
+    warnings: lines.filter((l) => l.level === "WARNING").length,
+    errors: lines.filter((l) => l.level === "ERROR" || l.level === "CRITICAL").length,
+    since: lines[0]?.at ?? null,
+    latest: [...lines].reverse().find((l) => l.level !== "INFO") ?? null,
+  };
+}
 
 // Home's view of the backend, live (docs/specs/Monitor.md §13 "Home tail"):
 // what's running right now, then the last few server lines. The feed is open
-// while Home is mounted and the tab visible; the Server sheet reads the same one.
-export default function ServerCard() {
-  const feed = useMonitorFeed();
+// while Home is mounted and the tab visible (HomeView owns it); the Server sheet
+// reads the same one.
+export default function ServerCard({ feed }: { feed: MonitorFeed }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [tab, setTab] = useState<SheetTab>("output");
   // The turn picked in the sheet, kept while it's closed.
   const [focus, setFocus] = useState<string | null>(null);
-  const openTurn = (jobId: string) => {
-    setTab("turns");
-    setFocus(jobId);
-    setSheetOpen(true);
-  };
-  const tail = feed.lines.slice(-TAIL);
+  const counts = bufferCounts(feed);
 
   return (
     <section className="section server-section" aria-labelledby="server">
@@ -48,27 +53,37 @@ export default function ServerCard() {
           )}
         </span>
       </div>
-      <Rise className="card server-card">
-        {feed.running.length > 0 && (
-          <ul className="server-running">
-            {feed.running.map((job) => (
-              <Running key={job.job_id} job={job} onOpen={() => openTurn(job.job_id)} />
-            ))}
-          </ul>
-        )}
-        {tail.length ? (
-          <ol className="server-lines" aria-live="off">
-            {tail.map((line) => (
-              <Line key={line.seq} line={line} />
-            ))}
+      <Rise className="card server-card summary">
+        <dl className="server-counts">
+          <div>
+            <dt>Lines / min</dt>
+            <dd>{counts.perMinute}</dd>
+          </div>
+          <div>
+            <dt>Warnings</dt>
+            <dd className={counts.warnings ? "warning" : ""}>{counts.warnings}</dd>
+          </div>
+          <div>
+            <dt>Errors</dt>
+            <dd className={counts.errors ? "attention" : ""}>{counts.errors}</dd>
+          </div>
+        </dl>
+        {counts.latest && (
+          <ol className="server-lines" aria-label="The latest warning">
+            <Line line={{ ...counts.latest, seq: -1 }} />
           </ol>
-        ) : (
-          <p className="server-empty">{feed.connected ? "Nothing logged yet." : "Waiting for the server…"}</p>
         )}
         <div className="server-foot">
-          <button type="button" className="btn" onClick={() => setSheetOpen(true)}>
-            Expand logs
+          <span className="meta server-since">{counts.since ? `Counted since ${formatWhen(counts.since)}` : feed.connected ? "Nothing logged yet" : "Waiting for the server…"}</span>
+          <button type="button" className="server-sheet-key" onClick={() => {
+            setTab("events");
+            setSheetOpen(true);
+          }}>
+            Events &amp; turns
           </button>
+          <Link className="btn" href="/logs">
+            All server logs
+          </Link>
         </div>
       </Rise>
       <ServerSheet
@@ -84,25 +99,6 @@ export default function ServerCard() {
   );
 }
 
-function Running({ job, onOpen }: { job: RunningJob; onOpen: () => void }) {
-  const title = useConversations().data?.find((c) => c.id === job.conversation_id)?.title;
-  const name = title ?? (job.job_type === "chat_reply" ? "New conversation" : job.job_type);
-  return (
-    <li className="server-job">
-      <span className="trace-pulse small" aria-hidden="true" />
-      {job.conversation_id ? (
-        <Link className="server-job-title" href={`/c/${job.conversation_id}`}>
-          {name}
-        </Link>
-      ) : (
-        <span className="server-job-title">{name}</span>
-      )}
-      <button type="button" className="server-job-now" title="Open this turn" onClick={onOpen}>
-        {liveLabel(job.steps, job.status)}
-      </button>
-    </li>
-  );
-}
 
 export function Line({ line }: { line: FeedLine }) {
   if (line.type === "gap") {

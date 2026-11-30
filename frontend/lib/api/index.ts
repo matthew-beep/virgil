@@ -41,4 +41,7 @@ export type EventPage = Schemas["EventPage"];
 export type Turn = Schemas["TurnOut"];
 export type Timeline = Schemas["TimelineOut"];
 export type TimelineEntry = Schemas["TimelineEntry"];
+export type Stage = Schemas["Stage"];
+export type StageItem = Schemas["StageItem"];
+export type TurnStage = Schemas["TurnStage"];
 export type Agent = Schemas["AgentOut"];

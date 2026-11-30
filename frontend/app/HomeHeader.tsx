@@ -1,16 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
-import { useConversations } from "@/hooks/useConversations";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { useServiceStatuses } from "./HealthStatus";
 import Rise from "./Rise";
 import { useStepAway } from "./StepAway";
 
-// Home's title, today's date, and one status line.
-export default function HomeHeader() {
-  const count = useConversations().data?.length;
+// Home's title, today's date, and one status line. `now` is what's running
+// (HomeNow's chip), beside it; `end` sits in the corner (the logs icon).
+export default function HomeHeader({ now, end }: { now?: ReactNode; end?: ReactNode }) {
   const services = useServiceStatuses();
   const ok = services.filter((s) => s.status === "ok").length;
   const { stepAway } = useStepAway();
@@ -31,8 +29,8 @@ export default function HomeHeader() {
         <h1 className="screen-title">Home</h1>
       </div>
       <span className="screen-head-side">
+        {now}
         <span className="status-line">
-          {count !== undefined && `${count} ${count === 1 ? "CONVERSATION" : "CONVERSATIONS"} · `}
           {ok} OF {services.length} SERVICES OK
         </span>
         <button type="button" className="btn step-away-key" onClick={stepAway}>
@@ -41,6 +39,7 @@ export default function HomeHeader() {
           </svg>
           Step away
         </button>
+        {end}
       </span>
     </Rise>
   );

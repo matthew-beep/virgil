@@ -64,3 +64,25 @@ function Item({ name, status }: { name: string; status?: string }) {
     </li>
   );
 }
+
+// The same, as one row of chips (Home's right column, Monitor §13.1): it only
+// needs room when something's down, and then that chip says so.
+export function HealthChips() {
+  const services = useServiceStatuses();
+  return (
+    <Rise className="card health-chips" aria-label="Services">
+      <ul className="health-chip-list" aria-live="polite">
+        {services.map((s) => {
+          const tone = s.status === undefined ? "" : s.status === "ok" ? "done" : "attention";
+          return (
+            <li key={s.name} className={`health-chip ${tone}`} title={s.status ?? "checking"}>
+              <span className={`dot ${tone}`} aria-hidden="true" />
+              {s.name}
+              {s.status !== undefined && s.status !== "ok" && <span className="health-chip-status">{s.status}</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </Rise>
+  );
+}
