@@ -41,6 +41,24 @@ Known bugs and small fixes, grouped by area. Check an item off once the fix is i
 - [ ] **Too many open streams stall every tab (dev)**: over HTTP/1.1 Chrome allows 6 connections per host, shared across tabs, and each tab following a reply holds one to `localhost:8000` until `end`. With 6 in use, every other backend request queues, so a new tab sits on "Loading…" until a reply finishes (reproduced with Playwright: 6 tabs following one reply, a 7th loaded only after ~20s, when it ended). Fix: `useChat` closes the stream while the tab is hidden (`visibilitychange`) and rejoins from the start when it's visible again. A local HTTP/2 proxy (Caddy) removes the limit outright; deployed, the HTTP/2 reverse proxy already does.
 - [x] **Job body isn't closed explicitly**: if `_run` exited while the body was paused at a `yield`, the generator was left for garbage collection to close. Now the loop runs inside `contextlib.aclosing(body)`, which the partial save in `run_turn`'s `finally` relies on.
 
+## Monitor
+
+- [ ] **A closed log stream locks up the backend**: seen Nov 25, 2026, soon after the backend started with Home open. The backend logged `asyncio  socket.send() raised exception.` about 14,000 times a second, all tagged with one request that never finished, and stopped answering everything (`/api/model` timed out, so status checks showed timeouts and "unknown"). Only a restart cleared it. Not reproduced yet; the likely chain, from the code:
+  1. A page's `/api/monitor/stream` with the `log` topic loses its client (a reload, navigating away, an HMR refresh).
+  2. The stream sends its next message, the socket is gone, and asyncio logs that warning.
+  3. `MonitorHandler` turns the warning into a `log` message and `publish` puts it on the same stream's queue (§5, §6).
+  4. `subscribe` takes it straight off. `queue.get()` on a non-empty queue returns without yielding to the event loop, so the stream never yields. The send fails again, and the warning repeats.
+  5. Because the loop never gets a turn, uvicorn never runs `connection_lost`, the stream never learns its client left, and no other request is served.
+
+  **Design gap**: the hub feeds the server's log lines to the very streams whose sending can produce log lines, and nothing stops a stream's own lines from coming back to it. §5's "a stream that stops reading loses messages, never slowing the caller" assumes a stuck stream is idle, but this one spins without yielding. The spec should state the rule: a line logged while sending to a monitor stream never goes back to the live streams (it still reaches the terminal and the log file).
+
+  **Fix options**, smallest first:
+  - Drop asyncio's `socket.send() raised exception.` in `MonitorHandler.emit`. This stops the one known loop and nothing else.
+  - `await asyncio.sleep(0)` after each `yield` in `subscribe`, so the loop gets a turn and the disconnect is noticed whatever is queued.
+  - A context variable set while a monitor stream is sending (like `request_context.request_id`); `MonitorHandler` doesn't publish lines logged under it. This enforces the rule above for any line, not just this warning.
+
+  Likely the last two together, plus a test: a stream whose send fails must end and must not grow its own queue.
+
 ## Backend misc
 
 - [ ] **Two `/props` calls per reply**: `stream_chat` calls `get_context_size` and `_save_reply` calls `get_model_name`, each fetching `/props` with a new HTTP client. One fetch per turn would do.
