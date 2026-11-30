@@ -5,13 +5,13 @@ import { Suspense, useEffect } from "react";
 import { useMonitorFeed } from "@/hooks/useMonitorFeed";
 import { useTurns } from "@/hooks/useTurns";
 
-import HealthStatus from "./HealthStatus";
+import { HealthChips } from "./HealthStatus";
 import HomeHeader from "./HomeHeader";
 import HomeIssues from "./HomeIssues";
 import HomeNow, { NowChip } from "./HomeNow";
 import HomeTurns from "./HomeTurns";
 import TurnDetailsHost from "./jobs/TurnDetailsHost";
-import RecentRing from "./RecentRing";
+import LogsKey from "./LogsKey";
 import ServerCard from "./ServerCard";
 
 // Wait this long after the feed's last step before refetching the turns, so a
@@ -36,14 +36,16 @@ export default function HomeView() {
 
   return (
     <div className="stage scrolls home">
-      <HomeHeader now={<NowChip feed={feed} />} />
+      <HomeHeader now={<NowChip feed={feed} />} end={<LogsKey feed={feed} />} />
       <HomeNow feed={feed} turns={turns.data ?? []} />
       <div className="home-grid">
         <HomeTurns query={turns} feed={feed} />
-        <HomeIssues feed={feed} turns={turns.data ?? []} />
-        <HealthStatus />
-        <RecentRing />
-        <ServerCard feed={feed} />
+        {/* The right column: quiet, secondary (Monitor §13.1). RecentRing left Home. */}
+        <div className="home-rail">
+          <HomeIssues feed={feed} turns={turns.data ?? []} />
+          <ServerCard feed={feed} />
+          <HealthChips />
+        </div>
       </div>
       {/* Details for ?turn={id}, over Home (docs/specs/Monitor.md §13.1). */}
       <Suspense fallback={null}>

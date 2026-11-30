@@ -7,8 +7,8 @@ import Rise from "./Rise";
 import { useStepAway } from "./StepAway";
 
 // Home's title, today's date, and one status line. `now` is what's running
-// (HomeNow's chip), beside it.
-export default function HomeHeader({ now }: { now?: ReactNode }) {
+// (HomeNow's chip), beside it; `end` sits in the corner (the logs icon).
+export default function HomeHeader({ now, end }: { now?: ReactNode; end?: ReactNode }) {
   const services = useServiceStatuses();
   const ok = services.filter((s) => s.status === "ok").length;
   const { stepAway } = useStepAway();
@@ -39,6 +39,7 @@ export default function HomeHeader({ now }: { now?: ReactNode }) {
           </svg>
           Step away
         </button>
+        {end}
       </span>
     </Rise>
   );

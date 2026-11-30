@@ -284,7 +284,7 @@ Each step works and is tested on its own. 0 and 1 are independent; 2 needs 1; 3 
 7. **[Observability Agent](agents/Observability%20Agent.md)**, on §10.
 8. **Later**: agent stats (runs, p50 / p95, outcomes from `decision_log`); the agent characters; looking back by time in the UI (a time picker on events and turns).
 
-**Home redesign (§13.1)**. Frontend only first; the backend steps wait.
+**Home redesign (§13.1)**. Frontend only first; the backend steps wait. H1–H5 built Nov 29, 2026 (branch `job-view`).
 
 - H1. **Issues**: what needs a look, apart from what Virgil carried on from.
 - H2. **Details**: the panel over Home, from the timeline, reusing the job page's parts.
@@ -299,6 +299,7 @@ Each step works and is tested on its own. 0 and 1 are independent; 2 needs 1; 3 
 - **Which issues need a look.** §13.1's list is a first cut; failed decisions and rejected messages could go either way.
 - **The Server sheet**, once `/logs` exists: keep its Events and Turns tabs, fold them into `/logs`, or retire it.
 - **RecentRing**: off Home (§13.1). Somewhere else (the sidebar, Settings), or gone.
+- **Expected tool failures log at ERROR.** `virgil.tools` logs a failed tool call (a page answering 403) with `logger.exception`, so the log's error count and the header icon's red dot count failures Issues rightly calls "carried on". Likely fix: WARNING without the traceback for the expected kinds (`WebError`), ERROR for the unexpected. Backend; not done yet.
 - **Buffer and file sizes.** 1,000 lines and 7 days are guesses; revisit once in use.
 - **Endpoint name**: `/api/monitor/stream` (this spec) vs `/api/logs/stream` (the canvas note). Keeping `monitor`: it carries more than logs.
 - **A member's own lines.** Server lines are admin-only (§5, Users §4), so a member's turn view has no lines, even ones tagged with their own job. Showing those would need confidence that a job's lines never carry another user's data; not until a second user is real.

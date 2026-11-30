@@ -1072,13 +1072,18 @@ a.issue-quiet:hover {
   font-size: 11px;
 }
 
-@container (min-width: 600px) {
-  .home-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+/* The right column (board G8): issues, the server, the services, stacked. */
+.home-rail {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--column-gap);
+  align-items: start;
+}
 
-  .home-grid > .home-turns {
-    grid-column: 1 / -1;
+@container (min-width: 600px) {
+  .home-rail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1089,6 +1094,10 @@ a.issue-quiet:hover {
 
   .home-grid > .home-turns {
     grid-column: span 2;
+  }
+
+  .home-rail {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -3585,4 +3594,144 @@ a.issue-quiet:hover {
 .away-hint {
   font: 400 11px/1.4 var(--font-mono);
   color: var(--muted);
+}
+
+/* The Server card as a summary (ServerCard.tsx). */
+.server-card.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.server-counts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-well);
+  background: var(--wash-soft);
+  box-shadow: var(--sink);
+}
+
+.server-counts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+}
+
+.server-counts dt {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.server-counts dd {
+  margin: 0;
+  font: 400 17px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.server-counts dd.warning {
+  color: var(--slow);
+}
+
+.server-counts dd.attention {
+  color: var(--attention);
+}
+
+.server-card.summary .server-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0;
+}
+
+.server-since {
+  flex: 1;
+  min-width: 120px;
+}
+
+.server-sheet-key {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.server-card.summary .btn {
+  text-decoration: none;
+}
+
+/* Services as chips (HealthStatus.tsx). */
+.health-chips {
+  padding: 10px 12px;
+}
+
+.health-chip-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.health-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--wash);
+  font: 400 11.5px/1 var(--font-mono);
+  color: var(--body);
+}
+
+.health-chip.attention {
+  background: var(--attention-wash);
+  color: var(--attention);
+}
+
+.health-chip-status {
+  font-size: 10.5px;
+}
+
+/* The header's corner key to /logs (LogsKey.tsx). */
+.btn.logs-key {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--body);
+}
+
+.btn.logs-key:hover {
+  background: var(--raised-key);
+  color: var(--ink);
+}
+
+.logs-key-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--slow);
+  box-shadow: 0 0 0 2px var(--bubble);
+}
+
+.logs-key-dot.attention {
+  background: var(--attention);
 }
