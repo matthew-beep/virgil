@@ -1612,6 +1612,94 @@ a.issue-quiet:hover {
   opacity: 0.32;
 }
 
+/* The /logs page (logs/LogsView.tsx): the Output view, full height. */
+.logs-page {
+  gap: 14px;
+}
+
+.logs-head .screen-head-text {
+  gap: 10px;
+}
+
+.btn.logs-back {
+  align-self: flex-start;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.logs-marked {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border-radius: var(--r-well);
+  background: var(--virgil-fill);
+  font-size: 13px;
+  color: var(--body);
+}
+
+.logs-marked-band {
+  width: 3px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--virgil);
+}
+
+.logs-marked-text {
+  flex: 1;
+  min-width: 220px;
+}
+
+.logs-marked strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.logs-marked .btn {
+  text-decoration: none;
+}
+
+.logs-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* /logs: the marked turn's lines, banded; nothing else changes. */
+.out-line.marked {
+  background: var(--virgil-fill);
+  box-shadow: inset 3px 0 0 var(--virgil);
+}
+
+.output-levels {
+  display: inline-flex;
+  gap: 4px;
+}
+
+/* A run of Home's own requests, folded. */
+.out-fold-wrap {
+  list-style: none;
+}
+
+.out-fold {
+  width: 100%;
+  padding: 4px 16px 4px 92px;
+  border: 0;
+  background: none;
+  text-align: left;
+  font: italic 400 12px/1.5 var(--font-ui);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.out-fold:hover {
+  color: var(--body);
+}
+
 .out-id.pick {
   padding: 0;
   border: 0;
