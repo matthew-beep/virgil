@@ -7,6 +7,7 @@ import { useTurns } from "@/hooks/useTurns";
 
 import HealthStatus from "./HealthStatus";
 import HomeHeader from "./HomeHeader";
+import HomeIssues from "./HomeIssues";
 import HomeNow from "./HomeNow";
 import HomeTurns from "./HomeTurns";
 import RecentRing from "./RecentRing";
@@ -40,6 +41,7 @@ export default function HomeView() {
       <div className="home-grid">
         <HealthStatus />
         <RecentRing />
+        <HomeIssues feed={feed} turns={turns.data ?? []} />
         <ServerCard feed={feed} />
       </div>
     </div>

@@ -8,5 +8,7 @@ export const queryKeys = {
   // The Server sheet's event list, one cache entry per filter set.
   events: (filters: object) => ["events", filters] as const,
   turns: ["turns"] as const,
+  // Home's issues box: warnings and errors since a time.
+  issues: (since: string) => ["events", "issues", since] as const,
   timeline: (jobId: string) => ["turns", jobId, "timeline"] as const,
 };
