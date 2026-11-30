@@ -90,6 +90,7 @@ async def subscribe(user, topics, replay) -> AsyncIterator[dict]: ...
 - **A full queue** (a stalled tab): the message is dropped for that tab and counted; its next message is preceded by `{"type": "gap", "dropped": n}`. Other tabs and the turn are unaffected.
 - **Scoping** ([Users](Users.md) §4): `log` to admins only (the whole server's, belonging to no one). `event` to its owner; events with no owner to admins only, as `include_unowned`. `step` and `job` to the job's owner. Until roles exist, the one user is the admin.
 - **Threads**: `logging` can be called off the loop (SQLAlchemy, the default executor). Off the loop, `publish` hands off with `loop.call_soon_threadsafe`; the buffer and queues are only touched on the loop.
+- **Taking turns**: after each message it sends, replay included, a stream gives the loop a turn (`await asyncio.sleep(0)`), even with more queued. A send to a closed socket doesn't raise, and uvicorn only learns the client left on a turn of the loop, so a stream that sent its backlog without one could hold the whole backend.
 - **Registering**: `subscribe` registers, then snapshots the buffer and `replay()` with no await between, so a message lands in exactly one of them.
 - **Memory**: bounded. At most 1,000 buffered lines, plus up to 1,000 messages per open tab in the worst case.
 
@@ -107,6 +108,7 @@ async def subscribe(user, topics, replay) -> AsyncIterator[dict]: ...
 - **ids**: `request_id` and `job_id` from the contextvars at `emit`, as `ContextFilter` reads them. Lines from another thread have neither.
 - **`exc`**: the formatted traceback, cut to its last 4,000 characters, like `http.error`'s.
 - **Never raises, never recurses**: `emit` catches everything and calls `handleError`; the hub logs nothing.
+- **A stream's own lines stay off the streams**: a line logged while sending to a monitor stream (`request_context.monitor_stream`, set by `subscribe` in the stream's task) goes to the terminal and the file, never to the live streams. Otherwise it lands on that stream's own queue, and since a send to a closed socket logs `socket.send() raised exception.` each time, the stream never runs out of messages to send (Bugs and Fixes, Monitor).
 - **Not captured**: `print()`, and `fastapi dev`'s reloader process. The page says so.
 
 **Buffer**: the last 1,000 lines in memory (`deque(maxlen=1000)`), replayed to each new subscriber, so an idle page still shows recent lines. Gone on restart.

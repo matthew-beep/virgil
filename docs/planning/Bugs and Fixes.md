@@ -43,7 +43,7 @@ Known bugs and small fixes, grouped by area. Check an item off once the fix is i
 
 ## Monitor
 
-- [ ] **A closed log stream locks up the backend**: seen Nov 25, 2026, soon after the backend started with Home open. The backend logged `asyncio  socket.send() raised exception.` about 14,000 times a second, all tagged with one request that never finished, and stopped answering everything (`/api/model` timed out, so status checks showed timeouts and "unknown"). Only a restart cleared it. Not reproduced yet; the likely chain, from the code:
+- [x] **A closed log stream locks up the backend**: seen Nov 25, 2026, soon after the backend started with Home open. The backend logged `asyncio  socket.send() raised exception.` about 14,000 times a second, all tagged with one request that never finished, and stopped answering everything (`/api/model` timed out, so status checks showed timeouts and "unknown"). Only a restart cleared it. The chain, from the code:
   1. A page's `/api/monitor/stream` with the `log` topic loses its client (a reload, navigating away, an HMR refresh).
   2. The stream sends its next message, the socket is gone, and asyncio logs that warning.
   3. `MonitorHandler` turns the warning into a `log` message and `publish` puts it on the same stream's queue (§5, §6).
@@ -58,6 +58,10 @@ Known bugs and small fixes, grouped by area. Check an item off once the fix is i
   - A context variable set while a monitor stream is sending (like `request_context.request_id`); `MonitorHandler` doesn't publish lines logged under it. This enforces the rule above for any line, not just this warning.
 
   Likely the last two together, plus a test: a stream whose send fails must end and must not grow its own queue.
+
+  **Confirmed** (Nov 29) against the hub, with a stream whose sends fail as a closed socket's do: with 4 or more messages queued when the client goes, it spins forever and no other task runs; with 3 or fewer it empties its queue, waits, and ends. A live repro didn't trigger it: the backend runs on uvloop, which flushes writes after the task's turn, so it takes a race (a flush fails, then the stream's turn comes before `connection_lost`'s, with a backlog). Bursts of lines right after startup make that likeliest.
+
+  **Fixed** with the last two options: `subscribe` sets `request_context.monitor_stream` in its task and `MonitorHandler` doesn't publish lines logged under it (they still reach the terminal and the file), and `subscribe` gives the loop a turn after each message. Spec §5 "Taking turns", §6 "A stream's own lines stay off the streams". Tests: `test_a_line_logged_while_sending_a_stream_goes_to_the_file_only`, `test_a_stream_whose_sends_fail_doesnt_feed_itself_or_hold_the_loop` (both fail without the fix).
 
 ## Backend misc
 

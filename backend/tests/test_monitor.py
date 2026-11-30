@@ -258,6 +258,76 @@ def test_handler_never_raises():
     monitor.MonitorHandler().emit(record)  # getMessage fails: handleError, no exception
 
 
+@pytest.fixture
+def handled_log(monkeypatch):
+    """A logger with a MonitorHandler, and the lines it wrote to the file."""
+    written = []
+    monkeypatch.setattr(monitor, "_write_line", written.append)
+    log = logging.getLogger("virgil.test_monitor.sending")
+    log.setLevel(logging.INFO)
+    log.propagate = False
+    log.addHandler(handler := monitor.MonitorHandler(logging.INFO))
+    yield log, written
+    log.removeHandler(handler)
+
+
+def test_a_line_logged_while_sending_a_stream_goes_to_the_file_only(handled_log):
+    log, written = handled_log
+
+    async def go():
+        gen = await open_stream({"log"})
+        task = await started(gen)
+
+        async def sending():
+            request_context.monitor_stream.set(True)
+            log.warning("socket.send() raised exception.")
+
+        await asyncio.create_task(sending())
+        log.info("an ordinary line")
+        return await task
+
+    assert run(go())["message"] == "an ordinary line"
+    assert [w["message"] for w in written] == ["socket.send() raised exception.", "an ordinary line"]
+
+
+def test_a_stream_whose_sends_fail_doesnt_feed_itself_or_hold_the_loop(handled_log):
+    """The lockup in Bugs and Fixes: the client is gone, a few lines are
+    queued, and each send logs a warning, as asyncio does for a closed socket."""
+    log, _ = handled_log
+
+    async def go():
+        sends = 0
+        seen_by_other = None
+
+        async def stream():
+            nonlocal sends
+            async for _ in monitor.subscribe(ME, is_admin=True, topics=frozenset({"log"})):
+                sends += 1
+                log.warning("socket.send() raised exception.")
+                if sends > 100:
+                    return
+
+        async def other_request():
+            nonlocal seen_by_other
+            seen_by_other = sends
+
+        task = asyncio.create_task(stream())
+        await asyncio.sleep(0)  # registered and waiting
+        for i in range(5):
+            log.info("line %d", i)
+        asyncio.create_task(other_request())
+        await asyncio.sleep(0.05)
+        queued = monitor._subscribers.copy().pop().queue.qsize()
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        return sends, seen_by_other, queued
+
+    sends, seen_by_other, queued = run(go())
+    assert sends == 5  # the five lines, none of its own warnings
+    assert queued == 0
+    assert seen_by_other is not None and seen_by_other < 5  # got a turn mid-backlog
+
+
 # ---- Step 2: events, steps and jobs (spec §7–8) ----
 
 from app import event_log, jobs  # noqa: E402
