@@ -149,12 +149,19 @@ async def subscribe(
     Runs until the client disconnects (the generator is closed) or shutdown().
     Registering and taking the replay happen with no await between, so every
     message lands in exactly one of them.
+
+    Marks its task as a monitor stream's (request_context.monitor_stream), so
+    what's logged while sending stays off the live streams. After each message
+    it gives the loop a turn, even with more queued: sending to a closed
+    socket doesn't raise, and the disconnect is only noticed on a turn.
     """
+    request_context.monitor_stream.set(True)
     sub = Subscriber(user_id, is_admin, topics)
     _subscribers.add(sub)
     try:
         for message in _replay(sub, replay):
             yield message
+            await asyncio.sleep(0)
         while True:
             try:
                 async with asyncio.timeout(PING_S):
@@ -164,6 +171,7 @@ async def subscribe(
             if message is _STOP:
                 return
             yield message
+            await asyncio.sleep(0)
     finally:
         _subscribers.discard(sub)
 
@@ -331,7 +339,12 @@ def _write_line(message: dict) -> None:
 class MonitorHandler(logging.Handler):
     """Each log record becomes a `log` message (spec §6): live to open streams
     and into the log file. Added to the root logger and uvicorn's by
-    setup_logging(), at INFO like the terminal."""
+    setup_logging(), at INFO like the terminal.
+
+    A line logged while sending to a monitor stream goes to the file only: live,
+    it would land on that stream's own queue, and a send to a closed socket
+    logs a warning each time, so the stream would never run out of messages.
+    """
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
@@ -350,6 +363,7 @@ class MonitorHandler(logging.Handler):
                 "exc": exc,
             }
             _write_line(message)
-            publish(message)
+            if not request_context.monitor_stream.get():
+                publish(message)
         except Exception:
             self.handleError(record)

@@ -28,6 +28,11 @@ job_id: ContextVar[str | None] = ContextVar("job_id", default=None)
 # runs in the middleware's own task, so the middleware sees it afterwards, and a
 # job started from the request copies it. None before auth runs.
 user_id: ContextVar[UUID | None] = ContextVar("user_id", default=None)
+# Set by monitor.subscribe, in the task that reads and sends a monitor stream.
+# Lines logged there, such as asyncio's warning for a send to a closed socket,
+# never go back to the live streams: they'd feed the stream that caused them
+# (docs/specs/Monitor.md §6).
+monitor_stream: ContextVar[bool] = ContextVar("monitor_stream", default=False)
 
 logger = logging.getLogger("virgil.http")
 
