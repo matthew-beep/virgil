@@ -170,6 +170,23 @@ Steps aren't events: they go to the job's log and `decision_log`. `Job.publish` 
 
 "Highlight this job" anywhere on the page matches `job_id` **or** the job's `request_id`, for the same reason: the request's access line and `message.sent` carry only the request id.
 
+### 9.1 Stages
+
+The timeline also carries `stages`: the turn as the steps it took, for the job page and the bars in the turns list (canvas "Virgil — Events log refinement", board E). `app/stages.py`, pure, from the job's events alone: every `llm.call` names its caller (`decision`, an agent, `chat_reply`, `summarize`) and every `tool.call` its agent, each with its duration, so steps aren't needed.
+
+```json
+{"n": 2, "kind": "agent", "name": "github_agent", "start_ms": 4651, "ms": 44594, "status": "ok",
+ "next_action": null, "confidence": null, "llm_calls": 7, "tool_calls": 17, "failed": 0, "skipped": 4,
+ "items": [{"kind": "llm", "name": "github_agent", "end_ms": 6050, "ms": 1379, "status": "ok", "error": null, "data": {…}}, …]}
+```
+
+- **Kinds**: `decision` (one per orchestrator call; `next_action` and `confidence` from `decision.made`), `agent` (one per run: the same agent chosen twice is two stages), `reply` (its `llm.call`, then `reply.saved` / `.empty` / `.cut_short` / `.save_failed`), `summary`. `title` calls come after the turn and aren't a stage.
+- **Times**: ms from the job's `created_at`. A stage starts when its first call did (end less `total_ms`); the reply starts where the stage before it ended, since its first token lands before its `llm.call` does.
+- **Status**: `error` on a failed call (decision, agent or reply), a decision that didn't parse, or a reply that wasn't saved; `cancelled` for a reply cut short by stop. A stage that never finished ends as the job did: `running` (sized to now), `cancelled` or `error`.
+- **Skipped**: a tool call over the per-step limit ("Not run: …", app/agents/base.py) is `skipped`, not a failure, and not counted in `tool_calls`.
+- **While running**: after a decision, what it chose (an agent, or the reply) shows as a `running` stage before its first event lands. While deciding, nothing does: the decision's `llm.call` arrives only when it finishes.
+- **Turns list**: `GET /api/jobs` carries each turn's stages slim (no items; `fail_ms`, where its calls failed), built from the same events in one query for the page of jobs.
+
 ## 10. Shared queries (`app/observability.py`)
 
 The endpoints and the [Observability Agent](agents/Observability%20Agent.md)'s tools ask the same questions, so the queries live in one module and both are thin wrappers:

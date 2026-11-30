@@ -175,6 +175,56 @@ class TurnTool(BaseModel):
     latency_ms: int
 
 
+class StageItem(BaseModel):
+    """One call within a stage: a model call, a tool call, or one of the reply's events."""
+
+    kind: Literal["llm", "tool", "event"]
+    # The llm.call's name, the tool's, or the event's kind.
+    name: str
+    # When it finished, ms from the job's start.
+    end_ms: int
+    # How long it took; None where the event doesn't say.
+    ms: int | None
+    # skipped: a tool call over the per-step limit, not run.
+    status: Literal["ok", "error", "skipped"]
+    error: str | None
+    # The event's own fields: tokens, cache, timings.
+    data: dict
+
+
+class Stage(BaseModel):
+    """A decision, an agent's run, the reply, or summarizing (app/stages.py)."""
+
+    n: int
+    kind: Literal["decision", "agent", "reply", "summary"]
+    # The agent's name; "decision", "chat_reply" or "summarize" otherwise.
+    name: str
+    start_ms: int
+    ms: int
+    status: Literal["ok", "error", "running", "cancelled"]
+    # Decisions only: what it chose (an agent, "ask_user", or None to answer).
+    next_action: str | None
+    confidence: float | None
+    llm_calls: int
+    # Tool calls run; skipped ones are counted apart.
+    tool_calls: int
+    failed: int
+    skipped: int
+    items: list[StageItem]
+
+
+class TurnStage(BaseModel):
+    """A stage for the turns list: its bar, and where its calls failed."""
+
+    kind: Literal["decision", "agent", "reply", "summary"]
+    name: str
+    start_ms: int
+    ms: int
+    status: Literal["ok", "error", "running", "cancelled"]
+    next_action: str | None
+    fail_ms: list[int]
+
+
 class TurnOut(BaseModel):
     """One job in the turns list (GET /api/jobs), newest first."""
 
@@ -195,6 +245,7 @@ class TurnOut(BaseModel):
     # The reply call's timings, from its llm.call event.
     ttft_ms: int | None
     gen_per_sec: float | None
+    stages: list[TurnStage]
 
 
 class TimelineEntry(BaseModel):
@@ -222,6 +273,7 @@ class TimelineOut(BaseModel):
     created_at: datetime
     finished_at: datetime | None
     entries: list[TimelineEntry]
+    stages: list[Stage]
 
 
 class AgentToolOut(BaseModel):

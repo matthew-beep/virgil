@@ -15,11 +15,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import monitor
 from app.models import Conversation, DecisionLog, Job, LogEvent, Message
+from app.stages import build_stages, slim
 
 # A turn's question, cut here: enough to recognize it in a list.
 QUESTION_CHARS = 300
 # A turn's server lines are looked for this far either side of its job.
 LINES_MARGIN = timedelta(seconds=5)
+# The events a turn's stages are built from (app/stages.py).
+STAGE_EVENTS = (
+    "llm.call", "llm.first_token", "tool.call", "decision.made", "decision.failed",
+    "reply.saved", "reply.empty", "reply.cut_short", "reply.save_failed",
+)
 # record_event's log line for each event (app/event_log.py).
 EVENTS_LOGGER = "virgil.events"
 LEVELS = {"DEBUG": 10, "INFO": 20, "WARNING": 30, "ERROR": 40, "CRITICAL": 50}
@@ -125,6 +131,7 @@ async def turn_timeline(
         "created_at": job.created_at,
         "finished_at": job.finished_at,
         "entries": merge_timeline(events, steps, found_lines),
+        "stages": build_stages(job, events, datetime.now(UTC)),
     }
 
 
@@ -220,25 +227,32 @@ async def recent_turns(
             select(DecisionLog).where(DecisionLog.job_id.in_(job_ids)).order_by(DecisionLog.job_id, DecisionLog.round)
         )
     )
-    calls = list(
+    events = list(
         await session.scalars(
-            select(LogEvent).where(
-                LogEvent.job_id.in_(job_ids),
-                LogEvent.kind == "llm.call",
-                LogEvent.data["name"].astext == "chat_reply",
-            )
+            select(LogEvent)
+            .where(LogEvent.job_id.in_(job_ids), LogEvent.kind.in_(STAGE_EVENTS))
+            .order_by(LogEvent.at, LogEvent.id)
         )
     )
+    now = datetime.now(UTC)
     return [
-        summarize_turn(job, title, text, [s for s in steps if s.job_id == job.id], [c for c in calls if c.job_id == job.id])
+        summarize_turn(
+            job, title, text, [s for s in steps if s.job_id == job.id], [e for e in events if e.job_id == job.id], now
+        )
         for job, title, text in rows
     ]
 
 
 def summarize_turn(
-    job: Job, title: str | None, question: str | None, steps: list[DecisionLog], calls: list[LogEvent]
+    job: Job,
+    title: str | None,
+    question: str | None,
+    steps: list[DecisionLog],
+    events: list[LogEvent],
+    now: datetime | None = None,
 ) -> dict[str, Any]:
-    """One turn for a list: what was asked, what ran, how long it took."""
+    """One turn for a list: what was asked, what ran, how long it took, and its
+    stages, slim. `events` are the job's STAGE_EVENTS, oldest first."""
     agents: list[str] = []
     tools: list[dict[str, Any]] = []
     for step in steps:
@@ -248,6 +262,7 @@ def summarize_turn(
             agents.append(d["next_action"])
         elif kind == "tool":
             tools.append({"agent": d.get("agent"), "name": d.get("name"), "ok": bool(d.get("ok")), "latency_ms": step.latency_ms})
+    calls = [e for e in events if e.kind == "llm.call" and (e.data or {}).get("name") == "chat_reply"]
     reply = calls[-1].data if calls else {}
     finished = job.finished_at
     return {
@@ -265,6 +280,7 @@ def summarize_turn(
         "tools": tools,
         "ttft_ms": reply.get("ttft_ms"),
         "gen_per_sec": reply.get("gen_per_sec"),
+        "stages": [slim(stage) for stage in build_stages(job, events, now or datetime.now(UTC))],
     }
 
 

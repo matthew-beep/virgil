@@ -1305,6 +1305,178 @@
         "title": "ModelInfo",
         "description": "What llama-server is serving. Both null if it's down or still loading."
       },
+      "Stage": {
+        "properties": {
+          "n": {
+            "type": "integer",
+            "title": "N"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "decision",
+              "agent",
+              "reply",
+              "summary"
+            ],
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "start_ms": {
+            "type": "integer",
+            "title": "Start Ms"
+          },
+          "ms": {
+            "type": "integer",
+            "title": "Ms"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "error",
+              "running",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Action"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "llm_calls": {
+            "type": "integer",
+            "title": "Llm Calls"
+          },
+          "tool_calls": {
+            "type": "integer",
+            "title": "Tool Calls"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StageItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "n",
+          "kind",
+          "name",
+          "start_ms",
+          "ms",
+          "status",
+          "next_action",
+          "confidence",
+          "llm_calls",
+          "tool_calls",
+          "failed",
+          "skipped",
+          "items"
+        ],
+        "title": "Stage",
+        "description": "A decision, an agent's run, the reply, or summarizing (app/stages.py)."
+      },
+      "StageItem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "llm",
+              "tool",
+              "event"
+            ],
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "end_ms": {
+            "type": "integer",
+            "title": "End Ms"
+          },
+          "ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "error",
+              "skipped"
+            ],
+            "title": "Status"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "data": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "end_ms",
+          "ms",
+          "status",
+          "error",
+          "data"
+        ],
+        "title": "StageItem",
+        "description": "One call within a stage: a model call, a tool call, or one of the reply's events."
+      },
       "TimelineEntry": {
         "properties": {
           "source": {
@@ -1436,6 +1608,13 @@
             },
             "type": "array",
             "title": "Entries"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/Stage"
+            },
+            "type": "array",
+            "title": "Stages"
           }
         },
         "type": "object",
@@ -1448,7 +1627,8 @@
           "error",
           "created_at",
           "finished_at",
-          "entries"
+          "entries",
+          "stages"
         ],
         "title": "TimelineOut",
         "description": "GET /api/jobs/{id}/timeline: a turn start to finish, oldest first."
@@ -1582,6 +1762,13 @@
               }
             ],
             "title": "Gen Per Sec"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/TurnStage"
+            },
+            "type": "array",
+            "title": "Stages"
           }
         },
         "type": "object",
@@ -1599,10 +1786,77 @@
           "agents",
           "tools",
           "ttft_ms",
-          "gen_per_sec"
+          "gen_per_sec",
+          "stages"
         ],
         "title": "TurnOut",
         "description": "One job in the turns list (GET /api/jobs), newest first."
+      },
+      "TurnStage": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "decision",
+              "agent",
+              "reply",
+              "summary"
+            ],
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "start_ms": {
+            "type": "integer",
+            "title": "Start Ms"
+          },
+          "ms": {
+            "type": "integer",
+            "title": "Ms"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "error",
+              "running",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Action"
+          },
+          "fail_ms": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Fail Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "start_ms",
+          "ms",
+          "status",
+          "next_action",
+          "fail_ms"
+        ],
+        "title": "TurnStage",
+        "description": "A stage for the turns list: its bar, and where its calls failed."
       },
       "TurnTool": {
         "properties": {
