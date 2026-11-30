@@ -222,6 +222,8 @@ class TurnStage(BaseModel):
     ms: int
     status: Literal["ok", "error", "running", "cancelled"]
     next_action: str | None
+    # Tool calls run (skipped ones aren't counted).
+    tool_calls: int
     fail_ms: list[int]
 
 

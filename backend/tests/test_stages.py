@@ -213,4 +213,5 @@ def test_the_turns_list_carries_slim_stages_with_where_calls_failed():
         ("chat_reply", []),
     ]
     assert "items" not in turn["stages"][0]
+    assert [s["tool_calls"] for s in turn["stages"]] == [0, 1, 0]
     assert turn["ttft_ms"] == 1276

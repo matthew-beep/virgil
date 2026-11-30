@@ -659,6 +659,8 @@ export interface components {
             status: "ok" | "error" | "running" | "cancelled";
             /** Next Action */
             next_action: string | null;
+            /** Tool Calls */
+            tool_calls: number;
             /** Fail Ms */
             fail_ms: number[];
         };

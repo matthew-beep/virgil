@@ -193,5 +193,6 @@ def slim(stage: dict[str, Any]) -> dict[str, Any]:
         "ms": stage["ms"],
         "status": stage["status"],
         "next_action": stage["next_action"],
+        "tool_calls": stage["tool_calls"],
         "fail_ms": [i["end_ms"] for i in stage["items"] if i["kind"] in ("llm", "tool") and i["status"] == "error"],
     }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { useConversations } from "@/hooks/useConversations";
-import { useMonitorFeed, type FeedLine, type RunningJob } from "@/hooks/useMonitorFeed";
+import type { FeedLine, MonitorFeed, RunningJob } from "@/hooks/useMonitorFeed";
 
 import { liveLabel } from "./liveLabel";
 import Rise from "./Rise";
@@ -16,9 +16,9 @@ const TAIL = 8;
 
 // Home's view of the backend, live (docs/specs/Monitor.md §13 "Home tail"):
 // what's running right now, then the last few server lines. The feed is open
-// while Home is mounted and the tab visible; the Server sheet reads the same one.
-export default function ServerCard() {
-  const feed = useMonitorFeed();
+// while Home is mounted and the tab visible (HomeView owns it); the Server sheet
+// reads the same one.
+export default function ServerCard({ feed }: { feed: MonitorFeed }) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [tab, setTab] = useState<SheetTab>("output");
   // The turn picked in the sheet, kept while it's closed.

@@ -187,7 +187,7 @@ The timeline also carries `stages`: the turn as the steps it took, for the job p
 - **Status**: `error` on a failed call (decision, agent or reply), a decision that didn't parse, or a reply that wasn't saved; `cancelled` for a reply cut short by stop. A stage that never finished ends as the job did: `running` (sized to now), `cancelled` or `error`.
 - **Skipped**: a tool call over the per-step limit ("Not run: …", app/agents/base.py) is `skipped`, not a failure, and not counted in `tool_calls`.
 - **While running**: after a decision, what it chose (an agent, or the reply) shows as a `running` stage before its first event lands. While deciding, nothing does: the decision's `llm.call` arrives only when it finishes.
-- **Turns list**: `GET /api/jobs` carries each turn's stages slim (no items; `fail_ms`, where its calls failed), built from the same events in one query for the page of jobs.
+- **Turns list**: `GET /api/jobs` carries each turn's stages slim (no items; `tool_calls` run, and `fail_ms`, where its calls failed), built from the same events in one query for the page of jobs.
 
 ## 10. Shared queries (`app/observability.py`)
 

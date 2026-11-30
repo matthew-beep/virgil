@@ -1,18 +1,6 @@
-import HealthStatus from "./HealthStatus";
-import HomeHeader from "./HomeHeader";
-import RecentRing from "./RecentRing";
-import ServerCard from "./ServerCard";
+import HomeView from "./HomeView";
 
-// Home: what's real so far. Each glass surface rises on its own (see Rise.tsx).
+// Home. Everything visible is in HomeView, which owns the page's live feed.
 export default function Home() {
-  return (
-    <div className="stage scrolls">
-      <HomeHeader />
-      <div className="home-grid">
-        <HealthStatus />
-        <RecentRing />
-        <ServerCard />
-      </div>
-    </div>
-  );
+  return <HomeView />;
 }

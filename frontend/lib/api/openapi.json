@@ -1837,6 +1837,10 @@
             ],
             "title": "Next Action"
           },
+          "tool_calls": {
+            "type": "integer",
+            "title": "Tool Calls"
+          },
           "fail_ms": {
             "items": {
               "type": "integer"
@@ -1853,6 +1857,7 @@
           "ms",
           "status",
           "next_action",
+          "tool_calls",
           "fail_ms"
         ],
         "title": "TurnStage",
