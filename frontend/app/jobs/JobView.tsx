@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { useApi } from "@/hooks/ApiProvider";
 import { useConversations } from "@/hooks/useConversations";
@@ -38,7 +38,7 @@ const TABS: { value: Tab; label: string }[] = [
 ];
 
 // A call, by where it sits: "stage n · index".
-type Pick = { stage: number; index: number };
+export type Pick = { stage: number; index: number };
 
 export default function JobView({ jobId }: { jobId: string }) {
   const query = useTimeline(jobId);
@@ -254,9 +254,26 @@ function TimeRow({ stage, total }: { stage: Stage; total: number }) {
   );
 }
 
-function StageCard({ stage, pick, onPick }: { stage: Stage; pick: Pick | null; onPick: (p: Pick) => void }) {
+// One stage as a card, opening into its calls. The Details panel over Home uses
+// it too: there `startOpen` keeps calls closed unless something failed, and
+// `detail` shows the picked call under its row instead of beside the stages.
+export function StageCard({
+  stage,
+  pick,
+  onPick,
+  startOpen,
+  detail,
+}: {
+  stage: Stage;
+  pick: Pick | null;
+  onPick: (p: Pick) => void;
+  startOpen?: boolean;
+  detail?: (item: StageItem, stage: Stage) => ReactNode;
+}) {
   const holdsPick = pick?.stage === stage.n;
-  const [open, setOpen] = useState(() => stage.failed > 0 || stage.status !== "ok" || stage.items.length <= OPEN_UP_TO || holdsPick);
+  const [open, setOpen] = useState(
+    () => startOpen ?? (stage.failed > 0 || stage.status !== "ok" || stage.items.length <= OPEN_UP_TO || holdsPick),
+  );
   // Calls worth listing: a decision's or reply's single call adds nothing to its line.
   const listed = stage.kind === "agent" || stage.items.length > 2;
   return (
@@ -295,6 +312,7 @@ function StageCard({ stage, pick, onPick }: { stage: Stage; pick: Pick | null; o
                   picked={holdsPick && pick?.index === index}
                   onPick={() => onPick({ stage: stage.n, index })}
                 />
+                {detail && holdsPick && pick?.index === index && detail(item, stage)}
               </li>
             ))}
             {stage.status === "running" && (

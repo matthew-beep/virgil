@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 
 import { useMonitorFeed } from "@/hooks/useMonitorFeed";
 import { useTurns } from "@/hooks/useTurns";
@@ -10,6 +10,7 @@ import HomeHeader from "./HomeHeader";
 import HomeIssues from "./HomeIssues";
 import HomeNow, { NowChip } from "./HomeNow";
 import HomeTurns from "./HomeTurns";
+import TurnDetailsHost from "./jobs/TurnDetailsHost";
 import RecentRing from "./RecentRing";
 import ServerCard from "./ServerCard";
 
@@ -44,6 +45,10 @@ export default function HomeView() {
         <RecentRing />
         <ServerCard feed={feed} />
       </div>
+      {/* Details for ?turn={id}, over Home (docs/specs/Monitor.md §13.1). */}
+      <Suspense fallback={null}>
+        <TurnDetailsHost />
+      </Suspense>
     </div>
   );
 }
