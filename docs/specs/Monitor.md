@@ -234,6 +234,42 @@ From the "Virgil — Logs & Agents" canvas. What holds, and what changes against
 
 **Agents**: the characters map onto `step` messages (decision chose an agent → working; `tool_call` → a bubble; findings → done). Three gaps: the roster on the canvas is invented (real: `services_agent`, `github_agent`, `web_search_agent`; "chat" is the orchestrator answering without one; no memory agent yet); `tool_call` arrives only once a tool finishes, so a "calling …" bubble works only for model-loop agents, which announce `calls` first; runs today, medians and activity lanes need history (§14 step 8).
 
+### 13.1 Home, redesigned (canvas "Virgil — Events log refinement", board G8)
+
+Decided Nov 29, 2026, after boards A–G7 on the same canvas. Home becomes a quiet personal activity inbox, not a monitoring dashboard. Three levels, each more technical than the last, never collapsed into one:
+
+| Level | Question | Where |
+|---|---|---|
+| Home | What happened? | The turn list, in words. No execution timings: timestamps only |
+| Details | What did Virgil do? | A panel sliding in over Home: stages, then calls, then the turn's own server lines |
+| Server logs | What did the system say while doing it? | `/logs`: every line, for debugging |
+
+**Home.**
+- The header keeps the date, the running chip ("Nothing running" / "N running", with New chat), the services line and Step away. A small icon in the top-right corner opens `/logs`: no label (tooltip and `aria-label` "Server logs"), with a dot that's amber while there are warnings and red while there are errors.
+- The main column lists turns: running first, then finished, newest first. Each row has a status dot, the title, a tag (RUNNING, or "N FAILED"), one plain line of what it did (while running, `liveLabel`), and the time. The row opens its conversation; a separate Details button (44 px target) opens the panel. "Since you looked" and "Mark all seen" wait for the seen marker (below).
+- The right column is quiet and secondary: Issues, then the Server card as a summary (lines a minute, warnings, errors, "All server logs"), then the services as chips. RecentRing leaves Home: on a page about what happened, it was decoration.
+- **Issues** separates what needs a look (failed turns, lost replies, model errors, server 5xx, a restart mid-turn) from what Virgil carried on from (a tool call failing in a turn that still finished). Those that need a look lead, louder; the rest stay a quiet line each. The copy stays human: "3 things went wrong, and Virgil carried on."
+
+**Details**, top to bottom:
+1. The turn's status and outcome ("FINISHED · 17:23 · 2 CALLS FAILED, CARRIED ON")
+2. The title, and what it did, in words
+3. Actions: Open the conversation, Full page (`/jobs/{id}`), Stop while running
+4. The stage bar and the total
+5. Stages (§9.1), each a plain line and a duration
+6. Their calls, a stage at a time when opened
+7. "Server logs for this turn", closed until opened
+8. "See them among everything else": `/logs?turn={id}`
+
+The panel opens at `/?turn={id}`, so Back closes it, as do Escape and a click outside. By default it opens with the stages visible and calls closed, except in a stage with a failure, so the turn reads in a few seconds. Its data is the timeline (§9): stages, calls and lines all come from there, and the frontend reconstructs nothing.
+
+**`/logs`** is the Server sheet's Output as a page, plus:
+- a level filter (All / Warnings + / Errors)
+- folding Home's own requests (`GET /api/jobs`, `/api/events`, `/api/health`, `/api/conversations`) into one row each run, which opens on a click
+- `?turn={id}`: that turn's lines are marked with a band (by `job_id` or `request_id`, §9), with nothing else hidden, and a banner to clear it
+- "Load earlier", reading back past the buffer (needs an endpoint: §14, step H6)
+
+**The seen marker** (Event Log §9): `jobs.seen_at`, since not every job has a conversation (errands, deleted conversations). A job is unseen once it finishes, until you open its conversation, its Details or its job page, or it finishes while its conversation is open. "Asked you" is a label, seen like anything else. Decided, not scheduled.
+
 ## 14. Build steps
 
 Each step works and is tested on its own. 0 and 1 are independent; 2 needs 1; 3 needs 2; 4 and 5 can go alongside 3; 6 needs 2 and 4.
@@ -248,9 +284,21 @@ Each step works and is tested on its own. 0 and 1 are independent; 2 needs 1; 3 
 7. **[Observability Agent](agents/Observability%20Agent.md)**, on §10.
 8. **Later**: agent stats (runs, p50 / p95, outcomes from `decision_log`); the agent characters; looking back by time in the UI (a time picker on events and turns).
 
+**Home redesign (§13.1)**. Frontend only first; the backend steps wait.
+
+- H1. **Issues**: what needs a look, apart from what Virgil carried on from.
+- H2. **Details**: the panel over Home, from the timeline, reusing the job page's parts.
+- H3. **Turn rows**: no timings; the row opens the conversation, Details is its own button.
+- H4. **`/logs`**: the Output view as a page, with the level filter, folding and turn marking. A turn's own lines come from its timeline, so they show even after they've left the buffer.
+- H5. **Header and right column**: the corner icon, the Server card as a summary, services as chips, RecentRing off Home.
+- H6. *Backend, later*: `jobs.seen_at` and its migration (existing finished jobs count as seen), `GET /api/jobs?state=unseen`, the calls that mark jobs seen; then "Since you looked" and "Mark all seen" on Home. And an admin-only read of `server_lines` for "Load earlier".
+
 ## 15. Open questions
 
-- **Merge with the jobs dashboard?** Both want "what's running". Likely one page later.
+- ~~**Merge with the jobs dashboard?**~~ Decided Nov 29: Home is the jobs dashboard (§13.1).
+- **Which issues need a look.** §13.1's list is a first cut; failed decisions and rejected messages could go either way.
+- **The Server sheet**, once `/logs` exists: keep its Events and Turns tabs, fold them into `/logs`, or retire it.
+- **RecentRing**: off Home (§13.1). Somewhere else (the sidebar, Settings), or gone.
 - **Buffer and file sizes.** 1,000 lines and 7 days are guesses; revisit once in use.
 - **Endpoint name**: `/api/monitor/stream` (this spec) vs `/api/logs/stream` (the canvas note). Keeping `monitor`: it carries more than logs.
 - **A member's own lines.** Server lines are admin-only (§5, Users §4), so a member's turn view has no lines, even ones tagged with their own job. Showing those would need confidence that a job's lines never carry another user's data; not until a second user is real.
