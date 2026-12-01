@@ -9,6 +9,7 @@ import remarkGfm from "remark-gfm";
 
 import { useActiveConversationId } from "@/hooks/useActiveConversationId";
 import { useChat, type ChatMessage, type DecisionStep } from "@/hooks/useChat";
+import { useConversation } from "@/hooks/useConversation";
 import { useConversations } from "@/hooks/useConversations";
 import type { DoneEvent } from "@/lib/api";
 
@@ -66,8 +67,13 @@ export default function ChatView() {
   }, [input, status, empty]);
 
   // The title comes from the server (placeholder, then generated) via the list.
-  const summary = useConversations().data?.find((c) => c.id === conversationId);
-  const title = summary?.title ?? (conversationId === "new" ? "New chat" : "");
+  // Until the list loads, or if this conversation isn't in it, the conversation
+  // itself has them (the same query useChat loads it with, usually cached).
+  const listed = useConversations().data?.find((c) => c.id === conversationId);
+  const isNew = conversationId === "new";
+  const detail = useConversation(listed || isNew ? null : conversationId).data;
+  const summary = listed ?? (detail?.id === conversationId ? detail : undefined);
+  const title = summary?.title ?? (isNew ? "New chat" : "");
 
   // A follow-up chip puts its text in the composer, ready to edit or send.
   function fillComposer(text: string) {

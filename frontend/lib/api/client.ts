@@ -55,14 +55,20 @@ export class NetworkError extends Error {
 
 export function createApiClient({ baseUrl, fetch: fetchImpl = fetch }: ApiClientOptions): ApiClient {
   async function request(path: string, { method = "GET", body, signal, headers, timeoutMs }: RequestOptions = {}) {
-    const controller = new AbortController();
-    // Stays attached after the headers arrive: aborting must also stop a body
-    // that's still streaming (a job's events).
-    signal?.addEventListener("abort", () => controller.abort(), { once: true });
-    if (signal?.aborted) controller.abort();
+    // Without a timeout the caller's signal goes to fetch as it is, so aborting
+    // also stops a body that's still streaming (a job's events). With one, a
+    // controller combines the two, and its listener on the caller's signal is
+    // removed once the response arrives: one per request would otherwise pile
+    // up on a signal that's reused (Bugs and Issues F3).
+    const controller = timeoutMs === undefined ? undefined : new AbortController();
+    const forward = () => controller?.abort();
+    if (controller) {
+      signal?.addEventListener("abort", forward, { once: true });
+      if (signal?.aborted) controller.abort();
+    }
     let timedOut = false;
     const timer =
-      timeoutMs === undefined
+      controller === undefined
         ? undefined
         : setTimeout(() => {
             timedOut = true;
@@ -73,7 +79,7 @@ export function createApiClient({ baseUrl, fetch: fetchImpl = fetch }: ApiClient
         method,
         headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: controller.signal,
+        signal: controller ? controller.signal : signal,
         cache: "no-store",
       });
     } catch (err) {
@@ -84,6 +90,7 @@ export function createApiClient({ baseUrl, fetch: fetchImpl = fetch }: ApiClient
     } finally {
       // The timeout covers getting a response, not reading a long streamed body.
       clearTimeout(timer);
+      signal?.removeEventListener("abort", forward);
     }
   }
 
