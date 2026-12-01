@@ -14,7 +14,7 @@ from typing import Any
 from app.config import get_settings
 from app.connectors import get_credential
 from app.tools.base import Tool
-from app.tools.github.client import RAW, GitHubError, full_name, get, graphql
+from app.tools.github.client import RAW, GitHubError, full_name, get, graphql, url_part
 
 # Caps, so one result stays around 6,000-8,000 characters (spec §5, Context).
 README_LINES = 60
@@ -62,7 +62,7 @@ async def list_repos(owner: str | None = None, limit: int = 15) -> dict[str, Any
         data = await get("/user/repos", params={**params, "affiliation": "owner"}, what="Your repos")
     else:
         owner = owner or default
-        data = await get(f"/users/{owner}/repos", params=params, what=f"User {owner}")
+        data = await get(f"/users/{url_part(owner)}/repos", params=params, what=f"User {owner}")
     return shape_repos(data)
 
 
@@ -122,7 +122,7 @@ def shape_repo(meta: dict[str, Any], readme: str | None) -> dict[str, Any]:
 
 async def get_tree(repo: str, path: str = "", ref: str = "HEAD") -> dict[str, Any]:
     name = full_name(repo)
-    data = await get(f"/repos/{name}/git/trees/{ref}", params={"recursive": "1"}, what=f"{name} at {ref}")
+    data = await get(f"/repos/{name}/git/trees/{url_part(ref, slashes=True)}", params={"recursive": "1"}, what=f"{name} at {ref}")
     return shape_tree(data, name, path, ref)
 
 
@@ -160,7 +160,7 @@ async def get_file(
     if is_binary_path(path):
         raise GitHubError(f"{path} is a binary file and can't be read as text")
     text = await get(
-        f"/repos/{name}/contents/{path}",
+        f"/repos/{name}/contents/{url_part(path, slashes=True)}",
         params={"ref": ref} if ref else None,
         accept=RAW,
         what=f"{path} in {name}" + (f" at {ref}" if ref else ""),
@@ -270,7 +270,7 @@ def search_texts(
 async def _repo_texts(name: str, ref: str) -> tuple[dict[str, str], str | None]:
     """Every text file in the repo at `ref`, cached by tree SHA. The second value
     says what was left out, if anything."""
-    tree = await get(f"/repos/{name}/git/trees/{ref}", params={"recursive": "1"}, what=f"{name} at {ref}")
+    tree = await get(f"/repos/{name}/git/trees/{url_part(ref, slashes=True)}", params={"recursive": "1"}, what=f"{name} at {ref}")
     key = f"{name}@{tree['sha']}"
     if (hit := _cache.get(key)) and time.monotonic() - hit[0] < SEARCH_CACHE_S:
         return hit[1], hit[2]

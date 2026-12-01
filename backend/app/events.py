@@ -129,7 +129,7 @@ def emit_sse(event_id: int | None, event: dict) -> str:
         return ": ping\n\n"
     lines = [] if event_id is None else [f"id: {event_id}"]
     lines.append(f"event: {event['type']}")
-    lines.append(f"data: {json.dumps({k: v for k, v in event.items() if k != 'type'})}")
+    lines.append(f"data: {json.dumps({k: v for k, v in event.items() if k != 'type'}, default=str)}")
     return "\n".join(lines) + "\n\n"
 
 

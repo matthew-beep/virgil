@@ -24,6 +24,7 @@ import openai
 from pydantic import ValidationError
 
 from app import llm
+from app.config import get_settings
 from app.agents import AGENTS, Findings, run_agent
 from app.agents.citations import citations_block
 from app.agents.excerpts import evidence_block
@@ -99,7 +100,7 @@ Rules:
 - If the evidence above already answers it, choose null: don't send an
   agent for something it has already found out this turn.
 - How Virgil itself works (a feature, a file, how something is built) is
-  a question about its code, in the repo matthew-beep/virgil: ask
+  a question about its code, in the repo {{owner}}/virgil: ask
   github_agent. Never answer it from memory or from earlier in the
   conversation; the code changes.
 - Anything that may have changed since you were trained (news, releases,
@@ -118,12 +119,16 @@ class Evidence:
     incomplete: bool = False
     # All decision calls together: how long the reply waited to start.
     decision_ms: int = 0
+    # Set when a decision chose ask_user: what it still needs from the user.
+    ask_user: list[str] | None = None
 
     def text(self) -> str:
         """The evidence as the model reads it, or "" if there is none."""
-        if not self.findings:
+        if not self.findings and self.ask_user is None:
             return ""
-        lines = ["", "", "---", "Evidence gathered this turn, live from Virgil's tools:"]
+        lines = ["", "", "---"]
+        if self.findings:
+            lines.append("Evidence gathered this turn, live from Virgil's tools:")
         for findings in self.findings:
             if findings.text is not None:
                 # A model-loop agent summarized its own results: its findings
@@ -147,6 +152,12 @@ class Evidence:
                     lines.append(f"- {findings.agent} ran {call.name}, which failed: {result.error}")
         if self.incomplete:
             lines.append("The step limit was reached before the work was finished. Say so if it matters.")
+        if self.ask_user is not None:
+            # Without this the reply never learns it was meant to ask (Bugs and Issues B8).
+            lines.append("You need more from the user to answer this well. Ask them, briefly and specifically.")
+            if self.ask_user:
+                lines.append("What's missing:")
+                lines.extend(f"- {item}" for item in self.ask_user)
         return "\n".join(lines)
 
 
@@ -188,7 +199,10 @@ async def gather_evidence(
         yield decision_event(decided.decision, decided.latency_ms)
 
         action = decided.decision.next_action
-        if action is None or action == "ask_user":
+        if action == "ask_user":
+            evidence.ask_user = decided.decision.unknown
+            return
+        if action is None:
             return
         yield status_event(f"{action} running…")
         # The objective stands in if the model left query empty.
@@ -227,7 +241,9 @@ async def decide(prompt: list[dict], *, user_id: UUID, conversation_id: UUID) ->
     ids = {"user_id": user_id, "conversation_id": conversation_id}
     last = prompt[-1]
     # The date, so "latest" and "this week" aren't read as the training cutoff.
-    instructions = INSTRUCTIONS.replace("{date}", date.today().isoformat())
+    instructions = INSTRUCTIONS.replace("{date}", date.today().isoformat()).replace(
+        "{owner}", get_settings().github_default_owner
+    )
     messages = [*prompt[:-1], {**last, "content": last["content"] + instructions}]
 
     start = time.perf_counter()
