@@ -51,7 +51,9 @@ function ArtVideo({ art, moving }: { art: Art; moving: boolean }) {
       muted
       loop
       playsInline
-      preload="auto"
+      // Not "auto": with motion reduced or the tab hidden it stays paused, and
+      // shouldn't fetch the whole file (the default, jdm, is 27.9 MB).
+      preload="metadata"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}

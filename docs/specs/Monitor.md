@@ -246,21 +246,18 @@ Decided Nov 29, 2026, after boards A–G7 on the same canvas. Home becomes a qui
 
 **Home.**
 - The header keeps the date, the running chip ("Nothing running" / "N running", with New chat), the services line and Step away. A small icon in the top-right corner opens `/logs`: no label (tooltip and `aria-label` "Server logs"), with a dot that's amber while there are warnings and red while there are errors.
-- The main column lists turns: running first, then finished, newest first. Each row has a status dot, the title, a tag (RUNNING, or "N FAILED"), one plain line of what it did (while running, `liveLabel`), and the time. The row opens its conversation; a separate Details button (44 px target) opens the panel. "Since you looked" and "Mark all seen" wait for the seen marker (below).
+- The main column lists conversations (board G11, Nov 30): one row each, the one with the newest turn first and any running at the top. A turn with no conversation (deleted, or an errand) is a row of its own. Each row has a status dot (amber when calls failed and it carried on), the title, a tag (RUNNING, FAILED, "N ✕" summed over its turns, ASKED YOU), a mark per recent turn (up to 5, oldest to newest), what its latest turn did in words ("2 turns · latest: …"; while running, `liveLabel`), and the time. The row opens its conversation; a separate Details key opens the panel. "Since you looked" and "Mark all seen" wait for the seen marker (below).
 - The right column is quiet and secondary: Issues, then the Server card as a summary (lines a minute, warnings, errors, "All server logs"), then the services as chips. RecentRing leaves Home: on a page about what happened, it was decoration.
 - **Issues** separates what needs a look (failed turns, lost replies, model errors, server 5xx, a restart mid-turn) from what Virgil carried on from (a tool call failing in a turn that still finished). Those that need a look lead, louder; the rest stay a quiet line each. The copy stays human: "3 things went wrong, and Virgil carried on."
 
-**Details**, top to bottom:
-1. The turn's status and outcome ("FINISHED · 17:23 · 2 CALLS FAILED, CARRIED ON")
-2. The title, and what it did, in words
-3. Actions: Open the conversation, Full page (`/jobs/{id}`), Stop while running
-4. The stage bar and the total
-5. Stages (§9.1), each a plain line and a duration
-6. Their calls, a stage at a time when opened
-7. "Server logs for this turn", closed until opened
-8. "See them among everything else": `/logs?turn={id}`
+**Details** (board G11, with G10's icons): a conversation's turns, top to bottom:
+1. The kicker ("2 TURNS · LATEST 17:23 · 4 FAILED, CARRIED ON"), the title, the close key
+2. Actions: Open conversation; "Show model steps" (an agent's LLM calls, hidden by default; a failed one always shows)
+3. Each turn, newest first: "TURN 2 · 17:23", a tag, its total and call counts, what it did in words. The newest, the one the URL named and any running start open; the rest fold. A turn's timeline is fetched only when it's opened
+4. An open turn's timeline: one row per stage and, under each agent, its calls, in columns At · What happened (an icon per kind, the name, its line) · a bar on the turn's one scale · Took. An agent's row folds its calls; any other row opens its detail (`itemSummary`, `itemFields`)
+5. Under it: Full page (`/jobs/{id}`), Copy logs, Server logs (`/logs?turn={id}`), and Stop while running
 
-The panel opens at `/?turn={id}`, so Back closes it, as do Escape and a click outside. By default it opens with the stages visible and calls closed, except in a stage with a failure, so the turn reads in a few seconds. Its data is the timeline (§9): stages, calls and lines all come from there, and the frontend reconstructs nothing.
+The panel opens at `/?conv={id}`, so Back closes it, as do Escape and a click outside. `/?turn={id}` opens that turn's conversation with the turn open, or the turn alone when it has none. The turns come from `GET /api/jobs?conversation_id=`, each timeline from §9; the frontend reconstructs nothing (a call's start is its end less its duration).
 
 **`/logs`** is the Server sheet's Output as a page, plus:
 - a level filter (All / Warnings + / Errors)

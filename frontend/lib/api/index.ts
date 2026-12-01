@@ -3,7 +3,7 @@
 export { ApiError, NetworkError, createApiClient, type ApiClient } from "./client";
 export { sendMessage } from "./chat";
 export { deleteConversation, getConversation, listConversations } from "./conversations";
-export { cancelJob, streamJob, type StreamJobOptions } from "./jobs";
+export { StreamError, cancelJob, streamJob, type StreamJobOptions } from "./jobs";
 export {
   streamMonitor,
   type MonitorEvent,

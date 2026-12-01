@@ -9,6 +9,7 @@ error map follows the agents repo's tools/api.py, plus rate limits.
 import re
 from datetime import datetime
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -44,9 +45,20 @@ def get_client() -> httpx.AsyncClient:
 def full_name(repo: str) -> str:
     """"owner/name" as given, or a bare "name" under the default owner."""
     repo = repo.strip().removeprefix("https://github.com/").strip("/")
-    if not _REPO.match(repo):
+    if not _REPO.match(repo) or any(part in (".", "..") for part in repo.split("/")):
         raise GitHubError(f"'{repo}' isn't a repo: use 'owner/name', or just 'name' for {get_settings().github_default_owner}'s")
     return repo if "/" in repo else f"{get_settings().github_default_owner}/{repo}"
+
+
+def url_part(value: str, *, slashes: bool = False) -> str:
+    """A model-chosen value made safe to put in a URL path. Each segment is
+    percent-encoded, so a `?`, `#` or `%` can't change which endpoint is called,
+    and `.`/`..` segments are refused (Bugs and Issues B3). With `slashes`, `/`
+    is kept as a separator, for file paths and branch names like `feature/x`."""
+    parts = value.split("/") if slashes else [value]
+    if any(part in ("", ".", "..") for part in parts):
+        raise GitHubError(f"'{value}' isn't a valid name or path")
+    return "/".join(quote(part, safe="") for part in parts)
 
 
 async def get(path: str, *, what: str, params: dict[str, Any] | None = None, accept: str = JSON) -> Any:

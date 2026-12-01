@@ -204,7 +204,7 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
         # Evidence at the end of the latest message, as in the decision calls,
         # so the reply reuses their prompt cache up to there.
         prompt = with_evidence(prompt, evidence)
-        if evidence.findings:
+        if evidence.text():
             # Counted again so the thinking budget and the served-vs-counted check
             # include it.
             prompt_tokens = await _count_prompt(prompt, turn.think)
@@ -244,7 +244,7 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
             # conversation and expects the reply in it.
             try:
                 model = await _save_reply(turn.conversation_id, reply, truncated=truncated)
-            except SQLAlchemyError as exc:
+            except (SQLAlchemyError, OSError, TimeoutError) as exc:
                 logger.exception("saving the reply failed")
                 _record(turn, "reply.save_failed", "error", error=str(exc))
                 yield error_event("The reply couldn't be saved.")
@@ -334,7 +334,7 @@ async def _keep_cut_short(turn: Turn, answer: list[str], why: str) -> None:
     reply = "".join(answer)
     try:
         await asyncio.shield(_save_reply(turn.conversation_id, reply, stopped=True))
-    except SQLAlchemyError as exc:
+    except (SQLAlchemyError, OSError, TimeoutError) as exc:
         logger.exception("saving the cut-short reply failed")
         # record_event never awaits, so a second cancel can't stop it either.
         _record(turn, "reply.save_failed", "error", error=str(exc), cut_short=True)

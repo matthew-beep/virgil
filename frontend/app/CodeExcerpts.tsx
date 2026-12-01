@@ -25,7 +25,7 @@ function ExcerptBlock({ excerpt: e }: { excerpt: Excerpt }) {
   const width = String(e.end).length;
   // "default branch" isn't a ref GitHub's URLs take; HEAD is.
   const ref = e.ref === "default branch" ? "HEAD" : e.ref;
-  const href = `https://github.com/${e.repo}/blob/${encodeURIComponent(ref)}/${e.path}#L${e.start}-L${e.end}`;
+  const href = `https://github.com/${e.repo}/blob/${encodeURIComponent(ref)}/${e.path.split("/").map(encodeURIComponent).join("/")}#L${e.start}-L${e.end}`;
   return (
     <figure className="excerpt">
       <figcaption>

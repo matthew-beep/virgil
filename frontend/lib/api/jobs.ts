@@ -7,6 +7,15 @@ const RETRY_MAX_MS = 10_000;
 // Give up once reconnecting has failed for this long.
 const GIVE_UP_MS = 30_000;
 
+// The server sent an event that isn't JSON. Retrying would get the same event
+// again, so it's thrown rather than treated as a dropped connection.
+export class StreamError extends Error {
+  constructor() {
+    super("The server sent a message that couldn't be read.");
+    this.name = "StreamError";
+  }
+}
+
 export type StreamJobOptions = {
   signal?: AbortSignal;
   // Called with true while reconnecting after a drop, false once connected again.
@@ -20,8 +29,9 @@ export type StreamJobOptions = {
 //
 // Reconnects on its own: a failed connection, or one that closes before `end`,
 // is retried with Last-Event-ID so the server sends only what was missed.
-// Throws ApiError 404 at once (no such job), NetworkError after GIVE_UP_MS of
-// failed attempts, and the caller's AbortError if `signal` aborts.
+// Throws ApiError 404 at once (no such job), StreamError at once for an event
+// that isn't JSON, NetworkError after GIVE_UP_MS of failed attempts, and the
+// caller's AbortError if `signal` aborts.
 //
 // SSE is parsed here rather than with the browser's EventSource, so a React
 // Native app can share this code (docs/specs/"Job Execution.md" §6).
@@ -48,13 +58,21 @@ export async function* streamJob(
 
       for await (const message of readSse(res.body)) {
         if (message.id !== undefined) lastId = message.id;
-        const event = { type: message.event, ...JSON.parse(message.data) } as ChatEvent;
+        let data: unknown;
+        try {
+          data = JSON.parse(message.data);
+        } catch {
+          throw new StreamError();
+        }
+        if (typeof data !== "object" || data === null || Array.isArray(data)) throw new StreamError();
+        // The SSE event name is the type, whatever the payload holds.
+        const event = { ...data, type: message.event } as ChatEvent;
         yield event;
         if (event.type === "end") return;
       }
       // Closed before `end`: a drop. Reconnect below.
     } catch (err) {
-      if (signal?.aborted || err instanceof ApiError) throw err;
+      if (signal?.aborted || err instanceof ApiError || err instanceof StreamError) throw err;
       // Anything else (unreachable, a 5xx, a broken stream) is worth retrying.
     }
     failingSince ??= Date.now();

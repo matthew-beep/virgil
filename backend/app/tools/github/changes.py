@@ -9,7 +9,7 @@ import asyncio
 from typing import Any
 
 from app.tools.base import Tool
-from app.tools.github.client import full_name, get
+from app.tools.github.client import full_name, get, url_part
 
 COMMITS_MAX = 50
 MESSAGE_MAX_CHARS = 2000
@@ -98,7 +98,7 @@ def shape_commits(data: list[dict[str, Any]], repo: str, ref: str | None, limit:
 
 async def get_commit(repo: str, sha: str) -> dict[str, Any]:
     name = full_name(repo)
-    data = await get(f"/repos/{name}/commits/{sha}", what=f"Commit {sha} in {name}")
+    data = await get(f"/repos/{name}/commits/{url_part(sha)}", what=f"Commit {sha} in {name}")
     return shape_commit(data, name)
 
 
@@ -122,7 +122,7 @@ def shape_commit(data: dict[str, Any], repo: str) -> dict[str, Any]:
 
 async def compare(repo: str, base: str, head: str) -> dict[str, Any]:
     name = full_name(repo)
-    data = await get(f"/repos/{name}/compare/{base}...{head}", what=f"{base}...{head} in {name}")
+    data = await get(f"/repos/{name}/compare/{url_part(base, slashes=True)}...{url_part(head, slashes=True)}", what=f"{base}...{head} in {name}")
     return shape_compare(data, name, base, head)
 
 

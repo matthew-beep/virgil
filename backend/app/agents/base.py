@@ -228,8 +228,17 @@ async def _model_loop(
     # Out of steps while still calling tools: one last call with no tools.
     messages.append({"role": "user", "content": WRAP_UP})
     turn = await _ask(agent, messages, [], steps)
-    _, text = split_outcome(turn.text.strip() if turn else "")
-    async for item in _finish(agent, results, text or None, turn.ms if turn else 0, steps, complete=False):
+    if turn is None:
+        yield _unfinished(agent, results, "its wrap-up call failed")
+        return
+    _, text = split_outcome(turn.text.strip())
+    if not text:
+        # Findings with no text would read as a fixed agent's and put every raw
+        # result in the reply's prompt (Bugs and Issues B2).
+        yield await _decision(agent, {"error": "empty answer"}, turn.ms, steps)
+        yield _unfinished(agent, results, "its wrap-up came back empty")
+        return
+    async for item in _finish(agent, results, text, turn.ms, steps, complete=False):
         yield item
 
 

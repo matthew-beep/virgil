@@ -2,7 +2,8 @@
 
 Nov 29, 2026 · @Matthew Herradura
 
-Status: draft, nothing built. Lets Claude (Claude Code first) use Virgil as a set of tools: ask it a question, read past conversations, check its services. Tailnet-only until Phase 6; going public is a separate, later stage (§8).
+Status: draft, nothing built. Lets Claude (Claude Code first) use Virgil as a set of tools: ask it a question, read past conversations, check its services, read its logs. Tailnet-only until Phase 6; going public is a separate, later stage (§8).
+Updated Nov 30, 2026: tools are defined once as Virgil `Tool`s and shared with the agents (§4.1); the log tools from the [Observability Agent](agents/Observability%20Agent.md) are exposed here too (§4.3).
 Related: [Security Cleanup](../ops/Security%20Cleanup.md) (the rule that nothing goes public until its "Fix now" and "Before exposing" sections are done), [Users](Users.md) (who a call runs as), [Connectors](Connectors.md) §5 (tools never take a user id), [Agent Loop](Agent%20Loop.md) §3 (what a tool is), Phase 6 in the [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md)
 
 MCP (Model Context Protocol) is how Claude's apps find and call tools that live outside them. An MCP server lists its tools (each with a name, a description and a JSON schema for its arguments) and runs them when the client asks. It works like Virgil's own `Tool` (`app/tools/base.py`), with Claude playing the orchestrator.
@@ -10,7 +11,8 @@ MCP (Model Context Protocol) is how Claude's apps find and call tools that live 
 ## 1. What it covers
 
 - **Claude asks Virgil.** One tool sends a message to Virgil's chat and returns the reply, so Claude can hand off questions about the homelab and the library to Virgil's agents.
-- **Claude reads what Virgil has.** Conversations, and the read-only tools that make sense on their own, starting with service health.
+- **Claude reads what Virgil has.** Conversations, and the read-only tools that make sense on their own: service health, and Virgil's own logs, turns and errors, so Claude can debug a failing turn without anyone copying logs across.
+- **One definition per tool.** A tool an agent uses and the same tool over MCP are the same `Tool` object (§4.1), not two copies.
 - **As a user, through the same seams.** Every call runs as one Virgil user, filtered and recorded like a request from the frontend.
 - **Read-only.** Nothing that changes anything (§5).
 
@@ -39,7 +41,32 @@ So stages 1 and 2 (§8) cover Claude Code and the desktop app, and nothing is ex
 
 ## 4. Tools
 
-Hand-picked. The server doesn't expose `AGENTS` or the tool registry wholesale: those tools assume an agent around them, and some will be admin-only (Users §5).
+Hand-picked. The server doesn't expose `AGENTS` or the tool registry wholesale: some tools assume an agent around them, and some will be admin-only (Users §5). The list lives in one place, `app/mcp/tools.py`:
+
+```python
+MCP_TOOLS = [*chat.TOOLS, *services.TOOLS, *observability.TOOLS]
+```
+
+### 4.1 One definition, two callers
+
+A Virgil `Tool` (`app/tools/base.py`) already carries everything MCP needs: `name`, `description`, `args_schema` (JSON schema) and an async `run`. So every tool here is a `Tool`, and the MCP server is a small adapter over a list of them:
+
+```
+app/observability.py, app/tools/services.py, …   the functions
+app/tools/<area>.py                               Tool objects, defined once
+        ├── agents      → tool.openai_schema()  → the local model (as today)
+        └── MCP server  → app/mcp/adapter.py    → Claude Code, Desktop, other clients
+```
+
+- **The adapter** (`app/mcp/adapter.py`, ~30 lines) lists each `Tool` with its name, description and `args_schema` as the MCP input schema, and runs a call through `run_tool` (`app/tools/base.py`), so failures come back the same way they do for agents: `ok: false` with the error text, sent as an MCP tool error. FastMCP's decorator builds schemas from Python signatures, so the adapter registers through the SDK's lower-level `list_tools` / `call_tool` handlers to pass `args_schema` as is (check this at step 1).
+- **Tools stay user-blind.** They read the user from `request_context` (Connectors §5), which `McpAuth` sets (§6), so the same `run` works from a turn and from MCP.
+- **Not over the network for agents.** Virgil's own agents keep calling tools in-process. Going through its own MCP server would add an HTTP hop and a token to call a function next door, and lose `request_context` (the current job and user). Being an MCP *client* only pays off for tools in another process (§1, not covered).
+- **Results aren't cut here.** Agents cut a result to `MAX_RESULT_CHARS` (9,000) in the agent loop (`app/agents/base.py`), not in the tool. Over MCP the full result goes back, so Claude can ask for a bigger `limit` than an agent would. Defaults stay modest for both.
+- **"This turn" doesn't exist over MCP.** An MCP call isn't part of a job, so a tool that resolves "the current" or "the previous" turn from `request_context.job_id` must fail clearly without one ("needs a job id over MCP") rather than guess.
+
+`ask_virgil` and friends (§4.2) aren't agent tools today, but are written as `Tool`s anyway (`app/tools/chat.py`, `provenance="observed"`) so the adapter has one shape to handle. They aren't given to any agent.
+
+### 4.2 Chat and services
 
 | Tool | Arguments | Returns |
 |---|---|---|
@@ -47,7 +74,22 @@ Hand-picked. The server doesn't expose `AGENTS` or the tool registry wholesale: 
 | `get_reply` | `job_id` | The same as `ask_virgil` once the job is done, or `{"status": "running"}` |
 | `list_conversations` | optional `limit` (default 20) | Id, title and last activity for each, newest first |
 | `get_conversation` | `conversation_id` | Its messages, oldest first, as role and text |
-| `get_service_health` | none | `app/tools/services.py`'s result as it is |
+| `get_service_health` | none | `app/tools/services.py`'s result as it is (already a `Tool`) |
+
+### 4.3 Logs and turns
+
+The [Observability Agent](agents/Observability%20Agent.md)'s tools (its §3), in `app/tools/observability.py`, over the queries already built in `app/observability.py` (Monitor §10). Built once, they serve `observability_agent` and Claude alike. All `mutating=False`, `provenance="observed"`.
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `recent_turns` | `since`, `until`, `conversation`, `status` (`done` / `error` / `cancelled`), `limit` (default 10, max 30) | Turns newest first: job id, question (~120 chars), agent chosen, tools run with ok/failed, total time, status, error |
+| `turn_timeline` | `turn`: a job id (full or 8-character), `"last_error"`, or `"previous"` (agents only, §4.1); `lines` (default true) | The turn start to finish: decisions, tool calls with args and errors, `llm.call` timings, server lines, tracebacks |
+| `search_events` | `since`, `until`, `level`, `kind`, `text`, `job_id`, `conversation`, `limit` (default 30, max 100) | Events newest first, one line each; errors with their traceback's last lines; `more: true` when cut short |
+| `server_lines` | `last_n` (default 50, max 200) or `since` / `until`; `level`, `logger`, `text`, `job_id`, `request_id` | Server lines oldest first; says when the range starts before the log file reaches |
+
+The usual path when something keeps failing: `recent_turns(status="error")` or `search_events(level="error", kind="tool.call")` → `turn_timeline(job_id)` → `server_lines(job_id=…)` for anything the timeline doesn't show. A job id from the turn panel's **Copy logs** header works as `turn`.
+
+Over MCP these leave out their own `mcp.call` events by default, so asking for recent events doesn't return the asking.
 
 **`ask_virgil` waits for the reply.** It calls `start_turn` and `start_job` exactly as `POST /api/chat` does, then waits on the job (§7 step 3 decides how: following the job's watched stream, or its row). It stops waiting after `MCP_ASK_WAIT_S` (default 90s). The job carries on regardless, like closing the frontend's stream, and the tool returns `{"status": "running", "job_id": ...}` for Claude to follow up with `get_reply`. The job's own deadline (`job_deadline_s`) still applies.
 
@@ -61,6 +103,9 @@ Anything a tool returns, whether a web page Virgil read or a document in the lib
 
 - **No mutating tools over MCP** until Phase 4's propose → approve → act exists. Even then, approval happens in Virgil's UI, never by Claude passing `approved: true`.
 - **`ask_virgil` turns run with the user's normal agents**, which are read-only today. When mutating tools arrive, a turn that comes in over MCP proposes and stops; it doesn't act.
+- **Only `mutating=False` tools may be in `MCP_TOOLS`.** The adapter refuses to start otherwise, so a mutating `Tool` can't be listed by mistake.
+
+**Read-only on Virgil's side isn't read-only on Claude's.** Claude Code can run shell commands and edit files. Virgil's results carry outside text: pages and search snippets through `ask_virgil`, and through the log tools, page titles, error bodies and tool arguments that came from the web. A log line can hold instruction-like text aimed at whoever reads it. The tool descriptions say results are data, but the real guard is Claude Code's own permission prompts; this is worth knowing before approving actions mid-debug.
 
 ## 6. Who's calling
 
@@ -71,6 +116,8 @@ Anything a tool returns, whether a web page Virgil read or a document in the lib
 | Phase 6 | The user who owns the token | Per-user tokens made in Settings, stored hashed, revocable, each with a name ("laptop Claude Code") and `last_used_at` |
 
 **Why a token at all while it's tailnet-only?** `/api/chat` is open to the tailnet already, so this protects nothing new today. It costs a few lines, keeps tokens out of URLs from the start, and means Phase 6 only changes where tokens come from.
+
+**The log tools (§4.3) need the token, and later an admin.** Logs hold request paths, tool arguments and tracebacks, so the log tools aren't listed until `McpAuth` checks `MCP_TOKEN` (§9 step 2 before step 3). Server lines are the whole server's, not one user's (Monitor §11), so from stage 2 the §4.3 tools are offered only to an admin's token, like the lines on the Monitor page.
 
 **Connecting Claude Code:**
 
@@ -104,11 +151,14 @@ Each call records `mcp.call` with the tool name, `status` (`ok` or the error), `
 
 | # | Step | How to check it |
 |---|---|---|
-| 1 | `mcp` dependency, the mount, lifespan wiring, `get_service_health` only | `claude mcp add` from the Mac against `fastapi dev`; Claude Code lists the tool and calls it |
+| 1 | `mcp` dependency, the mount, lifespan wiring, the `Tool` adapter (§4.1), `get_service_health` only | `claude mcp add` from the Mac against `fastapi dev`; Claude Code lists the tool with its description and schema, and calls it. A test: a `mutating=True` tool in the list stops startup |
 | 2 | `McpAuth` with `MCP_TOKEN`, `mcp.call` and `mcp.rejected` events | No token or a wrong one is 401 and records `mcp.rejected`; a good call shows in the Monitor |
-| 3 | `ask_virgil` and `get_reply` | A question comes back with its reply and citations; a long one returns `running`, then `get_reply` gets it; a busy conversation gives the 409 text |
-| 4 | `list_conversations`, `get_conversation` | Conversations made over MCP and from the frontend both show; another user's id (a second dev user, Users §8) is "Not found" |
-| 5 | Run on central behind Tailscale Serve | Claude Code on the laptop, off the home LAN but on the tailnet, can ask Virgil a question |
+| 3 | The log tools (§4.3) in `app/tools/observability.py`, listed in `MCP_TOOLS` | From Claude Code: "what failed in the last day?" finds a failed turn with `recent_turns`, and `turn_timeline` on it shows the tool error and its server lines. Tests: an 8-character id resolves; `"previous"` without a job fails with a clear message; another user's job id is "Not found" |
+| 4 | `ask_virgil` and `get_reply` | A question comes back with its reply and citations; a long one returns `running`, then `get_reply` gets it; a busy conversation gives the 409 text |
+| 5 | `list_conversations`, `get_conversation` | Conversations made over MCP and from the frontend both show; another user's id (a second dev user, Users §8) is "Not found" |
+| 6 | Run on central behind Tailscale Serve | Claude Code on the laptop, off the home LAN but on the tailnet, can ask Virgil a question |
+
+Step 3 is also step 1 of the [Observability Agent](agents/Observability%20Agent.md)'s build order: the agent itself then only needs its description, instructions and registry entry.
 
 ## 10. Open questions
 
@@ -116,3 +166,4 @@ Each call records `mcp.call` with the tool name, `status` (`ok` or the error), `
 - **Q2. Claude Desktop:** whether its config can take an HTTP server with a header directly by the time this is built, or still needs the `mcp-remote` bridge. Check then.
 - **Q3. Library search as its own tool:** once Phase 2's `search_docs` exists, exposing it directly would let Claude read chunks itself instead of asking Virgil to summarize them. Cheaper per call; loses Virgil's citations and context work.
 - **Q4. Streaming progress:** MCP can send progress notifications during a long call. Worth it if `ask_virgil` often runs close to `MCP_ASK_WAIT_S`.
+- **Q5. More agent tools over MCP:** with the adapter, exposing any read-only `Tool` is one line in `MCP_TOOLS`. Candidates: `web_search` / `fetch_page` (Claude has its own, so probably not), the GitHub tools (Claude Code has `gh`, so probably not). Add a tool when Claude can't get the same thing better elsewhere.

@@ -18,6 +18,18 @@ export function useTurns() {
   });
 }
 
+// One conversation's turns, newest first (GET /api/jobs?conversation_id=):
+// the Details panel lists them all, not only those in Home's recent 50.
+export function useConversationTurns(conversationId: string | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: queryKeys.conversationTurns(conversationId ?? ""),
+    queryFn: ({ signal }) => listTurns(api, { conversation_id: conversationId!, limit: 50 }, signal),
+    enabled: conversationId !== null,
+    staleTime: 0,
+  });
+}
+
 // One turn start to finish (GET /api/jobs/{id}/timeline): its events, steps and
 // server lines. The turn view refetches it while the turn runs.
 export function useTimeline(jobId: string | null) {

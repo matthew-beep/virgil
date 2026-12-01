@@ -336,7 +336,7 @@ async def _finish(job: Job, terminal: dict, *, cause: str = "reported by the job
                     .values(active_job_id=None)
                 )
             await session.commit()
-    except SQLAlchemyError as exc:
+    except (SQLAlchemyError, OSError, TimeoutError) as exc:
         # Watchers still get the result. The row stays `running` and the
         # conversation answers 409 until startup cleanup on the next restart.
         logger.exception("recording the job's final status failed")

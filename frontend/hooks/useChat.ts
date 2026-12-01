@@ -356,8 +356,9 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
           return false;
         }
         if (err instanceof ApiError && err.status === 413) {
-          // Nothing was saved: take the question and its empty reply back off the screen.
-          setMessages((prev) => prev.slice(0, -2));
+          // Nothing was saved: take the question and its empty reply back off the
+          // screen. A regenerate only added the reply; its question stays.
+          setMessages((prev) => prev.slice(0, regenerate ? -1 : -2));
           setSendError(err.detail);
           return false;
         }

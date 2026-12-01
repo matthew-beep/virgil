@@ -27,6 +27,36 @@ def test_repo_name_with_spaces_is_refused(settings):
         client.full_name("my repo")
 
 
+@pytest.mark.parametrize("repo", ["..", "octocat/..", "./virgil"])
+def test_dot_segments_in_repo_name_are_refused(settings, repo):
+    with pytest.raises(client.GitHubError, match="isn't a repo"):
+        client.full_name(repo)
+
+
+# Model-chosen values go into URL paths (Bugs and Issues B3).
+@pytest.mark.parametrize(
+    ("value", "slashes", "expected"),
+    [
+        ("main", False, "main"),
+        ("abc123", False, "abc123"),
+        ("x?ref=evil", False, "x%3Fref%3Devil"),
+        ("a#b", False, "a%23b"),
+        ("feature/x", False, "feature%2Fx"),
+        ("feature/x", True, "feature/x"),
+        ("app/my file.py", True, "app/my%20file.py"),
+        (".github/workflows/ci.yml", True, ".github/workflows/ci.yml"),
+    ],
+)
+def test_url_part_encodes(value, slashes, expected):
+    assert client.url_part(value, slashes=slashes) == expected
+
+
+@pytest.mark.parametrize("value", ["..", ".", "", "a/../b", "a//b"])
+def test_url_part_refuses_dot_and_empty_segments(value):
+    with pytest.raises(client.GitHubError, match="isn't a valid"):
+        client.url_part(value, slashes=True)
+
+
 @pytest.mark.parametrize(
     ("status", "headers", "body", "expected"),
     [

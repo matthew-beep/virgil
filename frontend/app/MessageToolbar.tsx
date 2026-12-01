@@ -50,7 +50,7 @@ export default function MessageToolbar({ role, text }: { role: "user" | "assista
 
 // navigator.clipboard only exists on https or localhost. Over plain http on the
 // LAN it's undefined, so fall back to a hidden textarea and execCommand.
-async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;
