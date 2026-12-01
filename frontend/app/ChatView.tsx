@@ -39,6 +39,9 @@ export default function ChatView() {
   const [input, setInput] = useState("");
   const viewportRef = useRef<ChatViewportHandle>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  // The blank chat's composer. Its own ref: it lingers through its exit
+  // animation after the thread composer mounts, and would null a shared ref.
+  const askRef = useRef<HTMLTextAreaElement>(null);
   // Set on send; the layout effect below anchors the new turn once it renders.
   const anchorPending = useRef(false);
 
@@ -56,14 +59,14 @@ export default function ChatView() {
     viewportRef.current?.anchorLastTurn();
   }, [messages]);
 
-  // The composer grows with its text, up to its CSS max-height, then scrolls.
-  // `status` and `empty`: this composer only exists once the chat is ready and
-  // has a message (a blank chat has the opening's well instead).
+  // Both composers grow with their text, up to their CSS max-height, then scroll.
+  // `status` and `empty`: which composer exists depends on them.
   useLayoutEffect(() => {
-    const el = inputRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
+    for (const el of [inputRef.current, askRef.current]) {
+      if (!el) continue;
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    }
   }, [input, status, empty]);
 
   // The title comes from the server (placeholder, then generated) via the list.
@@ -73,7 +76,8 @@ export default function ChatView() {
   const isNew = conversationId === "new";
   const detail = useConversation(listed || isNew ? null : conversationId).data;
   const summary = listed ?? (detail?.id === conversationId ? detail : undefined);
-  const title = summary?.title ?? (isNew ? "New chat" : "");
+  // A blank chat shows no title: the opening speaks for itself.
+  const title = summary?.title ?? "";
 
   // A follow-up chip puts its text in the composer, ready to edit or send.
   function fillComposer(text: string) {
@@ -120,7 +124,7 @@ export default function ChatView() {
       <Rise className="card chat">
         <header className="chat-head">
           <span className="chat-title">{title}</span>
-          <span className="status-line">{summary ? `UPDATED ${formatWhen(summary.updated_at)}` : "NEW"}</span>
+          <span className="status-line">{summary ? `UPDATED ${formatWhen(summary.updated_at)}` : ""}</span>
         </header>
         <ChatViewport ref={viewportRef}>
           {status === "loading" && (
@@ -182,8 +186,8 @@ export default function ChatView() {
           )}
         </ChatViewport>
 
-        {/* A blank chat opens on a question and a big composer. The first send blurs
-            it away while the message flies up into the thread. */}
+        {/* A blank chat opens on a short greeting over one composer. The first send
+            blurs it away while the message flies up into the thread. */}
         <AnimatePresence>
           {status === "ready" && empty && (
             <motion.div
@@ -197,15 +201,17 @@ export default function ChatView() {
               <h1 className="ask-title">What can I find for you?</h1>
               <form className="composer ask-well" onSubmit={handleSubmit}>
                 <textarea
+                  ref={askRef}
+                  rows={1}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder="Ask anything — it stays on your server"
+                  placeholder="Ask anything"
                   aria-label="Message"
                   autoFocus
                 />
                 <button type="submit" className="btn primary send" aria-label="Send" disabled={!input.trim()}>
-                  <SendIcon size={18} />
+                  <SendIcon size={16} />
                 </button>
               </form>
             </motion.div>

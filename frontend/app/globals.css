@@ -827,8 +827,8 @@ label:has(input:focus-visible) {
   background: var(--attention);
 }
 
-/* Home's turns (HomeTurns.tsx): what happened, in words. The row opens the
-   conversation; the Details key at its end is set apart so the two read as two. */
+/* Home's list (HomeTurns.tsx, board G11): one row per conversation. The row
+   opens the conversation; the Details key at its end is set apart so the two read as two. */
 .home-turns {
   flex: none;
 }
@@ -844,6 +844,7 @@ label:has(input:focus-visible) {
 }
 
 .home-turn {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -860,26 +861,47 @@ label:has(input:focus-visible) {
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: 12px minmax(0, 1fr) auto;
-  gap: 14px;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 12px;
   align-items: center;
-  min-height: 56px;
-  padding: 6px 6px 6px 12px;
+  min-height: 44px;
+  padding: 4px 6px 4px 10px;
   border-radius: var(--r-well);
   color: inherit;
   text-decoration: none;
 }
 
-.home-turn-status {
+/* What the latest turn did, as an icon, in the colour of how it went. */
+.home-turn-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
   display: flex;
   align-items: center;
+  justify-content: center;
+  background: var(--wash);
+  color: var(--muted);
 }
 
-.home-turn-main {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.home-turn-icon.done {
+  background: var(--done-wash);
+  color: var(--done);
+}
+
+.home-turn-icon.carried {
+  background: var(--slow-wash);
+  color: var(--slow);
+}
+
+.home-turn-icon.attention {
+  background: var(--attention-wash);
+  color: var(--attention);
+}
+
+.home-turn-icon.live {
+  background: var(--virgil-fill);
+  color: var(--virgil-text);
+  animation: trace-pulse 1.4s ease-in-out infinite;
 }
 
 .home-turn-title {
@@ -908,40 +930,100 @@ label:has(input:focus-visible) {
   color: var(--virgil-text);
 }
 
-.home-turn-did {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
 .home-turn-when {
   text-align: right;
 }
 
-/* Its own key: outlined, labelled, a 44 px target. */
+/* Its own key: an outlined icon, opening the conversation's turns in Details. */
 .btn.home-turn-details {
   flex: none;
-  min-width: 44px;
-  height: 44px;
-  gap: 7px;
-  padding: 0 12px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--line-strong);
-  color: var(--body);
+  color: var(--muted);
   text-decoration: none;
 }
 
-.btn.home-turn-details:hover {
+.btn.home-turn-details:hover,
+.btn.home-turn-details:focus-visible {
   background: var(--raised-key);
   color: var(--ink);
 }
 
-@media (max-width: 640px) {
-  .home-turn-details-text {
-    display: none;
+/* What the latest turn did, in words, under the row while it's hovered or
+   focused, with a mark per recent turn, oldest to newest. */
+.home-turn-tip {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% - 2px);
+  left: 46px;
+  max-width: min(420px, calc(100% - 92px));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 12px;
+  border-radius: var(--r-key);
+  background: var(--bubble);
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 180ms var(--ease),
+    transform 180ms var(--ease);
+}
+
+.home-turn:hover .home-turn-tip,
+.home-turn:has(.home-turn-open:focus-visible) .home-turn-tip {
+  opacity: 1;
+  transform: none;
+  transition-delay: 250ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-turn-tip {
+    transform: none;
   }
+
+  .home-turn-icon.live {
+    animation: none;
+  }
+}
+
+.home-turn-tip-did {
+  font: 400 12.5px/1.4 var(--font-ui);
+  color: var(--ink);
+}
+
+.home-turn-tip-pips {
+  display: flex;
+  gap: 3px;
+}
+
+.home-turn-pip {
+  width: 14px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--dot-idle);
+}
+
+.home-turn-pip.done {
+  background: var(--done);
+  opacity: 0.75;
+}
+
+.home-turn-pip.carried {
+  background: var(--slow);
+}
+
+.home-turn-pip.attention {
+  background: var(--attention);
+}
+
+.home-turn-pip.live {
+  background: var(--virgil);
 }
 
 /* The issues tile (HomeIssues.tsx, board G8): what needs a look gets a tinted
@@ -3187,57 +3269,55 @@ a.issue-quiet:hover {
 }
 
 /* ---- Ask: a blank chat's opening (ChatView) ----
-   A question and a deep well, centered over the empty card. */
+   A short centered greeting over one rounded composer, sitting a little above
+   the middle of the card. */
 .ask {
   position: absolute;
   inset: 0;
   z-index: 1;
   display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: center;
-  gap: 18px;
-  width: min(600px, 100% - 48px);
+  gap: 24px;
+  width: min(var(--reading-w), 100% - 32px);
   margin: 0 auto;
+  padding-bottom: 10vh;
 }
 
 .ask-title {
   margin: 0;
-  font: 400 40px/1.05 var(--font-serif);
-  letter-spacing: -0.02em;
+  font: 400 30px/1.2 var(--font-serif);
+  letter-spacing: -0.015em;
+  text-align: center;
   color: var(--ink);
 }
 
+/* One line tall when empty; grows with its text (ChatView sets the height). */
 .composer.ask-well {
-  position: relative;
-  align-items: stretch;
   width: 100%;
   max-width: none;
-  min-height: 150px;
   margin: 0;
-  padding: 20px 22px;
-  border-radius: var(--r-card);
-  box-shadow: var(--sink), inset 0 0 0 1px var(--track);
+  padding: 8px 8px 8px 18px;
+  border-radius: 22px;
+  box-shadow: var(--shadow-card), inset 0 0 0 1px var(--track);
 }
 
 .composer.ask-well:focus-within {
-  box-shadow: var(--sink), inset 0 0 0 1px var(--rule);
+  box-shadow: var(--shadow-card), inset 0 0 0 1px var(--rule);
 }
 
-/* Fills the well; the send key sits in its corner, so long text keeps clear of it. */
 .ask-well textarea {
-  max-height: 260px;
-  padding: 0 0 48px;
-  font-size: 20px;
-  line-height: 1.4;
+  max-height: 240px;
+  padding: 7px 0;
+  font-size: 15px;
+  line-height: 22px;
 }
 
 .composer.ask-well .btn.send {
-  position: absolute;
-  right: 14px;
-  bottom: 14px;
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
 }
 
 /* A pill: a wash when off, cream when on. */

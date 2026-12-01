@@ -2,7 +2,7 @@
 
 Nov 9, 2026 · @Matthew Herradura
 
-Status: proposed. Nothing built; waits on [Monitor](../Monitor.md) §10 (the shared queries) and §6 (the log file).
+Status: proposed. Nothing built. Its dependencies are in: `app/observability.py` has the shared queries (Monitor §10: `query_events`, `turn_timeline`, `recent_turns`, `server_lines`) and the log file is written (§6). Updated Nov 30, 2026: the same tools can also reach Claude over MCP, as another approach (§10).
 Depends on: [Monitor](../Monitor.md) (`app/observability.py`, the server-line buffer and log file), [Event Log](../Event%20Log.md), [Agent Loop](../Agent%20Loop.md) (`run_agent`, `decision_log`), the model-loop machinery from the [GitHub Agent](GitHub%20Agent.md)
 Related: `services_agent` (live service status), `github_agent` (Virgil's code)
 
@@ -101,7 +101,7 @@ Read-only: nothing it can call changes anything. Logs can hold tracebacks, reque
 
 ## 8. Build order
 
-1. Tools over `app/observability.py` (after Monitor steps 4–5), with shaping tests: sizes stay under the cap, tracebacks are cut, the current job is excluded, `previous` resolves from the job's context.
+1. Tools over `app/observability.py` (Monitor steps 4–5 are done), with shaping tests: sizes stay under the cap, tracebacks are cut, the current job is excluded, `previous` resolves from the job's context.
 2. `{time}` in agent instructions.
 3. The agent: description, instructions, registry entry; routing checks against `services_agent` and `github_agent` (the questions in §1 and the "Not for" ones).
 4. Exit check: every question in §1 answered in a real chat, with the trace showing the expected path.
@@ -111,3 +111,23 @@ Read-only: nothing it can call changes anything. Logs can hold tracebacks, reque
 - **Time zone.** "Yesterday" and "this morning" mean the user's time; events are stored in UTC. The tools take ISO times with an offset; the instructions need the user's zone (one user: a setting).
 - **Lines in a table later?** If `text` search over 7 days of the file is too slow, or the agent needs more than time and id filters.
 - **Overlap with `services_agent`.** "Is Qdrant OK?" is services; "why did Qdrant fail earlier?" is this one. If the orchestrator confuses them, merge the descriptions' wording, or let this agent call `services_agent`'s checks.
+
+## 10. Another approach: Claude reads the logs over MCP
+
+Instead of, or before, a local agent: expose this spec's four tools (§3) through the [MCP Server](../MCP%20Server.md) (its §4.3), and let Claude Code read Virgil's logs directly. The tools are the same `Tool` objects either way (MCP Server §4.1), so building them is never wasted.
+
+| | `observability_agent` (this spec) | Claude over MCP |
+|---|---|---|
+| Who asks | You, in Virgil's chat | You, in Claude Code |
+| Model | Local, 16k window; results cut to ~9,000 chars | Claude; bigger results, longer investigations |
+| What it can do with the answer | Report it | Report it, then open the code and fix it in the same session |
+| Data leaves central | No | Yes: log lines go to Anthropic's API |
+| Extra work beyond the tools | Description, instructions, `{time}`, routing checks against `services_agent` / `github_agent` | The MCP adapter and `MCP_TOKEN` (MCP Server steps 1–2) |
+| "The previous turn" | Resolved from the agent's own job (§4) | No job to resolve from: takes ids and times; `"previous"` fails clearly |
+| Safety | Read-only end to end | Read-only on Virgil's side; Claude Code can act, and log lines hold outside text (MCP Server §5) |
+
+**Where it fits.** Debugging (why a tool keeps failing, what a traceback means, what to change) is mostly done next to the code, which is where Claude Code already is. The agent fits quick questions inside Virgil ("anything fail today?") and keeps logs on central.
+
+**Suggested order.** Build the tools (§8 step 1) as MCP Server step 3 and use them from Claude Code first. Build the agent (§8 steps 2–4) if asking from inside Virgil turns out to be wanted. The tests in §8 step 1 cover both, except that `previous` is checked both with a job (agent) and without one (MCP).
+
+**Data leaving central.** §7 says the logs stay on central because the model is local. Over MCP that stops being true: tracebacks, tool arguments, search queries and page titles go to Anthropic's API whenever Claude reads them. For a one-person homelab that's likely fine, but it's a choice; the tools could also have an option to leave out tool arguments.

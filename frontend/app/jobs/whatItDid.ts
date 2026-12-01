@@ -2,6 +2,10 @@
 // 2 pages couldn't be read, it carried on". Home's rows and the Details panel
 // both say it (docs/specs/Monitor.md §13.1).
 
+import type { Turn } from "@/lib/api";
+
+import { askedYou } from "./StageBar";
+
 export type Did = {
   // The tool calls that ran (not ones skipped for the per-step limit).
   tools: { name: string; ok: boolean }[];
@@ -55,6 +59,35 @@ export function whatItDid({ tools, agents, asked, status }: Did): string {
     text += ` · ${said}${status === "done" ? ", it carried on" : ""}`;
   }
   return text;
+}
+
+// whatItDid for a turn from the list (GET /api/jobs).
+export function turnDid(turn: Turn): string {
+  const failed = turnFailures(turn);
+  return whatItDid({
+    tools: toolsRun(turn, failed),
+    agents: turn.agents.filter((a) => a !== "ask_user").length,
+    asked: turn.status !== "running" && askedYou(turn.stages),
+    status: turn.status,
+  });
+}
+
+// Calls that failed in a turn (tool or model), from its stages.
+export function turnFailures(turn: Turn): number {
+  return turn.stages.reduce((n, s) => n + s.fail_ms.length, 0);
+}
+
+// The turn's tool calls that ran. The list marks a call skipped for the
+// per-step limit as not ok, like a failure; skipped ones take 0 ms, so a 0 ms
+// "failure" is dropped, and the stages' count of real failures caps the rest.
+function toolsRun(turn: Turn, failed: number): { name: string; ok: boolean }[] {
+  let failures = 0;
+  return turn.tools.flatMap<{ name: string; ok: boolean }>((t) => {
+    if (t.ok) return [{ name: t.name ?? "a tool", ok: true }];
+    if (t.latency_ms === 0 || failures >= failed) return [];
+    failures += 1;
+    return [{ name: t.name ?? "a tool", ok: false }];
+  });
 }
 
 function joinAnd(parts: string[]): string {
