@@ -8,6 +8,8 @@ sqlalchemy[asyncio]==2.1.1
 alembic==1.20.0
 # Imported directly (GitHub and web tools), not only through fastapi and openai.
 httpx==0.28.1
+# The MCP server at /api/mcp (docs/specs/"MCP Server.md").
+mcp==2.3.0
 # Pinned: the extraction measured in Web Search Agent §4.
 trafilatura==2.3.1
 pytest==9.2.0

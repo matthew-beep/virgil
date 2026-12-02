@@ -10,8 +10,9 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
+from starlette.routing import Route
 
-from app import db, event_log, jobs, monitor
+from app import db, event_log, jobs, mcp, monitor
 from app.api import agents, chat, conversations, health, icons, model
 from app.api import monitor as monitor_api
 # Aliased: app.events (the SSE event types) and app.jobs (the job machinery)
@@ -50,7 +51,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     event_log.start()
     await jobs.fail_orphaned_jobs()
 
-    yield
+    # MCP calls are served inside this block (MCP Server.md §3). Stopped before
+    # the jobs, so no call is still running when they shut down.
+    async with mcp.session_manager.run():
+        yield
     # Before closing the pool: cancelled jobs still write how they ended.
     await jobs.shutdown()
     # After the jobs, so their last events are queued; before the pool closes,
@@ -94,3 +98,7 @@ api.include_router(jobs_api.router)
 api.include_router(model.router)
 api.include_router(monitor_api.router)
 app.include_router(api)
+# The MCP server (MCP Server.md §3). A raw ASGI route rather than a mount, so the
+# URL is exactly /api/mcp (a mount only matches /api/mcp/...). FastAPI's
+# dependencies don't run for it; step 2's McpAuth does auth's job here.
+app.router.routes.append(Route("/api/mcp", endpoint=mcp.asgi_app, methods=["GET", "POST", "DELETE"]))

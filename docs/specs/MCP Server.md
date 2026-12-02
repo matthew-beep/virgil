@@ -2,7 +2,7 @@
 
 Nov 29, 2026 · @Matthew Herradura
 
-Status: draft, nothing built. Lets Claude (Claude Code first) use Virgil as a set of tools: ask it a question, read past conversations, check its services, read its logs. Tailnet-only until Phase 6; going public is a separate, later stage (§8).
+Status: step 1 built Dec 1, 2026 (§9): `app/mcp/`, serving `get_service_health` at `/api/mcp`, no token yet. Lets Claude (Claude Code first) use Virgil as a set of tools: ask it a question, read past conversations, check its services, read its logs. Tailnet-only until Phase 6; going public is a separate, later stage (§8).
 Updated Nov 30, 2026: tools are defined once as Virgil `Tool`s and shared with the agents (§4.1); the log tools from the [Observability Agent](agents/Observability%20Agent.md) are exposed here too (§4.3).
 Related: [Security Cleanup](../ops/Security%20Cleanup.md) (the rule that nothing goes public until its "Fix now" and "Before exposing" sections are done), [Users](Users.md) (who a call runs as), [Connectors](Connectors.md) §5 (tools never take a user id), [Agent Loop](Agent%20Loop.md) §3 (what a tool is), Phase 6 in the [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md)
 
@@ -34,7 +34,7 @@ So stages 1 and 2 (§8) cover Claude Code and the desktop app, and nothing is ex
 
 - **Tools call Virgil's functions directly** (`start_turn`, the conversation queries, `get_service_health`) instead of going through its HTTP API, so there's no second client to keep in step.
 - **One process, one deploy.** It goes wherever the backend goes, behind the same reverse proxy and the same `/api` prefix (Security Cleanup #6).
-- **Python's `mcp` package** (`FastMCP`), using its Streamable HTTP app: `app.mount("/api/mcp", mcp.streamable_http_app())`. Its session manager has to run inside `main.py`'s lifespan (`async with mcp.session_manager.run(): ...`), started after `event_log.start()` and stopped before `jobs.shutdown()`.
+- **Python's `mcp` package** (2.3.0), its low-level `Server` behind a `StreamableHTTPSessionManager` (stateless, JSON replies), added as a raw ASGI `Route` at `/api/mcp` rather than a mount, since a mount only matches `/api/mcp/...`. DNS-rebinding checks allow localhost hosts only, until step 6 adds the tailnet host. The session manager has to run inside `main.py`'s lifespan (`async with mcp.session_manager.run(): ...`), started after `event_log.start()` and stopped before `jobs.shutdown()`.
 - **Stateless**: no MCP session state is kept between calls. Each tool call stands alone, with any conversation carried by `conversation_id` (§4).
 
 **Caveat: a mounted ASGI app skips FastAPI's dependencies**, so `CurrentUserId` never runs for it. The mount is wrapped in a small ASGI layer, `McpAuth`, that does that dependency's job: decide who is calling (§6) and set `request_context.user_id`. `RequestContextMiddleware` already wraps everything, so request ids, access lines and `http.error` events come for free.
@@ -58,7 +58,7 @@ app/tools/<area>.py                               Tool objects, defined once
         └── MCP server  → app/mcp/adapter.py    → Claude Code, Desktop, other clients
 ```
 
-- **The adapter** (`app/mcp/adapter.py`, ~30 lines) lists each `Tool` with its name, description and `args_schema` as the MCP input schema, and runs a call through `run_tool` (`app/tools/base.py`), so failures come back the same way they do for agents: `ok: false` with the error text, sent as an MCP tool error. FastMCP's decorator builds schemas from Python signatures, so the adapter registers through the SDK's lower-level `list_tools` / `call_tool` handlers to pass `args_schema` as is (check this at step 1).
+- **The adapter** (`app/mcp/adapter.py`, ~30 lines) lists each `Tool` with its name, description and `args_schema` as the MCP input schema, and runs a call through `run_tool` (`app/tools/base.py`), so failures come back the same way they do for agents: `ok: false` with the error text, sent as an MCP tool error. FastMCP's decorator builds schemas from Python signatures, so the adapter uses the low-level `Server(on_list_tools=..., on_call_tool=...)` to pass `args_schema` as is (checked at step 1). It knows nothing Virgil-specific, so another service on the same `Tool` shape (the library, say) could reuse it.
 - **Tools stay user-blind.** They read the user from `request_context` (Connectors §5), which `McpAuth` sets (§6), so the same `run` works from a turn and from MCP.
 - **Not over the network for agents.** Virgil's own agents keep calling tools in-process. Going through its own MCP server would add an HTTP hop and a token to call a function next door, and lose `request_context` (the current job and user). Being an MCP *client* only pays off for tools in another process (§1, not covered).
 - **Results aren't cut here.** Agents cut a result to `MAX_RESULT_CHARS` (9,000) in the agent loop (`app/agents/base.py`), not in the tool. Over MCP the full result goes back, so Claude can ask for a bigger `limit` than an agent would. Defaults stay modest for both.
