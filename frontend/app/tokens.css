@@ -1,4 +1,5 @@
 /* Paper & Key, refined. See "docs/specs/Paper and Key.md".
+   Every token is listed in that doc's §5: update it when you add, rename or remove one.
    Dark on :root; light swaps the theme-dependent set. themeScript (themes.ts) sets
    data-theme on <html> before first paint. */
 :root {

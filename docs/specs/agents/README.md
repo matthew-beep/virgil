@@ -6,7 +6,7 @@ One spec per agent. The loop that runs them, and what every agent and tool is, i
 |---|---|---|---|
 | `services_agent` | Fixed | Built (slice 1) | [Agent Loop](../Agent%20Loop.md) §4 |
 | `github_agent` | Model loop | Built (Nov 8, 2026) | [GitHub Agent](GitHub%20Agent.md) |
-| `web_search_agent` | Model loop | Building (SearXNG up on central; tools next) | [Web Search Agent](Web%20Search%20Agent.md) |
+| `web_search_agent` | Model loop | Built (Nov 9–11, 2026); a real chat with the Sources list and the decision re-test remain | [Web Search Agent](Web%20Search%20Agent.md) |
 | `observability_agent` | Model loop | Proposed (dependencies built; tools also planned over MCP) | [Observability Agent](Observability%20Agent.md) |
 | `vision_agent` | Fixed | Proposed (step 6 of [Image Chat](../Image%20Chat.md)) | [Vision Agent](Vision%20Agent.md) |
 

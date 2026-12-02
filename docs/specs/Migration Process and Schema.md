@@ -2,7 +2,7 @@
 
 Oct 3, 2026 · @Matthew Herradura
 
-Status: Phase 1a tables live on central's Postgres (migrations `6268a37a4297`, `a720494dcd34`), dev user created; endpoints and frontend still to do
+Status: in use. Phase 1a tables live on central's Postgres (migrations `6268a37a4297`, `a720494dcd34`), dev user created, and the 1a endpoints and frontend built ([Conversations and Chat](Conversations%20and%20Chat.md)). Later migrations follow the same process; head is `fe624c05a2cc` (attachments, Dec 1, 2026), and [database.md](../schema/database.md) is the current schema. Still open: the separate dev database (§8), required before the first deploy ([Deployment](../ops/Deployment.md))
 Roadmap: Phase 1a — Persistence. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Related: [Job Execution](Job%20Execution.md) (adds the `jobs` table), [Conversations and Chat](Conversations%20and%20Chat.md) §4.1 (adds the summary and `truncated` columns), [Conversations and Chat](Conversations%20and%20Chat.md) (the endpoints on top of these tables)
 

@@ -2,7 +2,7 @@
 
 Nov 1, 2026 · @Matthew Herradura
 
-Status: draft. 1c is split in two: part 1 shows the form and saves nothing (§2, §8); part 2 adds `decision_log` (§4, §5). §2–§6 are the plan for 1c. §7 is a direction for Phase 2 onward, to be confirmed by the comparison in §7.5. Open items are in §9.
+Status: 1c built. Part 1 (the form, §2, §8) and part 2 (`decision_log`, §4, §5) built Nov 2–4, 2026. §7.5 was settled by [Agent Loop](Agent%20Loop.md) §3 (option B, two layers: the orchestrator chooses agents, agents call tools), which is now the build plan for §7. Open items are in §9.
 Roadmap: Phase 1c, then Phases 2–4. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Depends on: [Job Execution](Job%20Execution.md) (a turn's calls all run inside one job), [Conversations and Chat](Conversations%20and%20Chat.md) (the prompt and its budget), [Event Log](Event%20Log.md)
 Related: [Virgil Agentic Architecture — Consolidated Design](../planning/Virgil%20Agentic%20Architecture%20—%20Consolidated%20Design.md) (the original design for the decision object and tool contract), the `agents` repo (`docs/STREAMING.md`, `docs/REGISTRY.md`)

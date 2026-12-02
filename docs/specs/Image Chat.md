@@ -3,7 +3,7 @@
 Dec 1, 2026 · @Matthew Herradura
 
 Status: steps 1–2 done Dec 1, 2026 (§2.1: vision confirmed, image cost measured; storage and upload built, §7); steps 3–6 not built. Updated Dec 1, 2026: older images reach the model as captions, and the [Vision Agent](agents/Vision%20Agent.md) looks at the real image when a caption isn't enough (§4, step 6). Lets you attach images to a chat message so the model can read them: screenshots, photos, error dialogs, diagrams.
-Related: [Library Service](Library%20Service.md) §3 (the leads this comes from; `describe_image` is shared with it), [Conversations and Chat](Conversations%20and%20Chat.md) §4 (the prompt and context budget this changes), [Migration Process and Schema](Migration%20Process%20and%20Schema.md), [Orchestrator](Orchestrator.md) (decision calls see the prompt too), [Vision Agent](agents/Vision%20Agent.md) (looks at an earlier image again), [Virgil Design System](Virgil%20Design%20System.md) (the attachment chip)
+Related: [Library Service](Library%20Service.md) §3 (the leads this comes from; `describe_image` is shared with it), [Conversations and Chat](Conversations%20and%20Chat.md) §4 (the prompt and context budget this changes), [Migration Process and Schema](Migration%20Process%20and%20Schema.md), [Orchestrator](Orchestrator.md) (decision calls see the prompt too), [Vision Agent](agents/Vision%20Agent.md) (looks at an earlier image again), [Paper and Key](Paper%20and%20Key.md) (the attachment chip)
 
 ## 1. What it covers
 
@@ -155,7 +155,7 @@ Its description, tool, test questions and build steps are in [Vision Agent](agen
 
 ## 6. Frontend
 
-- **Composer**: a paperclip button, paste (`onPaste` reading image files from `clipboardData`) and drag and drop onto the chat. Each image uploads straight away and shows as an attachment chip (Design System: raised glass, `--r-xs`, ✕) with a thumbnail and a spinner while uploading. Send waits for uploads in progress, and a failed upload shows on its chip.
+- **Composer**: a paperclip button, paste (`onPaste` reading image files from `clipboardData`) and drag and drop onto the chat. Each image uploads straight away and shows as an attachment chip (Paper & Key: the existing `.chip`, `--r-status`, ✕) with a thumbnail and a spinner while uploading. Send waits for uploads in progress, and a failed upload shows on its chip.
 - **Message bubble**: thumbnails above the user message's text, sized from `width` and `height` so nothing shifts while they load. Clicking one opens it full size in a simple lightbox.
 - **Caption**: shown as the image's `alt` text, and in the lightbox under a "What Virgil saw" line, so you can see what later turns will be working from.
 - Not here: editing a sent message's images, or reordering them.
