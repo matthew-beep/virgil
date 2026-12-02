@@ -11,6 +11,7 @@ import { useActiveConversationId } from "@/hooks/useActiveConversationId";
 import { useChat, type ChatMessage, type DecisionStep } from "@/hooks/useChat";
 import { useConversation } from "@/hooks/useConversation";
 import { useConversations } from "@/hooks/useConversations";
+import { useSeeWhileOpen } from "@/hooks/useTurns";
 import type { DoneEvent } from "@/lib/api";
 
 import ChatViewport, { type ChatViewportHandle } from "./ChatViewport";
@@ -35,6 +36,9 @@ export default function ChatView() {
     routeId,
     (id) => router.replace(`/c/${id}`),
   );
+
+  // Open is seen: on opening, and when a reply finishes while it's open (Monitor §13.1).
+  useSeeWhileOpen(conversationId === "new" ? null : { conversationId }, streaming);
 
   const [input, setInput] = useState("");
   const viewportRef = useRef<ChatViewportHandle>(null);

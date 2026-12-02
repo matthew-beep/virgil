@@ -11,14 +11,15 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.auth import CurrentUserId
 from app.db import SessionDep
 from app.event_log import record_event
-from app.models import Conversation, DecisionLog
+from app.models import Conversation, DecisionLog, Job
+from app.observability import UNSEEN
 from app.schemas import ConversationDetail, ConversationSummary, DecisionOut, MessageOut
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
@@ -64,13 +65,21 @@ async def get_owned_conversation(
 
 @router.get("")
 async def list_conversations(session: SessionDep, user_id: CurrentUserId) -> list[ConversationSummary]:
-    rows = await session.scalars(
-        select(Conversation)
+    unseen = (
+        select(func.count())
+        .where(Job.conversation_id == Conversation.id, UNSEEN)
+        .correlate(Conversation)
+        .scalar_subquery()
+    )
+    rows = await session.execute(
+        select(Conversation, unseen)
         .where(Conversation.user_id == user_id)
         # id breaks ties so the order is stable.
         .order_by(Conversation.updated_at.desc(), Conversation.id.desc())
     )
-    return [ConversationSummary.model_validate(row) for row in rows]
+    return [
+        ConversationSummary.model_validate(row).model_copy(update={"unseen": count}) for row, count in rows
+    ]
 
 
 @router.get("/{conversation_id}", responses=NOT_FOUND)

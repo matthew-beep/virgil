@@ -148,6 +148,9 @@ class Job(Base):
     error: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     finished_at: Mapped[datetime | None]
+    # When its owner saw the result. A finished job without it is unseen
+    # (docs/specs/Monitor.md §13.1); a running one is never unseen.
+    seen_at: Mapped[datetime | None]
 
 
 class DecisionLog(Base):

@@ -599,6 +599,23 @@
             }
           },
           {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "unseen",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -622,6 +639,48 @@
                     "$ref": "#/components/schemas/TurnOut"
                   },
                   "title": "Response List Turns Api Jobs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/seen": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Mark Jobs Seen",
+        "description": "Mark finished jobs seen: some by id, a conversation's, or all\n(docs/specs/Monitor.md \u00a713.1). Running jobs and other users' are left\nalone; marking a seen job again changes nothing.",
+        "operationId": "mark_jobs_seen_api_jobs_seen_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkSeen"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkedSeen"
                 }
               }
             }
@@ -965,6 +1024,11 @@
             ],
             "title": "Active Job Id"
           },
+          "unseen": {
+            "type": "integer",
+            "title": "Unseen",
+            "default": 0
+          },
           "messages": {
             "items": {
               "$ref": "#/components/schemas/MessageOut"
@@ -1017,6 +1081,11 @@
               }
             ],
             "title": "Active Job Id"
+          },
+          "unseen": {
+            "type": "integer",
+            "title": "Unseen",
+            "default": 0
           }
         },
         "type": "object",
@@ -1208,6 +1277,60 @@
         ],
         "title": "Health",
         "description": "Per-dependency status: \"ok\", or a short reason. Returned with 503 when any isn't ok."
+      },
+      "MarkSeen": {
+        "properties": {
+          "job_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 100,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Ids"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "all": {
+            "type": "boolean",
+            "title": "All",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "MarkSeen",
+        "description": "POST /api/jobs/seen: which finished jobs to mark seen. Exactly one of\nthe three (Monitor \u00a713.1)."
+      },
+      "MarkedSeen": {
+        "properties": {
+          "marked": {
+            "type": "integer",
+            "title": "Marked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "marked"
+        ],
+        "title": "MarkedSeen"
       },
       "MessageOut": {
         "properties": {
@@ -1716,6 +1839,10 @@
             ],
             "title": "Finished At"
           },
+          "seen": {
+            "type": "boolean",
+            "title": "Seen"
+          },
           "duration_ms": {
             "anyOf": [
               {
@@ -1782,6 +1909,7 @@
           "error",
           "created_at",
           "finished_at",
+          "seen",
           "duration_ms",
           "agents",
           "tools",

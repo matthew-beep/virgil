@@ -1,5 +1,5 @@
 import type { ApiClient } from "./client";
-import type { Agent, EventOut, EventPage, Timeline, Turn } from "./index";
+import type { Agent, EventOut, EventPage, MarkedSeen, MarkSeen, Timeline, Turn } from "./index";
 
 // The dashboard's reads (backend/app/api/events.py, jobs.py, agents.py), all
 // thin wrappers over app/observability.py. docs/specs/Monitor.md §10–11.
@@ -27,10 +27,16 @@ export function listEvents(api: ApiClient, filters: EventFilters = {}, signal?: 
 // Recent turns, newest first: what each was asked, what it ran, how long it took.
 export function listTurns(
   api: ApiClient,
-  filters: { status?: Turn["status"]; conversation_id?: string; limit?: number } = {},
+  filters: { status?: Turn["status"]; state?: "unseen"; conversation_id?: string; limit?: number } = {},
   signal?: AbortSignal,
 ): Promise<Turn[]> {
   return api.json<Turn[]>(`/api/jobs${query(filters)}`, { signal });
+}
+
+// Mark finished jobs seen: some by id, a conversation's, or all
+// (docs/specs/Monitor.md §13.1). Running ones and seen ones are left alone.
+export function markSeen(api: ApiClient, target: MarkSeen, signal?: AbortSignal): Promise<MarkedSeen> {
+  return api.json<MarkedSeen>("/api/jobs/seen", { method: "POST", body: target, signal });
 }
 
 // One turn start to finish. Throws ApiError 404 if it doesn't exist or isn't yours.

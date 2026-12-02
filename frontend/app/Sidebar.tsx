@@ -186,6 +186,8 @@ function ConversationRow({ conversation: c, active }: { conversation: Conversati
   }
 
   const busy = remove.error instanceof ApiError && remove.error.status === 409;
+  // The open conversation is being seen; its count catches up on the next refetch.
+  const fresh = active ? 0 : c.unseen;
 
   return (
     <div ref={rowRef} data-row className={active ? "sb-conv-row active" : "sb-conv-row"}>
@@ -198,14 +200,20 @@ function ConversationRow({ conversation: c, active }: { conversation: Conversati
         <svg width="15" height="15" viewBox="0 0 24 24" className="sb-icon" aria-hidden="true">
           <path d={CONVERSATION_ICON} />
         </svg>
-        <span className="sb-conv-title">{c.title || "Untitled"}</span>
+        <span className={fresh ? "sb-conv-title fresh" : "sb-conv-title"}>{c.title || "Untitled"}</span>
         {c.active_job_id ? (
           // A reply is running here: the trace's pulse in place of the time.
           <span className="sb-when" role="img" aria-label="Reply running" title="Reply running">
             <span className="trace-pulse small" />
           </span>
         ) : (
-          <span className="sb-when">{formatWhen(c.updated_at)}</span>
+          <span className="sb-when">
+            {fresh > 0 && (
+              // Finished since you looked (Monitor §13.1): a dot by the time.
+              <span className="sb-fresh" role="img" aria-label={fresh === 1 ? "1 new reply" : `${fresh} new replies`} />
+            )}
+            {formatWhen(c.updated_at)}
+          </span>
         )}
       </Link>
 

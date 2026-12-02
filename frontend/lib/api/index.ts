@@ -15,7 +15,7 @@ export {
   type MonitorTopic,
   type StreamMonitorOptions,
 } from "./monitor";
-export { getTimeline, listAgents, listEvents, listTurns, type EventFilters } from "./observability";
+export { getTimeline, listAgents, listEvents, listTurns, markSeen, type EventFilters } from "./observability";
 export { getHealth, getModel } from "./system";
 
 import type { components } from "./types";
@@ -39,6 +39,9 @@ export type ModelInfo = Schemas["ModelInfo"];
 export type EventOut = Schemas["EventOut"];
 export type EventPage = Schemas["EventPage"];
 export type Turn = Schemas["TurnOut"];
+// POST /api/jobs/seen: exactly one of job_ids, conversation_id or all.
+export type MarkSeen = { job_ids: string[] } | { conversation_id: string } | { all: true };
+export type MarkedSeen = Schemas["MarkedSeen"];
 export type Timeline = Schemas["TimelineOut"];
 export type TimelineEntry = Schemas["TimelineEntry"];
 export type Stage = Schemas["Stage"];

@@ -134,6 +134,9 @@ class ConversationSummary(BaseModel):
     # The reply job running in this conversation, null when idle. On the list
     # too, for the sidebar's spinner (docs/specs/Monitor.md §14 step 0).
     active_job_id: UUID | None
+    # Its finished jobs not yet seen, for the sidebar's unread dot (Monitor
+    # §13.1). Counted on the list only; opening a conversation sees them.
+    unseen: int = 0
 
 
 class ConversationDetail(ConversationSummary):
@@ -240,6 +243,9 @@ class TurnOut(BaseModel):
     error: str | None
     created_at: datetime
     finished_at: datetime | None
+    # False once it finishes, until its owner sees it (Monitor §13.1). A
+    # running job is always seen.
+    seen: bool
     duration_ms: int | None
     # The agents the orchestrator chose, in order.
     agents: list[str]
@@ -248,6 +254,30 @@ class TurnOut(BaseModel):
     ttft_ms: int | None
     gen_per_sec: float | None
     stages: list[TurnStage]
+
+
+class MarkSeen(BaseModel):
+    """POST /api/jobs/seen: which finished jobs to mark seen. Exactly one of
+    the three (Monitor §13.1)."""
+
+    # Up to a page of turns at once.
+    job_ids: Annotated[list[UUID], Field(min_length=1, max_length=100)] | None = None
+    # All of a conversation's: opening it, or its Details.
+    conversation_id: UUID | None = None
+    # Every unseen job: "Mark all seen". Must be said; an empty body marks nothing.
+    all: bool = False
+
+    @model_validator(mode="after")
+    def _exactly_one(self) -> "MarkSeen":
+        given = (self.job_ids is not None) + (self.conversation_id is not None) + self.all
+        if given != 1:
+            raise ValueError("give exactly one of job_ids, conversation_id or all")
+        return self
+
+
+class MarkedSeen(BaseModel):
+    # How many jobs changed: 0 when they were seen already, or aren't yours.
+    marked: int
 
 
 class TimelineEntry(BaseModel):

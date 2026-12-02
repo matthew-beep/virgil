@@ -162,6 +162,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Jobs Seen
+         * @description Mark finished jobs seen: some by id, a conversation's, or all
+         *     (docs/specs/Monitor.md §13.1). Running jobs and other users' are left
+         *     alone; marking a seen job again changes nothing.
+         */
+        post: operations["mark_jobs_seen_api_jobs_seen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/{job_id}/timeline": {
         parameters: {
             query?: never;
@@ -326,6 +348,11 @@ export interface components {
             updated_at: string;
             /** Active Job Id */
             active_job_id: string | null;
+            /**
+             * Unseen
+             * @default 0
+             */
+            unseen: number;
             /** Messages */
             messages: components["schemas"]["MessageOut"][];
         };
@@ -348,6 +375,11 @@ export interface components {
             updated_at: string;
             /** Active Job Id */
             active_job_id: string | null;
+            /**
+             * Unseen
+             * @default 0
+             */
+            unseen: number;
         };
         /**
          * DecisionOut
@@ -425,6 +457,27 @@ export interface components {
             postgres: string;
             /** Qdrant */
             qdrant: string;
+        };
+        /**
+         * MarkSeen
+         * @description POST /api/jobs/seen: which finished jobs to mark seen. Exactly one of
+         *     the three (Monitor §13.1).
+         */
+        MarkSeen: {
+            /** Job Ids */
+            job_ids?: string[] | null;
+            /** Conversation Id */
+            conversation_id?: string | null;
+            /**
+             * All
+             * @default false
+             */
+            all: boolean;
+        };
+        /** MarkedSeen */
+        MarkedSeen: {
+            /** Marked */
+            marked: number;
         };
         /** MessageOut */
         MessageOut: {
@@ -623,6 +676,8 @@ export interface components {
             created_at: string;
             /** Finished At */
             finished_at: string | null;
+            /** Seen */
+            seen: boolean;
             /** Duration Ms */
             duration_ms: number | null;
             /** Agents */
@@ -1272,6 +1327,7 @@ export interface operations {
                 until?: string | null;
                 conversation_id?: string | null;
                 status?: ("running" | "done" | "error" | "cancelled") | null;
+                state?: "unseen" | null;
                 limit?: number;
             };
             header?: never;
@@ -1287,6 +1343,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TurnOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_jobs_seen_api_jobs_seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkSeen"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkedSeen"];
                 };
             };
             /** @description Validation Error */
