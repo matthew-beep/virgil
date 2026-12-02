@@ -119,6 +119,55 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     conversation: Mapped[Conversation] = relationship(back_populates="messages", lazy="raise")
+    attachments: Mapped[list["Attachment"]] = relationship(
+        back_populates="message",
+        order_by="Attachment.created_at",
+        lazy="raise",
+        # Postgres's ON DELETE CASCADE removes the attachments; don't load them first.
+        passive_deletes=True,
+    )
+
+
+class Attachment(Base):
+    """An image attached to a chat message. See docs/specs/"Image Chat.md" §3.
+
+    Uploaded before the message is sent, so `message_id` is null until the
+    message that claims it is saved; unclaimed rows are deleted at startup
+    (app/attachments.py). Deleting a conversation removes its attachments
+    through messages' cascade.
+    """
+
+    __tablename__ = "attachments"
+    __table_args__ = (
+        # Only what llama-server can decode (stb_image: no WebP). Uploads in
+        # other formats are converted (app/attachments.py).
+        CheckConstraint("mime IN ('image/png', 'image/jpeg')", name="mime"),
+        # Loading a message's attachments, and the cascade from messages.
+        Index(None, "message_id"),
+    )
+
+    # Must stay random (v4), never time-ordered (uuid7): the prompt names an image
+    # by the first 8 hex characters of this id (Image Chat §4), which would
+    # collide for images uploaded close together if they began with a timestamp.
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    # The owner: the serving route checks it before the image is claimed by a message.
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    message_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("messages.id", ondelete="CASCADE"))
+    # What `image` is, after resizing.
+    mime: Mapped[str]
+    width: Mapped[int]
+    height: Mapped[int]
+    # Deferred, with raiseload: most code needs only the columns above and the
+    # caption, so the bytes are left out of every SELECT unless a query asks for
+    # them (select(Attachment.image), or .options(undefer(Attachment.image))).
+    # Reading .image without asking raises instead of loading. See Image Chat §3.1.
+    image: Mapped[bytes] = mapped_column(LargeBinary, deferred=True, deferred_raiseload=True)
+    # What the image shows, for later turns' prompts (Image Chat §4). Null until
+    # app/vision.py's describe_image has run.
+    caption: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    message: Mapped[Message | None] = relationship(back_populates="attachments", lazy="raise")
 
 
 class Job(Base):

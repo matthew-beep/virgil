@@ -92,6 +92,23 @@ class ModelInfo(BaseModel):
     ctx_max: int | None
 
 
+# --- Attachments -------------------------------------------------------------
+
+
+class AttachmentOut(BaseModel):
+    """An uploaded image. The image itself is at GET /api/attachments/{id}."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    # What's stored, after resizing: PNG or JPEG, whatever was uploaded.
+    mime: Literal["image/png", "image/jpeg"]
+    width: int
+    height: int
+    # What the image shows, once described (Image Chat §4); null until then.
+    caption: str | None = None
+
+
 # --- Conversations -----------------------------------------------------------
 # from_attributes: built straight from the SQLAlchemy rows, keeping only the
 # fields declared here — a column added to models.py never leaks by accident.

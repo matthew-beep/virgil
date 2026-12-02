@@ -12,9 +12,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 from starlette.routing import Route
 
-from app import db, event_log, jobs, mcp, monitor
+from app import attachments, db, event_log, jobs, mcp, monitor
 from app.api import agents, chat, conversations, health, icons, model
 from app.api import monitor as monitor_api
+# Aliased: app.attachments (storage) and app.api.attachments (routes) share a name.
+from app.api import attachments as attachments_api
 # Aliased: app.events (the SSE event types) and app.jobs (the job machinery)
 # share these names.
 from app.api import events as events_api
@@ -50,6 +52,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Before anything records: fail_orphaned_jobs can be the first event.
     event_log.start()
     await jobs.fail_orphaned_jobs()
+    # Images attached in the composer but never sent (Image Chat §5).
+    await attachments.delete_unclaimed()
 
     # MCP calls are served inside this block (MCP Server.md §3). Stopped before
     # the jobs, so no call is still running when they shut down.
@@ -89,6 +93,7 @@ app.add_middleware(
 # deployed paths identical. New routers attach to `api`, never directly to `app`.
 api = APIRouter(prefix="/api")
 api.include_router(agents.router)
+api.include_router(attachments_api.router)
 api.include_router(chat.router)
 api.include_router(conversations.router)
 api.include_router(events_api.router)

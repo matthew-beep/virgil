@@ -1,0 +1,188 @@
+"""Chat image attachments: checking and resizing an upload, storing it, and
+clearing out the ones never sent. See docs/specs/"Image Chat.md" §3 and §5.
+
+An upload is stored straight away with no message; POST /api/chat claims it
+when the message is sent (step 3). Anything never claimed is deleted at startup.
+"""
+
+import io
+import logging
+import math
+import warnings
+from dataclasses import dataclass
+from datetime import timedelta
+from uuid import UUID
+
+from PIL import Image, ImageOps, UnidentifiedImageError
+from sqlalchemy import delete, func, insert, select
+
+from app.db import get_sessionmaker
+from app.models import Attachment
+
+logger = logging.getLogger("virgil.attachments")
+
+# What an upload may be. Checked from the bytes, never the filename or header.
+ACCEPTED_FORMATS = {"PNG", "JPEG", "WEBP"}
+
+# Upload size, before resizing. A phone photo is 2–6 MB.
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+# Refused before decoding: a small compressed file can claim billions of pixels
+# (a decompression bomb). 50 MP is above any phone camera.
+MAX_SOURCE_PIXELS = 50_000_000
+
+# The stored image's limits. 1568 px on the long edge is what the vision model
+# reads well; the pixel cap keeps one image near 1,000 tokens, so four fit in a
+# 16k context (Image Chat §2.1 and Q5).
+MAX_EDGE = 1568
+MAX_PIXELS = 1_000_000
+
+JPEG_QUALITY = 85
+
+# A PNG kept as PNG (sharp screenshot text) unless it comes out bigger than
+# this, as a photo saved as PNG would; then it becomes a JPEG.
+MAX_PNG_BYTES = 1_500_000
+
+# Unsent uploads older than this are deleted at startup.
+UNCLAIMED_TTL = timedelta(days=1)
+
+
+class UnsupportedImage(Exception):
+    """Not a PNG, JPEG or WebP we can read."""
+
+
+class ImageTooLarge(Exception):
+    """Over MAX_UPLOAD_BYTES, or claims more than MAX_SOURCE_PIXELS."""
+
+
+@dataclass(frozen=True)
+class Prepared:
+    data: bytes
+    # Only PNG and JPEG are stored: llama-server decodes images with stb_image,
+    # which doesn't read WebP.
+    mime: str
+    width: int
+    height: int
+    source_format: str
+    source_width: int
+    source_height: int
+
+
+def target_size(width: int, height: int) -> tuple[int, int]:
+    """The size an image is stored at: within MAX_EDGE and MAX_PIXELS, aspect
+    ratio kept, never enlarged."""
+    scale = min(1.0, MAX_EDGE / max(width, height), math.sqrt(MAX_PIXELS / (width * height)))
+    if scale >= 1.0:
+        return width, height
+    # Floor, so rounding can't push it back over either limit.
+    return max(1, math.floor(width * scale)), max(1, math.floor(height * scale))
+
+
+def _has_transparency(image: Image.Image) -> bool:
+    if image.mode in ("RGBA", "LA"):
+        lowest, _ = image.getchannel("A").getextrema()
+        return lowest < 255
+    return False
+
+
+def prepare(data: bytes) -> Prepared:
+    """Check an upload and turn it into what's stored.
+
+    Upright (EXIF orientation applied), with no metadata (EXIF, GPS, ICC, text
+    chunks), resized to target_size. PNG when it has transparency or it's a
+    PNG that stays small; JPEG otherwise. CPU-bound: call it off the event loop.
+    Raises UnsupportedImage or ImageTooLarge.
+    """
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise ImageTooLarge(f"{len(data)} bytes; the limit is {MAX_UPLOAD_BYTES}")
+    try:
+        # Image.open reads only the header: the size is known before any decoding.
+        # Pillow's own bomb check warns past ~89 MP; ours (below) is stricter,
+        # so the warning is noise.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+            source = Image.open(io.BytesIO(data))
+    except Image.DecompressionBombError as exc:
+        # Past ~179 MP Pillow refuses in open, before our check runs.
+        raise ImageTooLarge(str(exc)) from exc
+    except (UnidentifiedImageError, OSError) as exc:
+        raise UnsupportedImage("not an image") from exc
+    if source.format not in ACCEPTED_FORMATS:
+        raise UnsupportedImage(f"{source.format} isn't accepted; use PNG, JPEG or WebP")
+    source_format = source.format
+    source_width, source_height = source.size
+    if source_width * source_height > MAX_SOURCE_PIXELS:
+        raise ImageTooLarge(f"{source_width}×{source_height} pixels")
+
+    try:
+        # Decodes the image. An animated WebP keeps only its first frame.
+        image = ImageOps.exif_transpose(source)
+    except (OSError, Image.DecompressionBombError) as exc:
+        raise UnsupportedImage("the image couldn't be read") from exc
+
+    # One of RGB or RGBA from here: palette, greyscale, CMYK and 16-bit modes
+    # all convert, and a palette's transparency becomes a real alpha channel.
+    has_alpha = image.mode in ("RGBA", "LA", "PA") or "transparency" in image.info
+    image = image.convert("RGBA" if has_alpha else "RGB")
+    if has_alpha and not _has_transparency(image):
+        image = image.convert("RGB")
+
+    size = target_size(*image.size)
+    if size != image.size:
+        image = image.resize(size, Image.Resampling.LANCZOS)
+
+    # Saved without exif=, icc_profile= or pnginfo=, so no metadata is written.
+    out = io.BytesIO()
+    if image.mode == "RGBA" or source_format == "PNG":
+        image.save(out, "PNG", optimize=True)
+        if image.mode == "RGBA" or out.tell() <= MAX_PNG_BYTES:
+            return Prepared(out.getvalue(), "image/png", *size, source_format, source_width, source_height)
+        out = io.BytesIO()
+    image.save(out, "JPEG", quality=JPEG_QUALITY, optimize=True)
+    return Prepared(out.getvalue(), "image/jpeg", *size, source_format, source_width, source_height)
+
+
+async def save(user_id: UUID, prepared: Prepared) -> UUID:
+    """Store a prepared upload, not yet attached to a message. Returns its id."""
+    async with get_sessionmaker()() as session:
+        attachment_id = await session.scalar(
+            insert(Attachment)
+            .values(
+                user_id=user_id,
+                mime=prepared.mime,
+                width=prepared.width,
+                height=prepared.height,
+                image=prepared.data,
+            )
+            .returning(Attachment.id)
+        )
+        await session.commit()
+    return attachment_id
+
+
+async def image_for(user_id: UUID, attachment_id: UUID) -> tuple[str, bytes] | None:
+    """(mime, bytes) of this user's attachment, or None if there's none."""
+    async with get_sessionmaker()() as session:
+        row = (
+            await session.execute(
+                select(Attachment.mime, Attachment.image).where(
+                    Attachment.id == attachment_id, Attachment.user_id == user_id
+                )
+            )
+        ).one_or_none()
+    return None if row is None else (row.mime, row.image)
+
+
+async def delete_unclaimed() -> int:
+    """At startup: delete uploads never sent with a message. Returns how many."""
+    async with get_sessionmaker()() as session:
+        result = await session.execute(
+            delete(Attachment).where(
+                Attachment.message_id.is_(None),
+                Attachment.created_at < func.now() - UNCLAIMED_TTL,
+            )
+        )
+        await session.commit()
+    if result.rowcount:
+        logger.info("deleted %d unsent attachments", result.rowcount)
+    return result.rowcount

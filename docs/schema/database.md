@@ -13,6 +13,8 @@ erDiagram
     users ||--o{ jobs : user_id
     conversations |o--o{ jobs : conversation_id
     conversations ||--o{ messages : conversation_id
+    users ||--o{ attachments : user_id
+    messages |o--o{ attachments : message_id
     jobs ||--o{ decision_log : job_id
     users ||--o{ decision_log : user_id
     conversations |o--o{ decision_log : conversation_id
@@ -27,6 +29,13 @@ erDiagram
         uuid job_id
         text request_id
         jsonb data
+    }
+    site_icons {
+        text host PK
+        bytea image
+        text content_type
+        timestamptz fetched_at
+        timestamptz check_after
     }
     users {
         uuid id PK
@@ -53,6 +62,7 @@ erDiagram
         text error
         timestamptz created_at
         timestamptz finished_at
+        timestamptz seen_at
     }
     messages {
         bigint id PK
@@ -62,6 +72,17 @@ erDiagram
         text model
         boolean stopped
         boolean truncated
+        timestamptz created_at
+    }
+    attachments {
+        uuid id PK
+        uuid user_id FK
+        bigint message_id FK
+        text mime
+        integer width
+        integer height
+        bytea image
+        text caption
         timestamptz created_at
     }
     decision_log {
@@ -124,6 +145,31 @@ CREATE INDEX ix_events_conversation_id ON events (conversation_id);
 CREATE INDEX ix_events_job_id ON events (job_id);
 CREATE INDEX ix_events_level_at ON events (level, at);
 CREATE INDEX ix_events_request_id ON events (request_id);
+```
+
+</details>
+
+### `site_icons`
+
+| Column | Type | Null | Default | Keys |
+|---|---|---|---|---|
+| `host` | TEXT |  |  | PK |
+| `image` | BYTEA | yes |  |  |
+| `content_type` | TEXT | yes |  |  |
+| `fetched_at` | TIMESTAMP WITH TIME ZONE | yes |  |  |
+| `check_after` | TIMESTAMP WITH TIME ZONE |  |  |  |
+
+<details><summary>DDL</summary>
+
+```sql
+CREATE TABLE site_icons (
+	host TEXT NOT NULL,
+	image BYTEA,
+	content_type TEXT,
+	fetched_at TIMESTAMP WITH TIME ZONE,
+	check_after TIMESTAMP WITH TIME ZONE NOT NULL,
+	CONSTRAINT pk_site_icons PRIMARY KEY (host)
+);
 ```
 
 </details>
@@ -200,6 +246,7 @@ CREATE INDEX ix_conversations_user_id_updated_at ON conversations (user_id, upda
 | `error` | TEXT | yes |  |  |
 | `created_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
 | `finished_at` | TIMESTAMP WITH TIME ZONE | yes |  |  |
+| `seen_at` | TIMESTAMP WITH TIME ZONE | yes |  |  |
 
 Checks:
 - `ck_jobs_status`: `status IN ('running', 'done', 'error', 'cancelled')`
@@ -219,6 +266,7 @@ CREATE TABLE jobs (
 	error TEXT,
 	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
 	finished_at TIMESTAMP WITH TIME ZONE,
+	seen_at TIMESTAMP WITH TIME ZONE,
 	CONSTRAINT pk_jobs PRIMARY KEY (id),
 	CONSTRAINT ck_jobs_status CHECK (status IN ('running', 'done', 'error', 'cancelled')),
 	CONSTRAINT fk_jobs_user_id_users FOREIGN KEY(user_id) REFERENCES users (id),
@@ -265,6 +313,49 @@ CREATE TABLE messages (
 	CONSTRAINT fk_messages_conversation_id_conversations FOREIGN KEY(conversation_id) REFERENCES conversations (id) ON DELETE CASCADE
 );
 CREATE INDEX ix_messages_conversation_id_id ON messages (conversation_id, id);
+```
+
+</details>
+
+### `attachments`
+
+| Column | Type | Null | Default | Keys |
+|---|---|---|---|---|
+| `id` | UUID |  | `gen_random_uuid()` | PK |
+| `user_id` | UUID |  |  | FK → `users.id` |
+| `message_id` | BIGINT | yes |  | FK → `messages.id` on delete cascade |
+| `mime` | TEXT |  |  |  |
+| `width` | INTEGER |  |  |  |
+| `height` | INTEGER |  |  |  |
+| `image` | BYTEA |  |  |  |
+| `caption` | TEXT | yes |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
+
+Checks:
+- `ck_attachments_mime`: `mime IN ('image/png', 'image/jpeg')`
+
+Indexes:
+- `ix_attachments_message_id` on (message_id)
+
+<details><summary>DDL</summary>
+
+```sql
+CREATE TABLE attachments (
+	id UUID DEFAULT gen_random_uuid() NOT NULL,
+	user_id UUID NOT NULL,
+	message_id BIGINT,
+	mime TEXT NOT NULL,
+	width INTEGER NOT NULL,
+	height INTEGER NOT NULL,
+	image BYTEA NOT NULL,
+	caption TEXT,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	CONSTRAINT pk_attachments PRIMARY KEY (id),
+	CONSTRAINT ck_attachments_mime CHECK (mime IN ('image/png', 'image/jpeg')),
+	CONSTRAINT fk_attachments_user_id_users FOREIGN KEY(user_id) REFERENCES users (id),
+	CONSTRAINT fk_attachments_message_id_messages FOREIGN KEY(message_id) REFERENCES messages (id) ON DELETE CASCADE
+);
+CREATE INDEX ix_attachments_message_id ON attachments (message_id);
 ```
 
 </details>
