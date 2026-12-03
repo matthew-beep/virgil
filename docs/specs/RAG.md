@@ -84,6 +84,8 @@ search_docs(query, document_ids=None) → passages, each with its document and p
 
 An ingestion job: extract, chunk, embed, write to Postgres and Qdrant, then mark the document ready. It runs through Virgil's job system, with its progress in the event log.
 
+Updated Dec 2, 2026: chat images and the library ingest the same way, with a caption as an image's `extract_text`. So the background job (with chat first in front of llama-server), the embed server and model, and keeping Postgres and Qdrant in step on delete are built once, as Phase 2's foundations F1–F3, before this job. See [Image Chat](Image%20Chat.md) §9 and the roadmap's Phase 2.
+
 A first version supports text, Markdown, PDF and DOCX only (proposed). athena's audio and video transcription (faster-whisper) and URL ingestion (Crawl4AI) each bring heavy dependencies and can wait.
 
 ## 7. Build order

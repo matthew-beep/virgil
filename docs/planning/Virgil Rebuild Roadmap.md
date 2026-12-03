@@ -13,7 +13,7 @@ Build-order roadmap for the Virgil rebuild: the agent framework (`agents` repo) 
 | 0 — Dev environment | Done for dev. Open: embed server, LAN/UFW checks, llama-server key and config | [Dev Machine Setup](../ops/Dev%20Machine%20Setup.md), [LLM Server Baseline](../ops/LLM%20Server%20Baseline.md) |
 | 0 — Deployment | Not started. Virgil runs only on dev machines | [Deployment](../ops/Deployment.md) (stub) |
 | 1a, 1b, 1c — Chat, jobs, decision log | Done (Oct 9 – Nov 4) | [Conversations and Chat](../specs/Conversations%20and%20Chat.md), [Job Execution](../specs/Job%20Execution.md), [Orchestrator](../specs/Orchestrator.md), [Event Log](../specs/Event%20Log.md) |
-| 2 — `search_docs` (RAG) | Not started. Its decisions are still open | [RAG](../specs/RAG.md) |
+| 2 — Ingestion and search (RAG) | Not started. Starts with shared foundations F1–F3; its decisions are still open | [RAG](../specs/RAG.md), [Image Chat](../specs/Image%20Chat.md) §9 |
 | 3 — Live tools and agents | Partly: three agents built; no infrastructure tools on central | [Agent Loop](../specs/Agent%20Loop.md), [agents/](../specs/agents/README.md) |
 | 4 — Multi-round loop | Partly: the loop runs agents up to 3 decisions; no Blocked states, no approval | [Agent Loop](../specs/Agent%20Loop.md) |
 | 5 — Topology | Not started | — |
@@ -23,7 +23,7 @@ Build-order roadmap for the Virgil rebuild: the agent framework (`agents` repo) 
 | 8 — Evaluation | A first routing check exists (`decision_test`) | — |
 | Monitor, Home, `/logs` | Done (Nov 21 – Dec 1) | [Monitor](../specs/Monitor.md) |
 | MCP Server | Step 1 of 6 | [MCP Server](../specs/MCP%20Server.md) |
-| Image Chat | Steps 1–2 of 6 | [Image Chat](../specs/Image%20Chat.md) |
+| Image Chat | Steps 1–2 of 5. Finishes before 6a; captions and image search move to Phase 2 | [Image Chat](../specs/Image%20Chat.md) |
 | Connectors, Errands, Observability Agent | Specced; Connectors step 1 only | [Connectors](../specs/Connectors.md), [Errands](../specs/Errands.md), [Observability Agent](../specs/agents/Observability%20Agent.md) |
 
 ## Next: Security and Accounts
@@ -130,9 +130,22 @@ Decided elsewhere since Sep 22, and no longer open: the orchestrator calls agent
 
 **Exit criteria**: met Nov 3–4, 2026. A message round-trips the loop and leaves a real `decision_log` row; a failed decision call doesn't cost the reply.
 
-## Phase 2 — First Tool: `search_docs`
+## Phase 2 — Ingestion and Search: `search_docs` first
 
-Design: [RAG](../specs/RAG.md). **Status (Dec 1, 2026)**: not started. Moved behind the agent loop on Nov 4, 2026 ([Agent Loop](../specs/Agent%20Loop.md) §1), and now behind the security and accounts track. Needs the embed server back (Phase 0) and the decisions above.
+Design: [RAG](../specs/RAG.md), [Image Chat](../specs/Image%20Chat.md) §9. **Status (Dec 2, 2026)**: not started. Moved behind the agent loop on Nov 4, 2026 ([Agent Loop](../specs/Agent%20Loop.md) §1), and now behind the security and accounts track. Needs the embed server back (Phase 0) and the decisions above.
+
+Reframed Dec 2, 2026: documents, chat images and the library all follow one shape (ingest once as a background job → text in Postgres, vectors in Qdrant → a tool finds it → look at the original). So this phase starts with what they share, and documents are its first consumer, not its only one.
+
+**Phase 2 foundations** (first, in this order):
+
+- [ ] **F1. Background jobs that don't hold a conversation**, behind a "chat first" queue in front of llama-server's single slot. Captions, ingestion and library batches all compete with chat for one GPU ([Job Execution](../specs/Job%20Execution.md) §10, [Central Idle Freeze](../ops/Central%20Idle%20Freeze.md))
+- [ ] **F2. Embed server and embedding model**: the first two items below
+- [ ] **F3. Postgres and Qdrant kept in step on delete** (RAG §8), decided once for documents, chat images and the library
+- F4. `app/vision.py` (`image_tokens`, `look_at_image`, `describe_image`) comes from Image Chat; nothing to do here
+
+**Built on them**: chat image captions as a background job (needs only F1, so it can come first) → the `search_docs` items below → embedding chat image captions with the same model and code → the Library (Later / Parallel Tracks).
+
+**`search_docs`:**
 
 - [ ] Bring back the embed server, starting on boot
 - [ ] Settle keyword search, scoping and the scope drop (Decisions to Lock First)
@@ -287,10 +300,11 @@ Design: [Image Chat](../specs/Image%20Chat.md), [Vision Agent](../specs/agents/V
 
 - [x] Step 1 (Dec 1): vision confirmed on central; image cost measured, `ceil(w/32) × ceil(h/32) + 2` tokens
 - [x] Step 2 (Dec 1): `attachments` table (`fe624c05a2cc`), `POST` / `GET /api/attachments`, resizing and metadata stripping, startup cleanup
-- [ ] Step 3: `attachment_ids` on `POST /api/chat`, image parts in the prompt, exact counting
-- [ ] Step 4: captions (`describe_image`) for older turns
-- [ ] Step 5: the composer, chips, thumbnails, lightbox
-- [ ] Step 6: `vision_agent` with `look_at_image`
+- [ ] Step 3: `attachment_ids` on `POST /api/chat`, image parts in the prompt, references for older images, exact counting
+- [ ] Step 4: the composer, chips, thumbnails, lightbox
+- [ ] Step 5: `vision_agent` with `look_at_image`, answers kept as notes on the attachment
+
+Usable once steps 3–5 are done, with nothing from Phase 2. Planned Dec 2, 2026: finish these before 6a. Captions, image search and "save to library" are built on Phase 2's foundations (below; Image Chat §9).
 
 ### Connectors, Errands, Observability Agent — specced
 
@@ -315,7 +329,7 @@ Don't block the phases on these.
 - **Edit & regenerate from any point**: delete the later messages or branch with `messages.parent_id`; open ([Conversations and Chat](../specs/Conversations%20and%20Chat.md) §5)
 - **Step away pond**: the step-away view is built (Nov 8, the current background with a summary card); the ASCII pond isn't ([Step Away Pond](../specs/Step%20Away%20Pond.md))
 - **Usage analytics**: `track()`, `POST /api/ui-events`, a `ui_events` table ([Event Log](../specs/Event%20Log.md) §8)
-- **Library service**: its own database, `library_ambient` in the shared Qdrant, `search_library`; reuses `look_at_image` for "search, then look". Starts once its design pass happens ([Library Service](../specs/Library%20Service.md))
+- **Library service**: its own database, `library_ambient` in the shared Qdrant, `search_library`; reuses `look_at_image` for "search, then look". Starts once its design pass happens, and needs Phase 2's foundations F1–F3, 6a (whose library it is) and Immich's own auth ([Library Service](../specs/Library%20Service.md), [Image Chat](../specs/Image%20Chat.md) §9). "Save to library" on a chat image comes after it, opt-in
 - **Pages and `page_agent`**: on the canvas, and where errand results may go later (Agent Loop §6, Errands §5)
 - **Inference gateway**: an OpenAI-compatible surface for other projects, separate from Virgil's orchestrator
 - **Cross-service observability service**: only once there's more than one producer

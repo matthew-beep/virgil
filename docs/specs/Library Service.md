@@ -64,3 +64,4 @@ These are leads, not decisions. They come from planning image attachments in cha
 - [RAG](RAG.md) settles the embedding model, the keyword search approach and the ingestion shape, all of which the library may reuse.
 - The [Agent Loop](Agent%20Loop.md) gives `search_library` something to plug into.
 - Image chat builds `describe_image`, `look_at_image` and later Whisper transcription, all of which the library reuses (§3). See [Image Chat](Image%20Chat.md).
+- Phase 2's foundations, shared with RAG and chat images: background jobs with chat first (F1), the embedding model (F2), and Postgres and Qdrant kept in step on delete (F3). See [Image Chat](Image%20Chat.md) §9.
