@@ -24,6 +24,7 @@ import openai
 from pydantic import ValidationError
 
 from app import llm
+from app.context import append_text
 from app.config import get_settings
 from app.agents import AGENTS, Findings, run_agent
 from app.agents.citations import citations_block
@@ -167,8 +168,9 @@ def with_evidence(prompt: list[dict], evidence: Evidence) -> list[dict]:
     text = evidence.text()
     if not text:
         return prompt
-    last = prompt[-1]
-    return [*prompt[:-1], {**last, "content": last["content"] + text}]
+    # The latest message may carry images (a list of parts): append_text puts
+    # the evidence in its text part.
+    return [*prompt[:-1], append_text(prompt[-1], text)]
 
 
 async def gather_evidence(
@@ -244,7 +246,7 @@ async def decide(prompt: list[dict], *, user_id: UUID, conversation_id: UUID) ->
     instructions = INSTRUCTIONS.replace("{date}", date.today().isoformat()).replace(
         "{owner}", get_settings().github_default_owner
     )
-    messages = [*prompt[:-1], {**last, "content": last["content"] + instructions}]
+    messages = [*prompt[:-1], append_text(last, instructions)]
 
     start = time.perf_counter()
     try:

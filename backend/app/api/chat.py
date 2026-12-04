@@ -10,6 +10,7 @@ stop the job: it runs on and saves the reply.
 
 from fastapi import APIRouter, HTTPException, status
 
+from app.attachments import AttachmentsUnavailable
 from app.auth import CurrentUserId
 from app.config import get_settings
 from app.event_log import record_event
@@ -24,6 +25,7 @@ router = APIRouter(tags=["chat"])
     "/chat",
     status_code=status.HTTP_202_ACCEPTED,
     responses={
+        400: {"description": "An attachment id isn't yours, doesn't exist, or was already sent"},
         404: {"description": "conversation_id not found, or not yours"},
         409: {
             "description": "This conversation already has a reply running, or (regenerate) its last message already has a reply"
@@ -41,6 +43,11 @@ async def chat(body: ChatRequest, user_id: CurrentUserId) -> ChatStarted:
     except NothingToRegenerate:
         record_event("chat.rejected", "warning", **ids, status=409, reason="nothing to regenerate")
         raise HTTPException(status.HTTP_409_CONFLICT, "Nothing to regenerate: the last message already has a reply") from None
+    except AttachmentsUnavailable:
+        record_event("chat.rejected", "warning", **ids, status=400, reason="attachments unavailable")
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "An attached image isn't available: it may have been sent already. Attach it again."
+        ) from None
     except MessageTooLong as exc:
         record_event("chat.rejected", "warning", **ids, status=413, reason="too long", tokens=exc.tokens, limit=round(exc.limit))
         raise HTTPException(

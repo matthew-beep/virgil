@@ -18,7 +18,7 @@ from sqlalchemy.orm import selectinload
 from app.auth import CurrentUserId
 from app.db import SessionDep
 from app.event_log import record_event
-from app.models import Conversation, DecisionLog, Job
+from app.models import Conversation, DecisionLog, Job, Message
 from app.observability import UNSEEN
 from app.schemas import ConversationDetail, ConversationSummary, DecisionOut, MessageOut
 
@@ -56,7 +56,8 @@ async def get_owned_conversation(
     query = select(Conversation).where(Conversation.id == conversation_id, Conversation.user_id == user_id)
     if with_messages:
         # messages is lazy="raise": load it here, in one extra query, or not at all.
-        query = query.options(selectinload(Conversation.messages))
+        # Their attachments in one more; `image` is deferred, so never the bytes.
+        query = query.options(selectinload(Conversation.messages).selectinload(Message.attachments))
     conversation = await session.scalar(query)
     if conversation is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Conversation not found")

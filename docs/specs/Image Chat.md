@@ -2,7 +2,7 @@
 
 Dec 1, 2026 · @Matthew Herradura
 
-Status: steps 1–2 done Dec 1, 2026 (§2.1: vision confirmed, image cost measured; storage and upload built, §7); steps 3–5 not built. Updated Dec 2, 2026: older images reach the model as a reference, and the [Vision Agent](agents/Vision%20Agent.md) looks at the real image when a question needs it (§4). Captions moved to a background job that waits on Phase 2's shared foundations (§9). Lets you attach images to a chat message so the model can read them: screenshots, photos, error dialogs, diagrams.
+Status: steps 1–3 done (Dec 1–3, 2026: vision confirmed and image cost measured, §2.1; storage and upload; images in the prompt, §7); steps 4–5 not built. Updated Dec 2, 2026: older images reach the model as a reference, and the [Vision Agent](agents/Vision%20Agent.md) looks at the real image when a question needs it (§4). Captions moved to a background job that waits on Phase 2's shared foundations (§9). Lets you attach images to a chat message so the model can read them: screenshots, photos, error dialogs, diagrams.
 Related: [Library Service](Library%20Service.md) §3 (the leads this comes from; `describe_image` is shared with it), [Conversations and Chat](Conversations%20and%20Chat.md) §4 (the prompt and context budget this changes), [Migration Process and Schema](Migration%20Process%20and%20Schema.md), [Orchestrator](Orchestrator.md) (decision calls see the prompt too), [Vision Agent](agents/Vision%20Agent.md) (looks at an earlier image again), [Paper and Key](Paper%20and%20Key.md) (the attachment chip)
 
 ## 1. What it covers
@@ -168,21 +168,33 @@ Its description, tool, test questions and build steps are in [Vision Agent](agen
 |---|---|---|
 | 1 ✅ | §2: confirm vision on central and update the baseline doc. Measure what an image costs | Done Dec 1: §2.1 |
 | 2 ✅ | `pillow` dependency; `Attachment` model (deferred `image`, `passive_deletes`) and migration; `app/attachments.py` (`prepare`, `delete_unclaimed`); `image_tokens` in `app/vision.py`; `POST/GET /api/attachments`; startup cleanup; `attachment.*` events | Upload a 6 MB phone photo: it comes back within 1568 px and 1 MP, upright, with no EXIF; a `.txt` renamed to `.png` is 415; 11 MB is 413; another user's id is 404. Tests: `prepare` (resize, EXIF and GPS stripped, orientation, PNG with transparency stays PNG, non-image refused); `image_tokens(1568, 980) == 1521`; reading `.image` on a normally loaded row raises; deleting a conversation removes its attachments |
-| 3 | `attachment_ids` on `POST /api/chat`; image parts in the prompt; references for older images; `append_text`, `message_text`; exact counting; `MessageOut.attachments` (§4.1) | Tests: image parts on the last user message only; the reference form, with its 8-character id, everywhere else; no image parts when the last message is the assistant's; evidence lands in the text part; counting strips image parts and adds `image_tokens`; `ChatRequest` validation; the "Image" title. Manually: "what does this error say?" with a screenshot answers from its text; the follow-up's prompt has only the reference; a dense full-screen screenshot at 1 MP still reads word for word (Q5); `prompt_ms` across the decision calls and the reply (Q2) |
+| 3 ✅ | `attachment_ids` on `POST /api/chat`; image parts in the prompt; references for older images; `append_text`, `message_text`; exact counting; `MessageOut.attachments` (§4.1) | Tests: image parts on the last user message only; the reference form, with its 8-character id, everywhere else; no image parts when the last message is the assistant's; evidence lands in the text part; counting strips image parts and adds `image_tokens`; `ChatRequest` validation; the "Image" title. Manually: "what does this error say?" with a screenshot answers from its text; the follow-up's prompt has only the reference; a dense full-screen screenshot at 1 MP still reads word for word (Q5); `prompt_ms` across the decision calls and the reply (Q2) |
 | 4 | Frontend: composer, chips, thumbnails, lightbox | Paste a screenshot, send, reload: the thumbnail is still there |
 | 5 | `vision_agent` and `look_at_image`, with answers kept as notes on the attachment (`attachments.notes`, a migration) ([Vision Agent](agents/Vision%20Agent.md) §6) | A follow-up about a detail nothing in the conversation says is answered correctly, with `vision_agent` in the trace; asked again, it answers from the notes without looking; one the earlier reply already answers doesn't run it |
 
 Step 2 checked Dec 1, 2026 against `fastapi dev` and central's Postgres. A 4032×3024 JPEG tagged "rotate 90°" with GPS EXIF came back 866×1154, upright, 63 KB, with no EXIF. The 1568×980 screenshot from §2.1 was stored as a 1264×790 PNG. A text file named `.png` got 415, 11 MB got 413, and an unknown id got 404. Against the database, in a rolled-back transaction: another user's id returns nothing; reading `.image` on a normally loaded row raises; deleting the conversation removed the attachment. 26 tests in `tests/test_attachments.py`. Not done yet: `MessageOut.attachments` (step 3) and regenerating the frontend's API types (step 5).
+
+Step 3 checked Dec 2–3, 2026, against `fastapi dev` with test conversations that were then deleted (their `events`, `jobs` and `decision_log` rows remain, as for any deleted conversation):
+- **A screenshot and a question:** the OOM error came back quoted exactly.
+- **Q5, dense text at the 1 MP cap:** a generated 1920×1080 `docker ps` table with 28 rows, stored at 1333×750. Asked for rows 7, 15 and 23, the model copied every value correctly; only the column spacing collapsed. The cap holds.
+- **Q2, images in decision calls:** the image is encoded once. The decision call took ~5 s with `prompt_n` ~1,700, and the reply that followed took ~2 s total, reusing the prompt cache. Decisions keep seeing images.
+- **Refusals:** an id already sent and an unknown id both got 400.
+- **Counting:** `/apply-template` swaps an image for a random `<__media_…__>` marker (~30 text tokens), confirming why `count_prompt` takes image parts out (§4.1).
+- 21 tests in `tests/test_image_prompt.py`; 279 in all.
+
+Found while checking, open (Q7, Q8):
+- **Image-only messages.** With no text, the decision call read a question into the image: a table of containers became a `services_agent` health check, and the reply reported service health. `context.IMAGE_ONLY` now fills the empty text part ("[The user sent only this, with no message. Say what it shows…]"), and replies describe the image. The decision call still chose `services_agent` on 2 of 3, and one reply mixed its result in.
+- **A follow-up chose `ask_user`.** After the OOM screenshot, "How would I fix it?" got clarifying questions instead of an answer, though the error was in the history (the reply quoting it).
 
 Steps 1 to 3 give you "upload an image and the model reads it". Steps 4 and 5 can come in either order. With all three, Image Chat needs nothing from Phase 2: captions and image search (§9) make it better, not usable.
 
 ## 8. Open questions
 
 1. ~~**Caption for older turns, or resend the images?**~~ Decided Dec 2: neither. A reference, notes from `vision_agent`, and captions later from a background job (§4, §9).
-2. **Images in decision calls?** Leaning yes, as long as step 2's measurement shows the repeated encodes are cheap (§4.2).
+2. ~~**Images in decision calls?**~~ Yes: measured cheap in step 3 (§7), the reply reuses the prompt cache.
 3. **Thinking mode with images.** Does the thinking budget need raising on image turns, since reading a dense screenshot takes reasoning? Check once step 3 is built.
 4. **Retention.** Attachments live as long as their conversation. Is that enough, or should there be a per-user size total?
-5. **Pixel cap.** Built at 1 MP (~980 tokens) in step 2. Still to check in step 3: does a real, dense full-screen screenshot (1264×790 after the cap) stay readable word for word? Raise the cap once the server moves to 32k.
+5. **Pixel cap.** Built at 1 MP (~980 tokens) in step 2; a dense full-screen table stays readable at it (step 3, §7). Raise it once the server moves to 32k.
 6. **Look-again answers in the decision log.** `look_at_image` results are kept in `decision_log` like every tool result, and outlive the conversation with `conversation_id` null. Fine for one user. Revisit when deleting a conversation should remove its turns' logs too, which applies to every agent, not only this one.
 
 ## 9. How this lines up with RAG and the Library
@@ -212,3 +224,5 @@ Built on them, in this order:
 3. **Embedding chat image captions** with RAG's model and code (F2, F3), so "find that screenshot from last week" works across conversations. Which collection, and whether a shared one with a `source` field, is for RAG's and the Library's design passes.
 4. **The Library**: its design pass, then the off-hours batch, `search_library`, and "search, then look" with `look_at_image`. Also needs 6a (whose library it is) and Immich's own auth (Library Q13).
 5. **"Save to library"** on a chat image, opt-in: most chat images are error screenshots that don't belong in a photo library.
+7. **Image-only messages in the decision call** (§7, step 3 findings). A line in the decision instructions: an image with no message is asking what the image shows; choose an agent only if the image itself asks for live data. Check with the three image-only cases from step 3.
+8. **`ask_user` on follow-ups about an image.** Whether "how would I fix it?" after a screenshot should answer from the history. May not be image-specific: check the same follow-up after a pasted error in text. Belongs with the decision instructions, not Image Chat.

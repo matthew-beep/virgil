@@ -14,7 +14,10 @@ from datetime import timedelta
 from uuid import UUID
 
 from PIL import Image, ImageOps, UnidentifiedImageError
-from sqlalchemy import delete, func, insert, select
+from collections.abc import Sequence
+
+from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_sessionmaker
 from app.models import Attachment
@@ -53,6 +56,11 @@ class UnsupportedImage(Exception):
 
 class ImageTooLarge(Exception):
     """Over MAX_UPLOAD_BYTES, or claims more than MAX_SOURCE_PIXELS."""
+
+
+class AttachmentsUnavailable(Exception):
+    """Some attachment ids sent with a message aren't the caller's, don't exist,
+    or were already sent with another message."""
 
 
 @dataclass(frozen=True)
@@ -186,3 +194,68 @@ async def delete_unclaimed() -> int:
     if result.rowcount:
         logger.info("deleted %d unsent attachments", result.rowcount)
     return result.rowcount
+
+
+# --- Sending with a message (POST /api/chat, app/turns.py) -------------------
+
+
+async def unsent_sizes(user_id: UUID, ids: Sequence[UUID]) -> list[tuple[int, int]]:
+    """(width, height) of each of these attachments, for the size check before
+    the message is saved. Raises AttachmentsUnavailable unless every one is the
+    caller's and not yet sent."""
+    if not ids:
+        return []
+    async with get_sessionmaker()() as session:
+        rows = (
+            await session.execute(
+                select(Attachment.width, Attachment.height).where(
+                    Attachment.id.in_(ids), Attachment.user_id == user_id, Attachment.message_id.is_(None)
+                )
+            )
+        ).all()
+    if len(rows) != len(ids):
+        raise AttachmentsUnavailable
+    return [(row.width, row.height) for row in rows]
+
+
+async def claim(session: AsyncSession, user_id: UUID, ids: Sequence[UUID], message_id: int) -> None:
+    """Attach these to a message, in the caller's transaction. Raises
+    AttachmentsUnavailable, and the caller rolls back, if any was taken since
+    unsent_sizes (two sends racing for the same image)."""
+    if not ids:
+        return
+    result = await session.execute(
+        update(Attachment)
+        .where(Attachment.id.in_(ids), Attachment.user_id == user_id, Attachment.message_id.is_(None))
+        .values(message_id=message_id)
+    )
+    if result.rowcount != len(ids):
+        raise AttachmentsUnavailable
+
+
+# --- Building the prompt (app/context.py) ------------------------------------
+
+
+async def for_messages(session: AsyncSession, message_ids: Sequence[int]) -> dict[int, list[Attachment]]:
+    """Each message's attachments, oldest first, without the image bytes."""
+    if not message_ids:
+        return {}
+    rows = await session.scalars(
+        select(Attachment)
+        .where(Attachment.message_id.in_(message_ids))
+        .order_by(Attachment.message_id, Attachment.created_at, Attachment.id)
+    )
+    found: dict[int, list[Attachment]] = {}
+    for row in rows:
+        found.setdefault(row.message_id, []).append(row)
+    return found
+
+
+async def images_of(session: AsyncSession, message_id: int) -> dict[UUID, bytes]:
+    """The image bytes of one message's attachments: only ever the message
+    whose images the model sees this turn (Image Chat §3.1)."""
+    # Columns, not entities: the same rows may already be loaded without their
+    # bytes in this session, and a plain column select doesn't depend on how
+    # the ORM refreshes them.
+    rows = await session.execute(select(Attachment.id, Attachment.image).where(Attachment.message_id == message_id))
+    return {row.id: row.image for row in rows}

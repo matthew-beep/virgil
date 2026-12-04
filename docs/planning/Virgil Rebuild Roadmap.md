@@ -23,7 +23,7 @@ Build-order roadmap for the Virgil rebuild: the agent framework (`agents` repo) 
 | 8 — Evaluation | A first routing check exists (`decision_test`) | — |
 | Monitor, Home, `/logs` | Done (Nov 21 – Dec 1) | [Monitor](../specs/Monitor.md) |
 | MCP Server | Step 1 of 6 | [MCP Server](../specs/MCP%20Server.md) |
-| Image Chat | Steps 1–2 of 5. Finishes before 6a; captions and image search move to Phase 2 | [Image Chat](../specs/Image%20Chat.md) |
+| Image Chat | Steps 1–3 of 5. Finishes before 6a; captions and image search move to Phase 2 | [Image Chat](../specs/Image%20Chat.md) |
 | Connectors, Errands, Observability Agent | Specced; Connectors step 1 only | [Connectors](../specs/Connectors.md), [Errands](../specs/Errands.md), [Observability Agent](../specs/agents/Observability%20Agent.md) |
 
 ## Next: Security and Accounts
@@ -300,7 +300,7 @@ Design: [Image Chat](../specs/Image%20Chat.md), [Vision Agent](../specs/agents/V
 
 - [x] Step 1 (Dec 1): vision confirmed on central; image cost measured, `ceil(w/32) × ceil(h/32) + 2` tokens
 - [x] Step 2 (Dec 1): `attachments` table (`fe624c05a2cc`), `POST` / `GET /api/attachments`, resizing and metadata stripping, startup cleanup
-- [ ] Step 3: `attachment_ids` on `POST /api/chat`, image parts in the prompt, references for older images, exact counting
+- [x] Step 3 (Dec 3): `attachment_ids` on `POST /api/chat`, image parts in the prompt, references for older images, exact counting. Two decision-call behaviors left open (Image Chat Q7, Q8)
 - [ ] Step 4: the composer, chips, thumbnails, lightbox
 - [ ] Step 5: `vision_agent` with `look_at_image`, answers kept as notes on the attachment
 

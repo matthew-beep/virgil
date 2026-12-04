@@ -38,6 +38,11 @@ class Decision(BaseModel):
     confidence: float
 
 
+# Images on one message (Image Chat §1): four at ~1,000 tokens each already
+# take a quarter of a 16k context.
+MAX_ATTACHMENTS = 4
+
+
 class ChatRequest(BaseModel):
     """Send one message, or regenerate: answer the conversation's unanswered
     last question again without saving a new one. History is never sent — the
@@ -49,21 +54,30 @@ class ChatRequest(BaseModel):
     # before it reaches the database or the model; whether a message fits the
     # context window is the token-based size check's job (413, app/turns.py). Set
     # above anything that could fit even at 32k context (~23k tokens).
-    # Required unless regenerating, and must be omitted then.
+    # Required unless regenerating or sending images, and must be omitted when
+    # regenerating. An image-only message is saved with empty content.
     content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200_000)] | None = None
+    # Images uploaded with POST /api/attachments, sent with this message: the
+    # caller's, not yet sent with another, at most MAX_ATTACHMENTS (400 otherwise,
+    # app/turns.py). The model sees them on this turn (Image Chat §4).
+    attachment_ids: list[UUID] = Field(default=[], max_length=MAX_ATTACHMENTS)
     think: bool = False
     # Needs conversation_id. 409 if the last message isn't the user's.
     regenerate: bool = False
 
     @model_validator(mode="after")
     def _content_or_regenerate(self) -> "ChatRequest":
+        if len(set(self.attachment_ids)) != len(self.attachment_ids):
+            raise ValueError("attachment_ids has duplicates")
         if self.regenerate:
             if self.conversation_id is None:
                 raise ValueError("regenerate needs conversation_id")
             if self.content is not None:
                 raise ValueError("regenerate takes no content")
-        elif self.content is None:
-            raise ValueError("content is required")
+            if self.attachment_ids:
+                raise ValueError("regenerate takes no attachment_ids: the question keeps its own")
+        elif self.content is None and not self.attachment_ids:
+            raise ValueError("content is required unless there are attachment_ids")
         return self
 
 
@@ -135,6 +149,9 @@ class MessageOut(BaseModel):
     stopped: bool
     truncated: bool
     created_at: datetime
+    # On a user message: its images, without the image itself (GET
+    # /api/attachments/{id}). Loaded by GET /api/conversations/{id}.
+    attachments: list[AttachmentOut] = []
     # On a reply: the decisions of the turn that wrote it. Not a column, filled in
     # by GET /api/conversations/{id}.
     decisions: list[DecisionOut] = []
