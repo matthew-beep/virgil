@@ -2,7 +2,7 @@
 
 Sep 28, 2026 · @Matthew Herradura
 
-Status: design, not yet implemented. Split from "Job Execution and Context Budgeting" on Oct 9, 2026: everything specific to a chat turn (prompt assembly, context budget, summarization, what a stopped reply saves) moved to [Conversations and Chat](Conversations%20and%20Chat.md).
+Status: built (§12, Oct 11–Nov 1, 2026: `app/jobs.py`, `app/request_context.py`). §14 was delivered by the [Monitor](Monitor.md); §15 was superseded by the [Event Log](Event%20Log.md). Split from "Job Execution and Context Budgeting" on Oct 9, 2026: everything specific to a chat turn (prompt assembly, context budget, summarization, what a stopped reply saves) moved to [Conversations and Chat](Conversations%20and%20Chat.md).
 Roadmap: Phase 1b — Jobs, Stop & Context Budget. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Depends on: Phase 1a persistence (`conversations`, `messages` in Postgres)
 Blocks: `decision_log` (logs against `job_id`), Phase 4 multi-round loop (a turn's rounds live inside one job), research jobs
@@ -243,10 +243,10 @@ Steps 2–3 land as roadmap step 2. Until roadmap step 3 adds the stream endpoin
 
 - Grace period for finished jobs in the registry: ~30 s is a guess.
 - Deadline length: ~600 s to start; revisit once thinking-mode reply lengths are measured.
-- Watching many jobs at once (sidebar spinners, a jobs dashboard): polling first, a user-level feed only if needed (§14). Not scheduled.
-- A durable record of each model and tool call (`job_steps`), alongside `decision_log`: what to store and when to build it (§15).
 
 Settled:
+- Watching many jobs at once (§14): built as the [Monitor](Monitor.md) (sidebar running indicator, the hub and its stream), Nov 21–22, 2026.
+- A durable record of each model and tool call (§15): the [Event Log](Event%20Log.md)'s `events` table, built Nov 1–2, 2026.
 - `job_events`: dropped; the `jobs` table and logs cover observability (§3).
 - Delivery to watchers (Oct 11, 2026): an append-only log read by per-watcher positions, streamed as SSE with the position as the event id (§5–6). Snapshot + per-watcher queues over NDJSON was the earlier design (§5, alternative considered).
 - Stream client: SSE parsed in `lib/api` over the injected `fetch`, with its own reconnect, not `EventSource`, so the code is shared with React Native (§6). The terminal error event stays `error`: with no `EventSource`, nothing clashes with the name.
@@ -255,7 +255,7 @@ Settled:
 
 ## 14. Later: watching many jobs
 
-Status: noted Oct 14, 2026, not designed further or scheduled. Nothing in §5–6 changes for it.
+Status: noted Oct 14, 2026. Built Nov 21–22, 2026 as the [Monitor](Monitor.md); this section is kept for the reasoning. Nothing in §5–6 changed for it.
 
 The job stream (§6) answers "show me everything this one job is doing." A dashboard of several running jobs, or a spinner in the sidebar next to each conversation with a running reply, asks a different question: what is running across all my jobs, and roughly where is each one. That's two levels of detail:
 

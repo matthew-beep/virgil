@@ -33,7 +33,10 @@ TITLE_PROMPT = (
 
 
 def placeholder_title(content: str) -> str:
-    """The message's first line, cut at a word boundary."""
+    """The message's first line, cut at a word boundary. "Image" for a message
+    that's only images."""
+    if not content.strip():
+        return "Image"
     line = content.strip().splitlines()[0]
     if len(line) <= PLACEHOLDER_LENGTH:
         return line

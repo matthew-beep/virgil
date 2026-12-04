@@ -21,15 +21,19 @@ Tested from the Mac over Tailscale against `100.91.166.111:8081`:
 
 A wrong key being accepted means `--api-key` isn't set on the running server. `LLM Server Baseline.md` recommends it, but it hasn't been applied.
 
+**Re-tested Dec 1, 2026, still open.** With no key and with `Bearer wrong`: `/health`, `/v1/models` and `/props` all 200, and a chat completion with the wrong key 200. After the fix, check with `/props` or a chat completion: llama-server likely leaves `/health` and `/v1/models` open even with a key set, so a 200 there doesn't mean the fix failed.
+
 - [ ] Generate a real key: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`
 - [ ] Add `--api-key ${LLM_API_KEY}` to llama-server's launch on central, with the value in a mode-`600` `.env` next to it; restart
 - [ ] Put the same value in `LLM_API_KEY` in each dev machine's `.env.local` — **it's currently still `changeme`**, so it would 401 as soon as the key is enforced
-- [ ] Verify: the wrong-key request above returns 401, `curl localhost:8000/health` still shows `"llm":"ok"`
+- [ ] Verify: the wrong-key `/props` and chat requests return 401, `curl localhost:8000/api/health` still shows `"llm":"ok"`
 - [ ] Add llama-server to the "Where secrets live" and "Rotating secrets" sections of `Dev Machine Setup.md`
 
 ### 2. llama-server binds `0.0.0.0` — Likely
 
 `LLM Server Baseline.md` and `llama-server Tuning Tests.md` both launch it with `--host 0.0.0.0`. Unlike Postgres/Qdrant (bound to `100.91.166.111` in compose), that listens on **every** interface, including the home LAN. Anything on the LAN (guests, IoT devices) can use the model, and with #1 open, without a key.
+
+**Probably already fine (Dec 1, 2026):** llama-server runs in Docker, and `LLM Server Baseline.md` says its published port is bound to the Tailscale IP. Inside a container `0.0.0.0` only means the container's own interfaces; the compose `ports:` line decides who can reach it. Confirm that line starts with `100.91.166.111`, then do the LAN check below.
 
 - [ ] Change to `--host 100.91.166.111` (or, if containerized, bind the published port to the Tailscale IP like the other services)
 - [ ] Verify from a LAN-only device (phone with Tailscale off, on home Wi-Fi) that `http://<central LAN IP>:8081/health` does **not** answer
@@ -99,11 +103,11 @@ The Phase 0 roadmap still has "Verify UFW isn't blocking the new ports on `tails
 - [ ] Change the templates to empty values (`LLM_API_KEY=`) so a missed copy fails loudly instead of running with a guessable secret
 - [ ] Have the backend refuse to start if any secret equals `changeme`
 
-### 12. Unpinned dependencies
+### 12. Unpinned dependencies — Fixed
 
-`backend/requirements.txt` has no versions, so a rebuild on central can pull a different (or compromised) release than the one tested. The frontend is pinned via `package-lock.json`.
+`backend/requirements.txt` had no versions, so a rebuild on central could pull a different (or compromised) release than the one tested. The frontend is pinned via `package-lock.json`.
 
-- [ ] Pin backend deps (`pip freeze` or `uv lock`) before the containerized deploy
+- [x] Pin backend deps: `requirements.txt` pinned to what's installed and tested (Nov 30, 2026, `ac26333`)
 - [ ] Run `npm audit` / `pip-audit` occasionally
 
 ### 13. SSH host key for central not trusted on the Mac

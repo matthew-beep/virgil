@@ -55,7 +55,7 @@ These are leads, not decisions. They come from planning image attachments in cha
 
 **Q10, where indexing runs.** Captioning a few chat images is cheap. A first pass over a library is thousands of vision calls on the GPU that also serves chat and Jellyfin, so it should be a low-priority batch job in idle hours, never on demand (see [Central Idle Freeze](../ops/Central%20Idle%20Freeze.md)). Leaning on Immich for photos (above) shrinks this job and keeps `library_ambient` smaller (Q12).
 
-**Search, then look.** `search_library` finds an item by caption or embedding; for a detail no caption holds ("what's written on the sign?"), the agent then loads the actual image and looks at it. OpenAI-style tool results can't carry images, so the tool returns a reference and the [Agent Loop](Agent%20Loop.md) adds the image as a user-message part on the next round. That is a loop design point to settle when `search_library` is registered.
+**Search, then look.** `search_library` finds an item by caption or embedding; for a detail no caption holds ("what's written on the sign?"), the agent then loads the actual image and looks at it. OpenAI-style tool results can't carry images, so the tool returns a reference and the [Agent Loop](Agent%20Loop.md) adds the image as a user-message part on the next round. That is a loop design point to settle when `search_library` is registered. Update Dec 1, 2026: the "look" half is being built for chat as `look_at_image` ([Vision Agent](agents/Vision%20Agent.md)). It returns text answers rather than putting the image in the main prompt, which sidesteps the tool-results-can't-carry-images problem. The library extends it to take a library item as well as a chat attachment.
 
 **Chat attachments vs library items.** This is Q7 for images. Lean: chat attachments belong to a conversation and are stored in Virgil's database; library items are the collections on Immich and Seafile, indexed but not owned by Virgil. A "save to library" action can connect them later.
 
@@ -63,4 +63,5 @@ These are leads, not decisions. They come from planning image attachments in cha
 
 - [RAG](RAG.md) settles the embedding model, the keyword search approach and the ingestion shape, all of which the library may reuse.
 - The [Agent Loop](Agent%20Loop.md) gives `search_library` something to plug into.
-- Image chat builds `describe_image`, and later Whisper transcription, both of which the library reuses (§3).
+- Image chat builds `describe_image`, `look_at_image` and later Whisper transcription, all of which the library reuses (§3). See [Image Chat](Image%20Chat.md).
+- Phase 2's foundations, shared with RAG and chat images: background jobs with chat first (F1), the embedding model (F2), and Postgres and Qdrant kept in step on delete (F3). See [Image Chat](Image%20Chat.md) §9.

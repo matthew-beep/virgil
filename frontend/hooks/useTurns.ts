@@ -1,8 +1,9 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect } from "react";
 
-import { getTimeline, listTurns } from "@/lib/api";
+import { getTimeline, listTurns, markSeen, type MarkSeen } from "@/lib/api";
 
 import { useApi } from "./ApiProvider";
 import { queryKeys } from "./queryKeys";
@@ -28,6 +29,44 @@ export function useConversationTurns(conversationId: string | null) {
     enabled: conversationId !== null,
     staleTime: 0,
   });
+}
+
+// Mark jobs seen (docs/specs/Monitor.md §13.1), then refetch the turn lists and
+// the sidebar's so the new marks go. Best effort: a failure leaves them unseen.
+export function useMarkSeen() {
+  const api = useApi();
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (target: MarkSeen) => {
+      try {
+        const { marked } = await markSeen(api, target);
+        if (marked)
+          await Promise.all([
+            queryClient.invalidateQueries({
+              queryKey: queryKeys.turns,
+              // The lists, not every cached timeline under "turns".
+              predicate: (q) => q.queryKey.at(-1) !== "timeline",
+            }),
+            queryClient.invalidateQueries({ queryKey: queryKeys.conversations, exact: true }),
+          ]);
+      } catch {
+        // Unseen a while longer.
+      }
+    },
+    [api, queryClient],
+  );
+}
+
+// Mark a conversation's or a job's turns seen while it's on screen: when it
+// opens, and again each time `again` changes (a reply finishing while it's open).
+export function useSeeWhileOpen(target: { conversationId: string } | { jobId: string } | null, again?: unknown) {
+  const mark = useMarkSeen();
+  const conversationId = target && "conversationId" in target ? target.conversationId : null;
+  const jobId = target && "jobId" in target ? target.jobId : null;
+  useEffect(() => {
+    if (conversationId) mark({ conversation_id: conversationId });
+    else if (jobId) mark({ job_ids: [jobId] });
+  }, [mark, conversationId, jobId, again]);
 }
 
 // One turn start to finish (GET /api/jobs/{id}/timeline): its events, steps and

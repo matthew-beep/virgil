@@ -246,7 +246,7 @@ Decided Nov 29, 2026, after boards A–G7 on the same canvas. Home becomes a qui
 
 **Home.**
 - The header keeps the date, the running chip ("Nothing running" / "N running", with New chat), the services line and Step away. A small icon in the top-right corner opens `/logs`: no label (tooltip and `aria-label` "Server logs"), with a dot that's amber while there are warnings and red while there are errors.
-- The main column lists conversations (board G11, Nov 30): one row each, the one with the newest turn first and any running at the top. A turn with no conversation (deleted, or an errand) is a row of its own. Each row has a status dot (amber when calls failed and it carried on), the title, a tag (RUNNING, FAILED, "N ✕" summed over its turns, ASKED YOU), a mark per recent turn (up to 5, oldest to newest), what its latest turn did in words ("2 turns · latest: …"; while running, `liveLabel`), and the time. The row opens its conversation; a separate Details key opens the panel. "Since you looked" and "Mark all seen" wait for the seen marker (below).
+- The main column lists conversations (board G11, Nov 30): one row each, the one with the newest turn first and any running at the top. A turn with no conversation (deleted, or an errand) is a row of its own. Each row has a status dot (amber when calls failed and it carried on), the title, a tag (RUNNING, FAILED, "N ✕" summed over its turns, ASKED YOU), a mark per recent turn (up to 5, oldest to newest), what its latest turn did in words ("2 turns · latest: …"; while running, `liveLabel`), and the time. The row opens its conversation; a separate Details key opens the panel. Rows finished since you looked are marked, with "Mark all seen" (the seen marker, below).
 - The right column is quiet and secondary: Issues, then the Server card as a summary (lines a minute, warnings, errors, "All server logs"), then the services as chips. RecentRing leaves Home: on a page about what happened, it was decoration.
 - **Issues** separates what needs a look (failed turns, lost replies, model errors, server 5xx, a restart mid-turn) from what Virgil carried on from (a tool call failing in a turn that still finished). Those that need a look lead, louder; the rest stay a quiet line each. The copy stays human: "3 things went wrong, and Virgil carried on."
 
@@ -265,7 +265,15 @@ The panel opens at `/?conv={id}`, so Back closes it, as do Escape and a click ou
 - `?turn={id}`: that turn's lines are marked with a band (by `job_id` or `request_id`, §9), with nothing else hidden, and a banner to clear it
 - "Load earlier", reading back past the buffer (needs an endpoint: §14, step H6)
 
-**The seen marker** (Event Log §9): `jobs.seen_at`, since not every job has a conversation (errands, deleted conversations). A job is unseen once it finishes, until you open its conversation, its Details or its job page, or it finishes while its conversation is open. "Asked you" is a label, seen like anything else. Decided, not scheduled.
+**The seen marker** (Event Log §9): `jobs.seen_at`, since not every job has a conversation (errands, deleted conversations). A job is unseen once it finishes, until you open its conversation, its Details or its job page, or it finishes while its conversation is open. A running job is never unseen. "Asked you" is a label, seen like anything else. Built Dec 1, 2026:
+- **Jobs, not conversations.** Chat replies and errand runs are both jobs, and an errand owns a conversation (Errands §5), so both work the same way. A job whose conversation was deleted keeps its marker; it's seen through Details, its job page or "Mark all seen". An errand run with nothing to report is saved seen (Errands §5, when errands are built).
+- **Rolled up to the conversation.** A conversation is unseen while any of its finished jobs is. Opening it sees all of them. Its row opens the conversation as before; the chat shows the new replies at the bottom.
+- **Backend.** The migration stamps every job already finished as seen. `GET /api/jobs?state=unseen` lists finished jobs not yet seen; each turn carries `seen`. `POST /api/jobs/seen` takes exactly one of `job_ids`, `conversation_id` or `all: true` and returns how many changed; running jobs and other users' are left alone.
+- **Frontend.** The chat marks its conversation seen on opening and each time a reply ends while it's open (the job's row is saved before its terminal event, so the mark finds it finished). Details marks its conversation (or its lone turn), the job page its job. Explicit calls, not a side effect of reading, so a background refetch never sees anything for you.
+- **Home.** An unseen row gets a dot by its time (hover: "N turns finished since you looked") and a heavier title. The header adds "N NEW" and a quiet "Mark all seen".
+- **Sidebar.** Each conversation carries `unseen` (its unseen jobs, counted on the list) and an unseen one gets the same dot by its time and a heavier title. Not on the open conversation, which is being seen. Marking anything seen refetches the list.
+
+**Row hints** (Dec 1): hovering a row's icon says what it means ("GitHub agent · finished, some calls failed"), and hovering its tag says what the tag means. What the latest turn did, with its marks, shows from the Details key (hover or focus), not the whole row.
 
 ## 14. Build steps
 
@@ -288,7 +296,7 @@ Each step works and is tested on its own. 0 and 1 are independent; 2 needs 1; 3 
 - H3. **Turn rows**: no timings; the row opens the conversation, Details is its own button.
 - H4. **`/logs`**: the Output view as a page, with the level filter, folding and turn marking. A turn's own lines come from its timeline, so they show even after they've left the buffer.
 - H5. **Header and right column**: the corner icon, the Server card as a summary, services as chips, RecentRing off Home.
-- H6. *Backend, later*: `jobs.seen_at` and its migration (existing finished jobs count as seen), `GET /api/jobs?state=unseen`, the calls that mark jobs seen; then "Since you looked" and "Mark all seen" on Home. And an admin-only read of `server_lines` for "Load earlier".
+- H6. **Seen marker** (built Dec 1, 2026): `jobs.seen_at` and its migration (existing finished jobs count as seen), `GET /api/jobs?state=unseen`, `POST /api/jobs/seen`; the new dot, "N NEW" and "Mark all seen" on Home (§13.1). *Still later*: an admin-only read of `server_lines` for "Load earlier".
 
 ## 15. Open questions
 

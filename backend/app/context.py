@@ -6,21 +6,24 @@ summary_trigger × n_ctx so the reply always has room; past that, the oldest
 messages are folded into the summary until the prompt is down to summary_target.
 `messages` itself is never changed: the summary is a cache for building prompts.
 See docs/specs/"Conversations and Chat.md" §4.
+
+Images: the question being answered carries its images as image parts; every
+other message's images are a short text reference (docs/specs/"Image Chat.md" §4).
 """
 
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from uuid import UUID
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import llm
+from app import attachments, llm, vision
 from app.config import get_settings
 from app.db import get_sessionmaker
 from app.event_log import record_event
-from app.models import Conversation, Message
+from app.models import Attachment, Conversation, Message
 
 logger = logging.getLogger("virgil.context")
 
@@ -55,21 +58,98 @@ class EmptySummary(Exception):
     """The summary call returned no text; saving it would lose what was folded."""
 
 
+# The text of a question that's only images (Image Chat §5).
+IMAGE_ONLY = "[The user sent only this, with no message. Say what it shows, and anything in it that looks important.]"
+
+# A message's images, by message id. Rows without their bytes.
+Attached = Mapping[int, Sequence[Attachment]]
+
+
 async def load_prompt(conversation_id: UUID) -> list[dict]:
-    """The prompt as of now: system (+ summary), then every message after it."""
+    """The prompt as of now: system (+ summary), then every message after it.
+    The last message's images are loaded and sent as images when it's the user's."""
     async with get_sessionmaker()() as session:
         conversation = await session.get_one(Conversation, conversation_id)
         history = await _unsummarized(session, conversation)
-    return build_prompt(conversation.summary, history)
+        attached = await attachments.for_messages(session, [m.id for m in history])
+        images = {}
+        if history and history[-1].role == "user" and attached.get(history[-1].id):
+            images = await attachments.images_of(session, history[-1].id)
+    return build_prompt(conversation.summary, history, attached, images)
 
 
-def build_prompt(summary: str | None, history: Sequence[Message]) -> list[dict]:
+def build_prompt(
+    summary: str | None,
+    history: Sequence[Message],
+    attached: Attached | None = None,
+    images: Mapping[UUID, bytes] | None = None,
+) -> list[dict]:
+    """The prompt for these messages. The last message, when it's the user's,
+    carries its images as image parts, given their bytes in `images`; every
+    other image is a text reference (message_text)."""
+    attached = attached or {}
+    images = images or {}
     # One system message, the summary appended to it: some Qwen chat templates
     # only expect a system message at index 0.
     system = SYSTEM_PROMPT
     if summary:
         system += f"\n\nEarlier in this conversation (your notes):\n{summary}"
-    return [{"role": "system", "content": system}, *({"role": m.role, "content": m.content} for m in history)]
+    prompt = [{"role": "system", "content": system}]
+    for i, m in enumerate(history):
+        shown = attached.get(m.id, ())
+        if i == len(history) - 1 and m.role == "user" and shown and all(a.id in images for a in shown):
+            # With no text there's no question: say so, or the decision call reads
+            # one into the image (a table of containers became a health check).
+            parts: list[dict] = [{"type": "text", "text": m.content or IMAGE_ONLY}]
+            parts += [
+                {"type": "image_url", "image_url": {"url": vision.data_url(a.mime, images[a.id])}} for a in shown
+            ]
+            prompt.append({"role": m.role, "content": parts})
+        else:
+            prompt.append({"role": m.role, "content": message_text(m, attached)})
+    return prompt
+
+
+def image_reference(attachment: Attachment) -> str:
+    """How an image the model isn't shown appears in the prompt. The short id
+    lets the orchestrator point vision_agent at it (Image Chat §4.3)."""
+    ref = f"[Image img_{attachment.id.hex[:8]}, not shown"
+    if attachment.caption:
+        ref += f". Known: {attachment.caption}"
+    return ref + "]"
+
+
+def message_text(message: Message, attached: Attached) -> str:
+    """A message as text: its content, then a reference for each of its images.
+    What every message but the question being answered sends, and what
+    summaries and size estimates see."""
+    refs = [image_reference(a) for a in attached.get(message.id, ())]
+    return "\n\n".join([message.content, *refs] if message.content else refs)
+
+
+def append_text(message: dict, text: str) -> dict:
+    """The message with `text` added at the end of its text. When its content is
+    a list of parts (it carries images), the text goes into the text part, made
+    first if there isn't one. `message` isn't changed."""
+    content = message["content"]
+    if isinstance(content, str):
+        return {**message, "content": content + text}
+    parts = list(content)
+    for i, part in enumerate(parts):
+        if part.get("type") == "text":
+            parts[i] = {**part, "text": part["text"] + text}
+            break
+    else:
+        parts.insert(0, {"type": "text", "text": text})
+    return {**message, "content": parts}
+
+
+def pending_image_tokens(history: Sequence[Message], attached: Attached) -> int:
+    """Tokens the last message's images add when it's the user's: what
+    build_prompt sends as images on top of the text form."""
+    if not history or history[-1].role != "user":
+        return 0
+    return sum(vision.image_tokens(a.width, a.height) for a in attached.get(history[-1].id, ()))
 
 
 def prompt_cap(n_ctx: int) -> int:
@@ -93,9 +173,12 @@ async def ensure_within_budget(conversation_id: UUID, think: bool) -> bool:
     async with get_sessionmaker()() as session:
         conversation = await session.get_one(Conversation, conversation_id)
         history = await _unsummarized(session, conversation)
+        attached = await attachments.for_messages(session, [m.id for m in history])
     old_summary = conversation.summary
 
-    total = await llm.count_prompt(build_prompt(old_summary, history), think)
+    # The question's images by their size, without loading them.
+    total = await llm.count_prompt(build_prompt(old_summary, history, attached), think)
+    total += pending_image_tokens(history, attached)
     # The after-reply check fires on ctx_used, which counts the reply's thinking
     # too: the exact count decides.
     if total <= prompt_cap(n_ctx):
@@ -113,14 +196,14 @@ async def ensure_within_budget(conversation_id: UUID, think: bool) -> bool:
         # The kept exchanges are folded only while the prompt is still over the cap.
         if projected <= (target if i < keep_from else prompt_cap(n_ctx)):
             break
-        projected -= await llm.count_text(message.content) + MESSAGE_OVERHEAD
+        projected -= await llm.count_text(message_text(message, attached)) + MESSAGE_OVERHEAD
         picked.append(message)
     if not picked:
         return False
 
     summary = old_summary
-    for batch in await _batches(picked, n_ctx):
-        summary = await _fold(conversation_id, summary, batch)
+    for batch in await _batches(picked, attached, n_ctx):
+        summary = await _fold(conversation_id, summary, batch, attached)
 
     async with get_sessionmaker()() as session:
         await session.execute(
@@ -159,7 +242,7 @@ def _keep_from(history: Sequence[Message], keep_turns: int) -> int:
     return starts[-keep_turns] if len(starts) >= keep_turns else 0
 
 
-async def _batches(picked: list[Message], n_ctx: int) -> list[list[Message]]:
+async def _batches(picked: list[Message], attached: Attached, n_ctx: int) -> list[list[Message]]:
     """Split the picked messages so each summary call fits under the cap. Usually
     one batch; more only after a very long stretch, e.g. a large paste that just fit."""
     room = prompt_cap(n_ctx) - 2 * get_settings().summary_max_tokens - SUMMARY_CALL_OVERHEAD
@@ -167,7 +250,7 @@ async def _batches(picked: list[Message], n_ctx: int) -> list[list[Message]]:
     current: list[Message] = []
     size = 0
     for message in picked:
-        tokens = await llm.count_text(message.content) + MESSAGE_OVERHEAD
+        tokens = await llm.count_text(message_text(message, attached)) + MESSAGE_OVERHEAD
         if current and size + tokens > room:
             batches.append(current)
             current, size = [], 0
@@ -176,9 +259,9 @@ async def _batches(picked: list[Message], n_ctx: int) -> list[list[Message]]:
     return [*batches, current]
 
 
-async def _fold(conversation_id: UUID, summary: str | None, batch: list[Message]) -> str:
+async def _fold(conversation_id: UUID, summary: str | None, batch: list[Message], attached: Attached) -> str:
     """One non-thinking call: the current notes plus these messages → new notes."""
-    transcript = "\n\n".join(f"{m.role.upper()}: {m.content}" for m in batch)
+    transcript = "\n\n".join(f"{m.role.upper()}: {message_text(m, attached)}" for m in batch)
     start = time.monotonic()
     call = {"conversation_id": conversation_id, "name": "summarize", "messages": len(batch)}
     try:

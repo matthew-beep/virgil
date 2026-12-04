@@ -83,7 +83,6 @@ Stay on Q4_K_M. Generation is already fast; what Virgil needs more of is context
 
 ```
 -hf unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_M
---no-mmproj
 --host 0.0.0.0 --port 8081 --jinja
 -ngl 99 --n-cpu-moe 20
 -c 32768
@@ -96,13 +95,13 @@ Stay on Q4_K_M. Generation is already fast; what Virgil needs more of is context
 
 | Change | VRAM (estimate) | Buys |
 |---|---|---|
-| `--no-mmproj` | −0.6 to −0.9 GB | nothing lost — no image input used |
+| ~~`--no-mmproj`~~ | 0 (kept loaded) | Dropped Dec 1, 2026: [Image Chat](../specs/Image%20Chat.md) needs vision, so the projector stays |
 | `-c 16384` → `32768` | +~0.3 GB | 2× context; no speed cost until the context is actually filled |
 | `-ub 512` (default) → `1024` | +~0.3–0.5 GB | faster prefill (`-b 8192` alone did little) |
 | `-np 1` | 0 | already 1 slot; makes it explicit |
 | `-fa on` | ~0 | likely already auto; required if KV is ever quantized |
 | `--api-key` | 0 | closes unauthenticated access |
-| **Net** | **≈ −0.1 to −0.3 GB** | 32k context + faster prefill at about the same VRAM |
+| **Net** | **≈ +0.6 to +0.8 GB** | 32k context + faster prefill. With mmproj kept this no longer nets out: expect to need `--n-cpu-moe 21` or `22` |
 
 Minimum version if leaving the config mostly alone: `--api-key` and `-c 32768`.
 
@@ -138,3 +137,4 @@ Worth doing once the orchestrator sends real long prompts — results on synthet
 | Date | Change | VRAM after (MiB) | Gen tok/s | Notes |
 |---|---|---|---|---|
 | Sep 28, 2026 | Initial config (above) | 15,014 | 64–68 | Baseline |
+| Dec 1, 2026 | No change. Checked: still the initial config (`n_ctx` 16384, build b11206), `/props` reports `vision: true` | — | — | `--no-mmproj` dropped from "Change now" for [Image Chat](../specs/Image%20Chat.md) |

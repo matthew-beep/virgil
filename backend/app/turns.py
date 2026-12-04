@@ -22,7 +22,7 @@ import openai
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
-from app import context, jobs, llm
+from app import attachments, context, jobs, llm, vision
 from app.api.conversations import get_owned_conversation
 from app.config import get_settings
 from app.context import SYSTEM_PROMPT
@@ -82,24 +82,35 @@ async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
 
     Before any of that, a new message too long to ever fit is refused with
     MessageTooLong, so nothing is saved for it.
+
+    Images sent with it (attachment_ids) must be the caller's and not yet sent,
+    else AttachmentsUnavailable; they're claimed in the same transaction as the
+    question, so a failure saves neither.
     """
+    content = body.content or ""
     # A regenerated question was checked when it was sent.
     if not body.regenerate:
-        await _check_size(body.content, body.think)
+        sizes = await attachments.unsent_sizes(user_id, body.attachment_ids)
+        await _check_size(content, body.think, sum(vision.image_tokens(w, h) for w, h in sizes))
 
     async with get_sessionmaker()() as session:
         created = body.conversation_id is None
         if not created:
             conversation = await get_owned_conversation(session, body.conversation_id, user_id)
         else:
-            conversation = Conversation(user_id=user_id, title=placeholder_title(body.content))
+            conversation = Conversation(user_id=user_id, title=placeholder_title(content))
             session.add(conversation)
             # INSERT now, so the database-generated id is available below.
             await session.flush()
 
         job_id = await jobs.create_job(session, user_id=user_id, type=JOB_TYPE, conversation_id=conversation.id)
         if not body.regenerate:
-            session.add(Message(conversation_id=conversation.id, role="user", content=body.content))
+            question = Message(conversation_id=conversation.id, role="user", content=content)
+            session.add(question)
+            if body.attachment_ids:
+                # INSERT now, for the id the images are claimed by.
+                await session.flush()
+                await attachments.claim(session, user_id, body.attachment_ids, question.id)
         conversation.updated_at = func.now()
         # The query flushes the pending insert first, so the new question is included.
         history = list(
@@ -119,7 +130,7 @@ async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
     if body.regenerate:
         record_event("message.regenerate", **ids)
     else:
-        record_event("message.sent", **ids, length=len(body.content), think=body.think)
+        record_event("message.sent", **ids, length=len(content), images=len(body.attachment_ids), think=body.think)
 
     return Turn(
         job_id=job_id,
@@ -132,9 +143,9 @@ async def start_turn(body: ChatRequest, user_id: UUID) -> Turn:
     )
 
 
-async def _check_size(content: str, think: bool) -> None:
-    """Raise MessageTooLong if system + summary allowance + this message is over
-    the prompt cap.
+async def _check_size(content: str, think: bool, image_tokens: int = 0) -> None:
+    """Raise MessageTooLong if system + summary allowance + this message (its
+    images included, `image_tokens`) is over the prompt cap.
 
     Only what summarizing can't shrink is counted: the history, however long,
     can always be folded into a summary (docs/specs/"Conversations and Chat.md"
@@ -147,7 +158,7 @@ async def _check_size(content: str, think: bool) -> None:
     try:
         tokens = await llm.count_prompt(
             [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": content}], think
-        )
+        ) + image_tokens
     except httpx.HTTPError:
         logger.warning("size check skipped: couldn't count the message", exc_info=True)
         return

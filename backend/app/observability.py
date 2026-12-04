@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Text, cast, func, or_, select
+from sqlalchemy import Text, cast, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import monitor
@@ -29,6 +29,8 @@ STAGE_EVENTS = (
 # record_event's log line for each event (app/event_log.py).
 EVENTS_LOGGER = "virgil.events"
 LEVELS = {"DEBUG": 10, "INFO": 20, "WARNING": 30, "ERROR": 40, "CRITICAL": 50}
+# A job its owner hasn't seen: finished, and not marked (Monitor §13.1).
+UNSEEN = (Job.status != "running") & Job.seen_at.is_(None)
 
 
 async def query_events(
@@ -178,6 +180,24 @@ def step_kind(decision: dict) -> str:
     return "agent_decision" if kind == "decision" and "agent" in decision else kind
 
 
+async def mark_seen(
+    session: AsyncSession,
+    user_id: UUID,
+    *,
+    job_ids: list[UUID] | None = None,
+    conversation_id: UUID | None = None,
+) -> int:
+    """Mark the user's unseen jobs seen: the ones named, a conversation's, or,
+    with neither, all of them. Returns how many changed. Doesn't commit."""
+    query = update(Job).where(Job.user_id == user_id, UNSEEN)
+    if job_ids is not None:
+        query = query.where(Job.id.in_(job_ids))
+    if conversation_id is not None:
+        query = query.where(Job.conversation_id == conversation_id)
+    result = await session.execute(query.values(seen_at=func.now()))
+    return result.rowcount
+
+
 async def recent_turns(
     session: AsyncSession,
     user_id: UUID,
@@ -186,10 +206,12 @@ async def recent_turns(
     until: datetime | None = None,
     conversation_id: UUID | None = None,
     status: str | None = None,
+    unseen: bool = False,
     limit: int = 30,
 ) -> list[dict[str, Any]]:
     """Jobs newest first, each with its question, the agents and tools it ran,
-    and the reply's timings (spec §10)."""
+    and the reply's timings (spec §10). `unseen`: only finished jobs not yet
+    seen (§13.1)."""
     # The user message the job answers: the last one in its conversation up to
     # when the job was created (same transaction, so the same now()).
     question = (
@@ -217,7 +239,9 @@ async def recent_turns(
         query = query.where(Job.conversation_id == conversation_id)
     if status is not None:
         query = query.where(Job.status == status)
-    rows = (await session.execute(query.order_by(Job.created_at.desc(), Job.id.desc()).limit(limit))).all()
+    if unseen:
+        query = query.where(UNSEEN)
+    rows =(await session.execute(query.order_by(Job.created_at.desc(), Job.id.desc()).limit(limit))).all()
     if not rows:
         return []
 
@@ -275,6 +299,7 @@ def summarize_turn(
         "error": job.error,
         "created_at": job.created_at,
         "finished_at": finished,
+        "seen": job.status == "running" or job.seen_at is not None,
         "duration_ms": round((finished - job.created_at).total_seconds() * 1000) if finished else None,
         "agents": agents,
         "tools": tools,

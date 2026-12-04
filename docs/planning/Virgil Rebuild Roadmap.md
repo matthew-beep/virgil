@@ -1,200 +1,349 @@
 # Virgil Rebuild Roadmap
 
-Sep 22, 2026 · @Matthew Herradura
+Dec 1, 2026 · @Matthew Herradura
 
-Build-order roadmap for the Virgil rebuild — agent framework (`agents` repo) as spine, athena's persistence + RAG migrated in as the data layer and first tool. Companion to [Virgil Agentic Architecture — Consolidated Design](https://claude.ai/code/artifact/8b645070-4c1f-4e83-9a82-a4bc54f97fde), which has the full design detail; this doc is the execution order and exit criteria.
+Build-order roadmap for the Virgil rebuild: the agent framework (`agents` repo) as the spine, athena's persistence and RAG migrated in as the data layer. Companion to [Virgil Agentic Architecture — Consolidated Design](Virgil%20Agentic%20Architecture%20%E2%80%94%20Consolidated%20Design.md), which has the full design detail; this doc is the execution order, what's actually built, and the exit criteria. First written Sep 22, 2026; rewritten Dec 1, 2026 to match the code, since a lot was built out of the original order.
+
+**Phase numbers are unchanged** from the Sep 22 plan, because specs refer to them ("Phase 6", "Phase 1b"). What changed is the order: Phases 3 and 4 were started before Phase 2, and several tracks that weren't on the plan (the Monitor and Home, the MCP server, Image Chat) were built alongside. Phase 6 is now split into 6a (users and roles, no login) and 6b (login).
+
+## Where Things Stand (Dec 1, 2026)
+
+| Phase / track | State | Spec |
+|---|---|---|
+| 0 — Dev environment | Done for dev. Open: embed server, LAN/UFW checks, llama-server key and config | [Dev Machine Setup](../ops/Dev%20Machine%20Setup.md), [LLM Server Baseline](../ops/LLM%20Server%20Baseline.md) |
+| 0 — Deployment | Not started. Virgil runs only on dev machines | [Deployment](../ops/Deployment.md) (stub) |
+| 1a, 1b, 1c — Chat, jobs, decision log | Done (Oct 9 – Nov 4) | [Conversations and Chat](../specs/Conversations%20and%20Chat.md), [Job Execution](../specs/Job%20Execution.md), [Orchestrator](../specs/Orchestrator.md), [Event Log](../specs/Event%20Log.md) |
+| 2 — Ingestion and search (RAG) | Not started. Starts with shared foundations F1–F3; its decisions are still open | [RAG](../specs/RAG.md), [Image Chat](../specs/Image%20Chat.md) §9 |
+| 3 — Live tools and agents | Partly: three agents built; no infrastructure tools on central | [Agent Loop](../specs/Agent%20Loop.md), [agents/](../specs/agents/README.md) |
+| 4 — Multi-round loop | Partly: the loop runs agents up to 3 decisions; no Blocked states, no approval | [Agent Loop](../specs/Agent%20Loop.md) |
+| 5 — Topology | Not started | — |
+| **6a — Users and roles** | **Next.** Specced, nothing built | [Users](../specs/Users.md) |
+| **6b — Login** | **Next after 6a and the first deploy.** Not specced | — |
+| 7 — Context compiler | Partly: evidence placement and summarization exist | [Conversations and Chat](../specs/Conversations%20and%20Chat.md) |
+| 8 — Evaluation | A first routing check exists (`decision_test`) | — |
+| Monitor, Home, `/logs` | Done (Nov 21 – Dec 1) | [Monitor](../specs/Monitor.md) |
+| MCP Server | Step 1 of 6 | [MCP Server](../specs/MCP%20Server.md) |
+| Image Chat | Steps 1–3 of 5. Finishes before 6a; captions and image search move to Phase 2 | [Image Chat](../specs/Image%20Chat.md) |
+| Connectors, Errands, Observability Agent | Specced; Connectors step 1 only | [Connectors](../specs/Connectors.md), [Errands](../specs/Errands.md), [Observability Agent](../specs/agents/Observability%20Agent.md) |
+
+## Next: Security and Accounts
+
+The near-term track, in this order. Each step lists what it waits on. It pulls Phase 0's deployment and Phase 6 forward ahead of Phases 2, 5 and 7.
+
+| # | Step | Waits on | Where |
+|---|---|---|---|
+| 1 | **Fix now**: llama-server key, LAN exposure check, Postgres app role, no `changeme` | Nothing | [Security Cleanup](../ops/Security%20Cleanup.md) #1, #2, #9, #10, #11 |
+| 2 | **Users, steps 1–5**: roles, dev user switch, isolation tests, agent audience, `require_admin` | Nothing; can run alongside 1 | [Users](../specs/Users.md) §10, Phase 6a below |
+| 3 | **First deploy** to central, with a separate dev database | Step 1; step 2's production guard on `DEV_USER_SWITCH` | [Deployment](../ops/Deployment.md), Phase 0 below |
+| 4 | **Login** (Phase 6b): spec it, then build it | Step 3 gives the stable HTTPS hostname passkeys need | Phase 6b below |
+| 5 | **MCP stage 2**: per-user tokens | Step 4 | [MCP Server](../specs/MCP%20Server.md) §6, §8 |
+
+**Why this order.** Step 1 closes a confirmed hole (the model answers anyone on the tailnet, with or without a key). Step 2 needs no login and turns the isolation tests into something that runs today. The deploy comes before login because Tailscale Serve on central gives Virgil the HTTPS `*.ts.net` hostname that passkeys need, and because either login option assumes the backend is reached through Serve. Per-user MCP tokens need real users to belong to.
+
+### 1. Fix now
+
+From [Security Cleanup](../ops/Security%20Cleanup.md). Re-tested Dec 1, 2026 against `100.91.166.111:8081`: no key and a wrong key both still get 200 on `/health`, `/v1/models`, `/props` and a chat completion.
+
+- [ ] **#1 llama-server key.** Generate a real key; `--api-key ${LLM_API_KEY}` on central's llama-server with the value in a mode-600 `.env`; the same value in each dev machine's `.env.local` (still `changeme` today); a wrong key gets 401 and `/api/health` still shows `"llm":"ok"`. Apply with the rest of [LLM Server Baseline](../ops/LLM%20Server%20Baseline.md) "Change now" (`-c 32768`, `-ub 1024`, `-fa on`), keeping mmproj for Image Chat
+- [ ] **#2 / #10 LAN exposure.** The compose port is already bound to the Tailscale IP ([LLM Server Baseline](../ops/LLM%20Server%20Baseline.md) "Initial State"), so `--host 0.0.0.0` inside the container likely isn't reachable from the LAN. Verify rather than change: from a LAN-only device (phone with Tailscale off, on home Wi-Fi), 5432, 6333, 8081, 8083 and 8084 on central's LAN IP all refuse
+- [ ] **#9 Postgres app role.** A `virgil` role owning only the `virgil` database (and `virgil_dev`, step 3), used by `DATABASE_URL`; the superuser kept for admin and, if needed, migrations
+- [ ] **#11 `changeme`.** Templates (`.env.example`, `.env.local.example`) get empty values; the backend refuses to start if a secret equals `changeme`
+- [x] **#12 Pinned backend dependencies**: done Nov 30, 2026 (`ac26333`, Bugs and Issues B6)
+- [ ] **#13 SSH host key** for central verified and trusted on the Mac, before `deploy.sh` depends on `ssh central`
+
+**Exit criteria**: a wrong-key request to llama-server is 401; nothing on central answers from the LAN; the app connects as a non-superuser; a `changeme` secret stops startup.
 
 ## Decisions to Lock First
 
-Small, but they change what gets migrated from athena's schema — worth resolving before Phase 1's migration, not mid-migration.
+Still open. All four are Phase 2 (RAG) decisions and block nothing on the near-term track. [RAG](../specs/RAG.md) §4 holds the current thinking on each.
 
-- [ ] **BM25 approach**: keep athena's working `rank-bm25` + cached `bm25_indexes` table, or migrate to ParadeDB `pg_search` (the principles-doc target)? Determines whether `bm25_indexes` carries over or gets dropped.
-- [ ] **Document-scoping design**: does "attach documents to a conversation" become a `search_docs(query, document_ids=...)` tool parameter, or a conversation-level setting the context compiler applies before the tool runs? Determines how `conversation_documents` gets used, not whether it migrates.
-- [ ] **Confirm scope drop**: learning-platform features (quizzes, SM-2, concept graph, `collections`) — dropped for good, or does `collections` survive as a document-organization feature independent of the learning-platform framing it was built alongside?
-- [ ] **Embedding model**: pick before Phase 2's ingestion runs — every Qdrant vector depends on it, so changing later means a full re-embed. Candidates: Qwen3-Embedding-0.6B (32k context, pairs with Qwen3-Reranker-0.6B), nomic-embed-text-v1.5, bge-m3, EmbeddingGemma-300m; baseline is whatever athena uses today. Decide via recall@5 on ~30 real query → expected-chunk pairs (hybrid BM25 + RRF, not vector-only) — that query set seeds Phase 8's retrieval-relevance eval. Once chosen: store `embedding_model` per chunk, and keep model name, chunk size, and query/document prefixes in one config module shared by ingestion and `search_docs`.
+- [ ] **Keyword search** (was "BM25 approach"). Reframed in RAG §4.1: athena had already moved to `pg_search`, and central's Postgres is plain PostgreSQL 16 without it. Leaning: add `pg_search` to central's Postgres, after a backup and a tested path. Alternatives: built-in full-text search, or `rank-bm25` in the backend
+- [ ] **Document scoping**: `search_docs(query, document_ids=...)` or a conversation setting. RAG §4.3 leans toward searching everything by default, with attached documents narrowing it
+- [ ] **Scope drop**: quizzes, SM-2, the concept graph and `collections` (RAG §4.4)
+- [ ] **Embedding model**: chosen on recall@5 over ~30 real query → chunk pairs with hybrid search; that set seeds Phase 8's retrieval eval. Store `embedding_model` per chunk; one config module for model, chunk size and prefixes (RAG §4.2)
+
+Decided elsewhere since Sep 22, and no longer open: the orchestrator calls agents and agents call tools (Orchestrator §7.5 settled as option B in [Agent Loop](../specs/Agent%20Loop.md) §3.1); tools are a plain registry list, no `@tool` decorator yet (Agent Loop §3.4); web search uses self-hosted SearXNG ([Web Search Agent](../specs/agents/Web%20Search%20Agent.md) §3).
 
 ## Phase 0 — Dev Environment & Deployment
 
-None of the "Decisions to Lock First" block this phase — they only matter for Phase 2's document tables and ingestion. This phase can start immediately.
+**Status (Dec 1, 2026)**: the dev side has been done since Sep 28. Deployment hasn't started; it's step 3 of the near-term track.
 
 **State lives only on the server:**
 
-- [ ] Postgres + Qdrant + model servers via Docker Compose on the server, ports bound to the Tailscale IP — same pattern as Immich/Seafile's `tailscale0`-gated ports
-- [ ] Model servers in their own compose file, not bundled per-app (shared services other things connect to, per the tools-&-resources list — not a migration of athena's "each app owns its own Ollama container" pattern). Two `llama-server` instances, replacing Ollama (reasoning in the architecture doc's Model & Hardware Plan):
-  - `llm` — Qwen3.6-35B-A3B, `-ngl 99 --n-cpu-moe N` expert offload, `--api-key`
-  - `embed` — embedding model, `--embedding -ngl 0` (CPU-only, off the VRAM budget)
-- [ ] Verify UFW isn't blocking the new ports on `tailscale0` specifically — don't assume it's covered by the existing Immich/Seafile rules
-- [ ] Verify reachability from dev machines before writing app code: `psql`, Qdrant health endpoint, `/health` + `/v1/models` on both llama-server instances, all over Tailscale
-- [ ] Model benchmark before Phase 1 (checklist in the architecture doc's Model & Hardware Plan; procedure and results log in [llama-server Tuning Tests](../ops/llama-server%20Tuning%20Tests.md)): tune `--n-cpu-moe` against Jellyfin headroom, Q8\_K\_XL vs. Q4\_K\_M, prompt-processing speed, and **thinking mode + JSON-schema output in the same call** — Phase 4 depends on that last one
+- [x] Postgres + Qdrant via Docker Compose on central, ports bound to the Tailscale IP (`~/homelab/virgil/docker-compose.yml`)
+- [x] `llm` llama-server in its own compose file (`~/homelab/llama-server`), Qwen3.6-35B-A3B Q4\_K\_M, `-ngl 99 --n-cpu-moe 20`, port bound to the Tailscale IP. **`--api-key` is not applied** (Fix now #1)
+- [ ] `embed` llama-server on 8083 (`--embedding -ngl 0`). It was up once and hasn't come back since central froze on Oct 15 ([Central Idle Freeze](../ops/Central%20Idle%20Freeze.md)); it also needs to start on boot. Needed only for Phase 2
+- [x] SearXNG on 8084, bound to the Tailscale IP (Nov 9, for the web search agent)
+- [ ] UFW and LAN checks for every Virgil port: Fix now #2 / #10
+- [ ] Model benchmark, partly done: the measurements and capability checks in [LLM Server Baseline](../ops/LLM%20Server%20Baseline.md) are done, including thinking + JSON schema in one call. The "Change now" config (32k context) isn't applied, and the sweeps in [llama-server Tuning Tests](../ops/llama-server%20Tuning%20Tests.md) wait for real long agent prompts
 
-**Code runs on dev machines, not the server:**
+**Code runs on dev machines:**
 
-- [ ] New private GitHub repo (`virgil`) — not a continuation of `agents` or `athena`, which stay as migration reference
-- [ ] `.gitignore` covers `.env` and `.env.local` from the first commit; `.env.example` and `.env.local.example` committed as templates (placeholder values only)
-- [ ] `.env.local` (Mac/desktop) points `DATABASE_URL`/`QDRANT_URL`/`LLM_URL`/`EMBED_URL` at the server's Tailscale IP; the server's own `.env` (used by the containerized deploy) points at Docker-internal service names — keep these visibly distinct so a container-vs-host mixup doesn't become a debugging session
-- [ ] `fastapi dev main.py` and `npm run dev` both run locally, hot-reload, against the server's Postgres/Qdrant/llama-server over Tailscale — no local Postgres, no rebuild-per-change loop
+- [x] Private `virgil` repo; `.gitignore` covers `.env` and `.env.local`; `.env.example` and `.env.local.example` templates
+- [x] `.env.local` points at central's Tailscale IP; the server's `.env` will use Docker service names
+- [x] `fastapi dev` and `npm run dev` against central's Postgres, Qdrant and llama-server over Tailscale
 
-**Multi-machine (Mac + desktop) comes largely for free** from state living server-side — no local database to diverge between machines. The one thing that doesn't follow automatically: uncommitted work-in-progress. Commit small and push (a `wip` branch is fine) before switching machines, rather than discovering something was left uncommitted on the other box.
+**Deployment** (manual on purpose; detail to be written in [Deployment](../ops/Deployment.md)):
 
-**Deployment — manual, on purpose, right-sized for single-user scale:**
+- [ ] Dockerfiles for backend and frontend; Virgil's own `docker-compose.yml` on central, separate from Immich and Seafile
+- [ ] One origin behind a reverse proxy (`/` → Next, `/api` → FastAPI), so the hardcoded `localhost:3000` CORS goes away rather than becoming `*` ([Security Cleanup](../ops/Security%20Cleanup.md) #6)
+- [ ] Tailscale Serve in front, for HTTPS on the tailnet. No Funnel, tunnel or port forwarding until Phase 6 is done (Security Cleanup #4)
+- [ ] **A `virgil_dev` database** on the same Postgres, with `.env.local` pointed at it, before the first deploy. Required: `jobs.fail_orphaned_jobs()` assumes it's the only backend, so a dev backend on the shared database fails the server's running jobs on every start and `--reload` (Deployment, [Migration Process and Schema](../specs/Migration%20Process%20and%20Schema.md) §8)
+- [ ] How dev gets its data (empty, a prod copy refreshed by hand, or a seed script; prod → dev only), and migrations run on dev first, then by `deploy.sh` on prod
+- [ ] `deploy.sh`: `git pull && docker compose up -d --build && docker compose exec backend alembic upgrade head`
+- [ ] llama-server for the server: `-m /path/to/file.gguf` instead of `-hf`, and the image pinned to a build tag ([LLM Server Baseline](../ops/LLM%20Server%20Baseline.md) "When Virgil moves onto the server")
+- [ ] MCP on central: the tailnet host in the DNS-rebinding allow-list (`app/mcp/__init__.py`), `MCP_TOKEN` in the server's `.env` ([MCP Server](../specs/MCP%20Server.md) §9 step 6)
+- [ ] CI/CD: deliberately deferred (Later / Parallel)
 
-- [ ] SSH into the server, `git pull`, rebuild — wrapped in a `deploy.sh`: `git pull && docker compose up -d --build && docker compose exec backend alembic upgrade head`, so the migration step can't be skipped by typo
-- [ ] Virgil gets its own `docker-compose.yml`, separate from Immich/Seafile's — one stack's `docker compose down` never touches another
-- [ ] CI/CD (automated tests on push, a self-hosted runner or webhook triggering deploy, a container registry, rolling/blue-green deploys) is a real thing worth building — deliberately deferred, not a gap. See "Later / Parallel Tracks."
-
-**Exit criteria**: a trivial FastAPI endpoint, run locally on either machine, round-trips a row to the server's Postgres over Tailscale. This is the actual "ready for Phase 1" gate — proves the dev loop before the orchestrator adds complexity on top of it.
-
-**Status (Sep 28, 2026)**: exit gate met — `GET /health` on the local backend round-trips a row through central's Postgres and makes an authenticated Qdrant request over Tailscale (`{"llm":"ok","postgres":"ok","qdrant":"ok"}`). Postgres/Qdrant run from `~/homelab/virgil/docker-compose.yml` with named volumes and secrets in that directory's `.env`; see [Dev Machine Setup](../ops/Dev%20Machine%20Setup.md). Still open from the list above: the `embed` llama-server (port 8083 — 8082 is Seafile's), UFW verification, and the model benchmark.
+**Exit criteria**: dev exit met Sep 28, 2026 (`GET /health` round-trips central's Postgres and Qdrant). Deploy exit: Virgil runs on central behind Tailscale Serve, reachable from a laptop off the home LAN; a dev backend on `virgil_dev` doesn't touch the server's jobs; `deploy.sh` applies a new migration.
 
 ## Phase 1 — Chat Skeleton, No Tools
 
-Proves the full request lifecycle plumbing (context assembly → decision call → context compiler → synthesis → streaming) in isolation, before tool execution adds a variable. Every message resolves as `next_action: null`, high confidence, round 1 — that's expected and correct for this phase.
-
-Split into three steps, each with its own exit check. Jobs (1b) land before the orchestrator (1c) so `decision_log` is built against `job_id` from the start rather than against the request-scoped `/chat` and rewritten later. Design detail: [Job Execution](../specs/Job%20Execution.md) (the job machinery) and [Conversations and Chat](../specs/Conversations%20and%20Chat.md) (the chat turn, stop, context budget and summarization).
-
-Each step ships its own frontend slice — the 1a and 1b exit checks are things you verify in the browser, so the UI grows alongside the backend rather than as a separate pass.
+**Status (Dec 1, 2026)**: done. Design: [Conversations and Chat](../specs/Conversations%20and%20Chat.md), [Job Execution](../specs/Job%20Execution.md), [Orchestrator](../specs/Orchestrator.md), [Event Log](../specs/Event%20Log.md), [Migration Process and Schema](../specs/Migration%20Process%20and%20Schema.md); tables in [database.md](../schema/database.md).
 
 ### 1a — Persistence
 
-- [ ] Repo skeleton per the folder layout in the architecture doc (`orchestrator/`, `tools/` empty, `memory/`, `db/`, `config/`) — deferred: `app/` stays flat until 1c needs `orchestrator/`
-- [x] Migrate `users`, `conversations`, `messages` from athena's `schema.sql`, close to unchanged (no stored token counts — the 1b check tokenizes the assembled prompt per turn). SQLAlchemy models + Alembic, migration `6268a37a4297`: [Migration Process and Schema](../specs/Migration%20Process%20and%20Schema.md)
-- [x] `messages.stopped` column — moved up from 1b so a reply cut short can be kept (the partial save itself moved to 1b)
-- [x] Single manually-created user row; no real auth yet (correctly deferred to Phase 6 / Stage B)
-- [x] All routes move under `/api`
-- [x] History moves server-side: `POST /api/chat` (optional `conversation_id`; creates the conversation on first send) replaces the stateless `POST /chat`; `GET /api/conversations/{id}` returns messages. Design: [Conversations and Chat](../specs/Conversations%20and%20Chat.md)
-- [x] Frontend: conversation list, `/c/new` and `/c/{id}`, stop button (aborts the fetch); stops holding history in React state
+- [x] `users`, `conversations`, `messages` from athena, SQLAlchemy + Alembic (`6268a37a4297`); `messages.stopped` (`a720494dcd34`)
+- [x] Single CLI-created dev user (`app/scripts/create_user.py`, `DEV_USERNAME`); no real auth (Phase 6)
+- [x] All routes under `/api`; `POST /api/chat` with server-side history; conversation list, `/c/new`, `/c/{id}`, stop. Frontend layering per [Frontend Architecture](../specs/Frontend%20Architecture.md)
+- Skipped: the architecture doc's folder layout. `app/` grew `agents/`, `tools/` and `mcp/` as they were needed
 
-Moved to 1b: the context middleware (its logs matter once replies run detached from requests), and the partial save on stop (needs explicit cancel to mean anything).
-
-**Exit check**: reload the page and the conversation is still there, loaded from Postgres. **Passed (Oct 9, 2026).**
+**Exit check**: reload and the conversation is still there. **Passed Oct 9, 2026.**
 
 ### 1b — Jobs, Stop & Context Budget
 
-Built in this order; each step is testable in the browser before the next. Summarization was pulled forward from Phase 7: it needs a job to run in, but nothing from Phases 2–6, and with a 16–32k context real conversations hit the limit now.
+- [x] **1.** Request-context middleware: `request_id`, `X-Request-ID`, ids on every log line
+- [x] **2.** Replies as jobs: `jobs` table (`c150f719b7bc`), `conversations.active_job_id`, in-process registry, one active job per conversation (409), deadline and startup cleanup
+- [x] **3.** `GET /api/jobs/{id}/stream` over SSE with resume by log position; `streamJob` in `lib/api`
+- [x] **4.** Explicit stop (`POST /api/jobs/{id}/cancel`), partial save, regenerate an unanswered question
+- [x] **5.** `messages.truncated` (`6367dc339518`); no `max_tokens`, the prompt kept under `summary_trigger` × `n_ctx`
+- [x] **6.** Summarization (`f0173be6570f`), drop-oldest fallback, 413 for a message too long to fit
+- [x] **7.** Event log: `events` table (`6eeb09fb7d34`), `record_event` and one batch writer, `GET /api/events`
 
-- [x] **1.** Context middleware: `request_id`, `client_ip` in contextvars; `X-Request-ID` header; `request_id` / `job_id` on every log line ([Job Execution](../specs/Job%20Execution.md) §9). The stubbed `user_id` stays a `current_user_id` dependency
-- [x] **2.** Replies as jobs: `jobs` table, `conversations.active_job_id`; detached `asyncio` tasks in an in-process registry; one active job per conversation (409); deadline, catch-all, shutdown and startup cleanup; backend runs one worker. Each job keeps an append-only log of its events; watchers read it from their own position. `POST /api/chat` still streams: it starts the job, watches it and relays its events as NDJSON, so the frontend is unchanged and step 2 is testable on its own (close the tab mid-reply, reopen, the reply is saved). Verified in the browser 2026-10-15: reply saved after the tab closed; a second send while busy gets 409 and saves nothing. Restart cleanup not yet tested by hand
-- [x] **3.** `POST /api/chat` returns `{conversation_id, job_id}`; `GET /api/jobs/{id}/stream` (reusing step 2's `watch()`) — SSE with the log position as the event id, so a reconnect resumes where it left off; a late joiner gets the reply so far, then live events (`thinking` → `token` → `done`, then `end`); frontend follows the stream with `streamJob` in `lib/api`, which reconnects on its own, and opens it on conversation open
-- [x] **4.** Explicit stop (`POST /api/jobs/{id}/cancel`), decoupled from disconnect; partial reply saved with `stopped = true`; regenerate an unanswered question; "stopped" marker and inline errors with Regenerate. Checked in a headless browser 2026-10-18 (stop while thinking → Regenerate; an unanswered question regenerated after a reload; a failed send → 409 → reload). Not yet checked by hand
-- [x] **5.** `messages.truncated` and a truncated-reply marker. No `max_tokens`: the prompt is kept under `summary_trigger` × `n_ctx` and the reply uses the rest (decided Oct 18, 2026, over a fixed reply reserve)
-- [x] **6.** Summarization: `conversations.summary` / `summarized_up_to_id`; `ensure_within_budget` (summarize at ~75% of `n_ctx` down to ~45%), called after every completed reply and, from an exact pre-request token count, before any request that won't fit. Drop-oldest only as the fallback when summarizing fails, with an "earlier messages not included" marker. A message too long to fit even with the history summarized is refused with 413 before it's saved. Thresholds in config ([Conversations and Chat](../specs/Conversations%20and%20Chat.md) §4)
-- [x] **7.** Event log: one append-only `events` table (uuid7 ids made in app code, no foreign keys), written through `record_event` (queued, never blocks) and a single batch writer started and drained in `lifespan`; events recorded where they happen across the turn, job, reply, title, delete, cancel, middleware `http.error`, and step 6's summarize/413 events, each after the state write it describes commits; `GET /api/events` to read them, filtered and paged. Planned before step 6 but built after it, so step 6's events go into existing code ([Event Log](../specs/Event%20Log.md)). `LogEvent` model added to `models.py` Oct 29; migration `6eeb09fb7d34` applied Nov 1, and the events are recorded (Nov 1); `GET /api/events` built Nov 2, read through `/docs` until the jobs dashboard
-
-**Exit check**: close the tab mid-reply, reopen, and it's still streaming; stop works and the partial reply survives a reload; a backend restart mid-reply shows an error state with regenerate; with lowered thresholds, a long conversation summarizes and the next reply still knows what was said early on. **Partly checked (Nov 1, 2026):** closing the tab mid-reply and stop + reload passed by hand. The restart and summarization checks were skipped, not passed; 1b is closed anyway and they're left to normal use and the event log.
+**Exit check**: closing the tab mid-reply and stop + reload passed by hand (Nov 1, 2026). The restart and summarization checks were skipped, not passed; left to normal use and the event log.
 
 ### 1c — Orchestrator & Decision Log
 
-Design: [Orchestrator](../specs/Orchestrator.md).
+- [x] Decision call on the real model (Qwen3.6, non-thinking) through the `openai` SDK with a custom `base_url`, inside the job (`app/llm.py`, `app/agents/orchestrator.py`)
+- [x] Part 1: the form shown under the reply (Nov 2)
+- [x] Part 2: `decision_log` (`8f004f47bf34`), one row per step; read back into conversations on reload (Nov 4)
 
-- [ ] Orchestrator loop wired to the real model (Qwen3.6-35B-A3B, non-thinking mode) through an OpenAI-compatible client (`openai` SDK, custom `base_url`) — serving backend stays a config value, emitting the structured decision object against real conversation context. Runs inside the job task
-- [x] Part 1: show the form and save nothing: the decision call's output goes to the backend log and to a `decision` stream event, shown in a collapsed panel under the reply and gone on reload
-- [x] Part 2: `decision_log` write: one row per round, keyed on `job_id` (`turn_id` = `job_id`). At this phase every turn has one round, so one row per turn. Table and migration `8f004f47bf34` applied Nov 2; first real rows Nov 3. A reload doesn't read them back yet, so the panel is still live only
+**Exit criteria**: met Nov 3–4, 2026. A message round-trips the loop and leaves a real `decision_log` row; a failed decision call doesn't cost the reply.
 
-**Exit criteria**: part 1: a chat message shows its form in the panel and the log, then gets the normal streamed reply, and a failed decision call doesn't cost the reply. Part 2: a chat message round-trips through the full loop, produces a synthesized streamed response, and leaves one real row in `decision_log` — with zero tools registered.
+## Phase 2 — Ingestion and Search: `search_docs` first
 
-## Phase 2 — First Tool: `search_docs`
+Design: [RAG](../specs/RAG.md), [Image Chat](../specs/Image%20Chat.md) §9. **Status (Dec 2, 2026)**: not started. Moved behind the agent loop on Nov 4, 2026 ([Agent Loop](../specs/Agent%20Loop.md) §1), and now behind the security and accounts track. Needs the embed server back (Phase 0) and the decisions above.
 
-Design: [RAG](../specs/RAG.md). Planned in parallel; the loop is now being built first on live tools ([Agent Loop](../specs/Agent%20Loop.md)).
+Reframed Dec 2, 2026: documents, chat images and the library all follow one shape (ingest once as a background job → text in Postgres, vectors in Qdrant → a tool finds it → look at the original). So this phase starts with what they share, and documents are its first consumer, not its only one.
 
-Low-risk on purpose — wraps already-working code rather than writing new retrieval logic.
+**Phase 2 foundations** (first, in this order):
 
-- [ ] Migrate `documents`, `document_chunks` from `schema.sql`
-- [ ] Migrate `db/qdrant.py` client wrapper as-is; apply the payload-vs-content split (point ID = `document_chunks.id`, payload holds filtering metadata only, content stays in Postgres)
-- [ ] Migrate `core/ingestion.py` (chunking, embedding, Qdrant upsert) largely unchanged
-- [ ] Wrap `core/rag.py`'s existing RRF fusion logic as `search_docs`, registered with `@tool(provenance="documented", mutating=False)`
-- [ ] Apply the BM25 decision from "Decisions to Lock First" — carry over `rank-bm25` + `bm25_indexes`, or start the ParadeDB migration here
-- [ ] Apply the document-scoping decision — tool parameter vs. context-compiler-level filtering
+- [ ] **F1. Background jobs that don't hold a conversation**, behind a "chat first" queue in front of llama-server's single slot. Captions, ingestion and library batches all compete with chat for one GPU ([Job Execution](../specs/Job%20Execution.md) §10, [Central Idle Freeze](../ops/Central%20Idle%20Freeze.md))
+- [ ] **F2. Embed server and embedding model**: the first two items below
+- [ ] **F3. Postgres and Qdrant kept in step on delete** (RAG §8), decided once for documents, chat images and the library
+- F4. `app/vision.py` (`image_tokens`, `look_at_image`, `describe_image`) comes from Image Chat; nothing to do here
 
-**Exit criteria**: a knowledge question resolves via one `search_docs` call, tagged `documented` provenance, with a `decision_log` row showing `tools_called: ["search_docs"]`.
+**Built on them**: chat image captions as a background job (needs only F1, so it can come first) → the `search_docs` items below → embedding chat image captions with the same model and code → the Library (Later / Parallel Tracks).
 
-## Phase 3 — Live Infrastructure Tools
+**`search_docs`:**
 
-Design: [Agent Loop](../specs/Agent%20Loop.md). Comes before Phase 2 as of Nov 4, 2026, to prove the loop without RAG. The backend runs on the Mac, so host and container tools need a source on central.
+- [ ] Bring back the embed server, starting on boot
+- [ ] Settle keyword search, scoping and the scope drop (Decisions to Lock First)
+- [ ] `documents`, `document_chunks` models and migration; Qdrant collection with point id = `document_chunks.id`, content in Postgres
+- [ ] Ingestion as a Virgil job (replaces athena's Celery task), with a placeholder embedding model on a few real documents
+- [ ] Embedding evaluation; lock the model, re-embed if it changes
+- [ ] `search_docs` (athena's RRF fusion, rewritten for SQLAlchemy and `/v1/embeddings`), `provenance="documented"`, behind a `docs_agent`
+- [ ] Upload and document screens
+- [ ] A separate dev collection in Qdrant ([Deployment](../ops/Deployment.md))
 
-New build, not a migration — neither repo has this today. Small, high-value set first; expand later as real questions surface gaps.
+**Exit criteria**: a knowledge question resolves via one `search_docs` call, tagged `documented`, with a `decision_log` row showing the call.
 
-- [ ] `get_service_status(service)`, `get_container_stats(service)` — Docker API
-- [ ] `get_host_metrics()`, `get_gpu_metrics()` — gopsutil / pynvml, per the tools-&-resources list
-- [ ] All registered `provenance="observed", mutating=False`
-- [ ] A first read-only `tools/agents/github_agent` port from the `agents` repo's `tools/github.py`, wrapped to the new `ToolResult`/`ToolCallRecord` contract
+## Phase 3 — Live Tools and Agents
 
-**Exit criteria**: "is Immich running" and "what's using the most RAM" both resolve via a single live tool call, correctly tagged `observed`, never touching Qdrant.
+Design: [Agent Loop](../specs/Agent%20Loop.md), [agents/](../specs/agents/README.md). Started ahead of Phase 2 (Nov 4, 2026) to prove the loop without RAG. The orchestrator now calls **agents** and each agent calls its own **tools**, not the flat tool list this phase first described.
+
+**Status (Dec 1, 2026)**: three agents built, but not the infrastructure tools this phase was about. The backend runs on the Mac, so host and container tools need a source on central, and that choice is open (Agent Loop §7).
+
+- [x] `app/tools/` (`Tool`, `ToolResult`, `run_tool`, the registry) and `app/agents/` (`Agent`, `run_agent`), Nov 6
+- [x] `services_agent` (fixed) with `get_service_health`: Virgil's own model server, Postgres and Qdrant. Slice 1
+- [x] `github_agent` (model loop, native tool calling), eight read-only GitHub tools, code cited rather than quoted, Nov 8. Slice 2. [GitHub Agent](../specs/agents/GitHub%20Agent.md)
+- [x] `web_search_agent` (model loop) with `web_search` (SearXNG) and `fetch_page` (with the homelab guard), numbered and checked citations, site icons, Nov 9–22. [Web Search Agent](../specs/agents/Web%20Search%20Agent.md). Still to do: a real chat checking the Sources list, and the decision test re-run
+- [x] Every tool declares `mutating` and `provenance` (`observed` / `documented` / `web`); only checked in a test so far (Bugs and Issues B14)
+- [ ] Source on central for container and host data (Agent Loop §7: socket proxy, Glances, or a small service of our own)
+- [ ] `infra_agent`: `get_service_status`, `get_container_stats`, `get_host_metrics`, `get_gpu_metrics`, all `observed`, read-only. Slice 3
+- [ ] Status of the household's services (Immich, Seafile, Jellyfin) as up or down for every user, apart from `infra_agent`'s internals ([Users](../specs/Users.md) §5, §11)
+
+**Exit criteria**: "is Immich running" and "what's using the most RAM" both resolve via live tool calls, tagged `observed`, never touching Qdrant. Not met: today only Virgil's own services can be checked.
 
 ## Phase 4 — Multi-Round Planner Loop
 
-Where the loop actually becomes agentic — rounds 2+ trigger thinking mode, evidence accumulates with provenance, and the failure modes from the architecture doc get real implementations.
+**Status (Dec 1, 2026)**: the loop exists and is used, in a simpler form than planned ([Agent Loop](../specs/Agent%20Loop.md) §4.3). What's built and what isn't:
 
-- [ ] `decision_log`: expand to one row per round, shared `turn_id` (= `job_id` — all of a turn's rounds run inside one job), `round` column
-- [ ] Round cap: 6 (starting default)
-- [ ] No-progress detection: strict equality check on `unknown` (and `known`) between consecutive rounds → routes to `Blocked` immediately
-- [ ] `Blocked` state: round cap, no-progress, or low-confidence `next_action: null` with non-empty `unknown` → synthesis with incompleteness stated explicitly, never a confident-sounding guess
-- [ ] `final_outcome` values: `resolved` / `blocked_cap` / `blocked_stalled` / `blocked_token_budget` / `action_pending`
-- [ ] `mutating: true` tools trigger propose → approve → act → verify; each transition writes an `audit.*` row (even before Phase 6's full auth — the audit table and write sites can exist ahead of real device/session tracking)
-- [ ] Investigation playbooks (service outage, high resource usage, network problem) as starting hypotheses fed into round 1, per the philosophy doc's section 12
+- [x] `decision_log` holds one row per step (decision or tool), sharing `job_id` with a `round` order and `kind` / `agent` in the JSON. No migration needed (Agent Loop §3.6)
+- [x] Agents chained across decisions, each seeing the evidence so far; evidence appended to the latest message to keep the prompt cache
+- [x] A cap: 3 orchestrator decisions per turn, 6 steps per model-loop agent; the reply is told the work is incomplete
+- [x] `ask_user` reaches the reply, which asks for what's unknown (Bugs and Issues B8)
+- [x] The trace: steps streamed as `tool_call` events and nested by agent, and read back from saved rows
+- [ ] Thinking mode for decisions after the first
+- [ ] Several agents from one decision, run in parallel (Agent Loop §6.1)
+- [ ] No-progress detection on `known` / `unknown`, and the `Blocked` states
+- [ ] `final_outcome`: `resolved` / `blocked_cap` / `blocked_stalled` / `blocked_token_budget` / `action_pending`
+- [ ] `mutating: true` tools: propose → approve → act → verify, with `audit.*` rows. The check runs inside the agent, which pauses a nested loop (Orchestrator §9). No mutating tool exists yet
+- [ ] Investigation playbooks as starting hypotheses
 
-**Exit criteria**: a multi-tool investigation (e.g. the Immich-RAM-diagnosis example) runs 2+ rounds, resolves or blocks correctly, and every round is a distinct, diffable `decision_log` row.
+**Exit criteria**: a multi-tool investigation runs 2+ decisions, resolves or blocks correctly, and every step is a distinct `decision_log` row. Partly met: chained turns work, but there's no blocking logic and no infrastructure tools to investigate with.
 
 ## Phase 5 — Topology & Graph Tools
 
-Small by design — v1 skips a Postgres entities/relationships schema entirely.
+**Status (Dec 1, 2026)**: not started. Whether topology is its own agent or a file handed to `infra_agent` is open (Agent Loop §9).
 
-- [ ] `config/services.yaml`: service name, `depends_on`, `uses`, `part_of` for the \~6-8 real homelab services
-- [ ] `get_relationships(entity)`, `find_dependency_path(source, target)` — read the YAML directly, no DB
-- [ ] Provenance: `documented` (it's declared config, not a live observation)
+- [ ] `config/services.yaml`: name, `depends_on`, `uses`, `part_of` for the ~6–8 real services
+- [ ] `get_relationships(entity)`, `find_dependency_path(source, target)` reading the YAML, `documented` provenance
 
-**Exit criteria**: "what would restarting Postgres affect" resolves via `find_dependency_path`, no graph database involved. Promote to real Postgres tables only if the topology outgrows a legible flat file — not before.
+**Exit criteria**: "what would restarting Postgres affect" resolves via `find_dependency_path`, no graph database.
 
-## Phase 6 — Stage B: Trust Layer
+## Phase 6 — Users, Login and Trust
 
-This is the original Stage B scope, resumed — it was paused specifically because it depended on an orchestrator that didn't exist yet. It does now.
+The original Stage B, resumed. Split in two: 6a needs no login and can be built now; 6b is login itself. Who the users are was decided Nov 17, 2026: household members and others who already reach the homelab over the tailnet, never a public signup ([Users](../specs/Users.md) §3).
 
-- [ ] Replace `core/security.py` (JWT + bcrypt) with CLI-only account creation, passkey/TOTP, real session management
-- [ ] `devices`, `sessions` tables; device tracking wired into the context middleware from Phase 1
-- [ ] Postgres RLS on `conversations`, `messages`, `documents` (already have `user_id`, per athena's existing schema)
-- [ ] `audit.*` writes already exist from Phase 4's propose/approve/act/verify — extend to login/session events (`login_success`, `login_failure`, `new_device`, `session_created`, `session_revoked`)
-- [ ] New-device login alert (gate criterion: within a minute)
-- [ ] Cross-user isolation tests (gate criterion)
+### 6a — Users and roles (no login)
 
-**Exit criteria** (unchanged from original Stage B scope): accounts only creatable via CLI; cross-user isolation tests pass; a new-device login alerts within a minute.
+Design: [Users](../specs/Users.md). **Status (Dec 1, 2026)**: nothing built. `app/auth.py`'s `current_user_id` returns the dev user, and `is_admin` returns true for everyone.
+
+- [ ] **1.** `users.role` (`admin` / `member`, CHECK) and `users.display_name`, migration; the owner set to admin; `--role` on `create_user.py`
+- [ ] **2.** `DEV_USER_SWITCH` with the `X-Dev-User` header, and an `ENVIRONMENT` setting that refuses to start with the switch on in production
+- [ ] **3.** `tests/test_isolation.py` with a second dev user: conversations, jobs, chat, events, decision rows (Users §8). Stays as the Phase 6 gate
+- [ ] **4.** `audience` on each agent; the decision schema and `AGENT_LIST` built per turn (they're built at import today); `run_agent` checks again
+- [ ] **5.** `require_admin`, first on `include_unowned` (Bugs and Issues B10), raising 404
+- [ ] **6.** Measure two turns at once against llama-server's single slot (Users §7). Not needed before login, but before a second person uses it
+
+**Exit criteria**: as user B, every row in Users §8 that exists today is 404 or filtered; removing one endpoint's user filter makes the tests fail; a member's decision schema has no admin-only agent.
+
+### 6b — Login
+
+**Status (Dec 1, 2026)**: not specced. Write the spec first. Phase 6 replaces only the body of `current_user_id` (Users §9); endpoints, jobs and events don't change.
+
+The first decision in the spec:
+
+| Option | How | For | Against |
+|---|---|---|---|
+| **Tailscale identity** | Tailscale Serve adds `Tailscale-User-Login` (and name) headers to requests from tailnet users; `current_user_id` maps the login to a `users` row | No passwords, sessions or login page; matches "on the tailnet is the bar" (Users §3) | Only as safe as "the backend is reachable only through Serve"; ties identity to Tailscale accounts; nothing for clients that don't come through Serve (MCP from scripts, a later public stage) |
+| **Own login** | Passkeys (WebAuthn) with TOTP as fallback; server-side sessions, the session id in an `HttpOnly`, `Secure` cookie and stored hashed | Independent of the network path; what the original Stage B planned; works for a later public stage | More to build; passkeys need HTTPS and a stable hostname, such as the `*.ts.net` name Serve gives after the first deploy |
+
+Either way:
+
+- [ ] Accounts created only from the CLI on central (already true; `--role` from 6a)
+- [ ] `devices` and `sessions` tables (or their equivalent for the chosen option), wired into the request-context middleware
+- [ ] Rate limits per user, and a bare public `/health` with the detail behind auth ([Security Cleanup](../ops/Security%20Cleanup.md) #5, #7)
+- [ ] `audit.*` rows for `login_success`, `login_failure`, `new_device`, `session_created`, `session_revoked` (Phase 4's approval rows join them later)
+- [ ] New-device login alert, within a minute
+- [ ] Postgres RLS on `conversations`, `messages`, `jobs`, `decision_log` and later `documents`, as a second line behind the query filters. Not yet checked against the app connecting as one role (Fix now #9)
+
+Not this: the old line "Replace `core/security.py` (JWT + bcrypt)" referred to athena's code. Virgil has no `core/security.py` and no JWT or passwords; there's nothing to replace, only `current_user_id` to fill in.
+
+**Exit criteria** (from the original Stage B): accounts only creatable via the CLI; cross-user isolation tests pass (6a step 3, now against real sessions); a new-device login alerts within a minute.
+
+**After 6b**: MCP stage 2, per-user tokens made in Settings, stored hashed and revocable ([MCP Server](../specs/MCP%20Server.md) §6, §8); per-user [Connectors](../specs/Connectors.md) (steps 2–5), which lets `github_agent` move from admin-only to everyone (Users §5); and [Errands](../specs/Errands.md), which run as their owner.
 
 ## Phase 7 — Context Compiler & Provenance
 
-Refinement pass once the pieces above are all producing real evidence to compile.
+**Status (Dec 1, 2026)**: pieces exist; the compiler as a whole doesn't.
 
-- [ ] Context compiler assembles conversation context (round 1 only, per the scoping decision) + accumulated evidence + known/unknown state, trimmed to token budget
-- Rolling conversation summary — moved to 1b (step 6). This phase extends that budget to tool evidence
-- [ ] Evidence token budget as a third `Blocked` trigger, alongside round cap and no-progress
-- [ ] Synthesis thinking-mode heuristic validated against real latency/quality data (placeholder: `Blocked` or >2 rounds → thinking mode)
-- [ ] `search_decision_log` / extended `search_previous_incidents` — lets the orchestrator query its own history as evidence
+- [x] Rolling conversation summary (moved to 1b step 6)
+- [x] Agent evidence appended after the history, so llama-server's prompt cache survives (Agent Loop §4.1 step 5); tool results trimmed to 9,000 characters per result
+- [ ] Context compiler: conversation, accumulated evidence and `known` / `unknown`, trimmed to a token budget; evidence budget as a third `Blocked` trigger
+- [ ] Synthesis thinking-mode heuristic, checked against real latency and quality
+- [ ] Provenance tags carried through to the reply and the trace (tools declare it; nothing shows it yet)
+- [ ] `search_decision_log` / `search_previous_incidents`. The [Observability Agent](../specs/agents/Observability%20Agent.md)'s `recent_turns` and `turn_timeline` cover part of this
 
-**Exit criteria**: a `decision_log` entry for any real turn shows a clean, inspectable trail of provenance-tagged evidence from request to synthesized answer.
+**Exit criteria**: a `decision_log` entry for any real turn shows a clean trail of provenance-tagged evidence from request to answer.
 
 ## Phase 8 — Evaluation Harness
 
-Not a v1 requirement — needs real usage to evaluate against, which only exists once Phases 1-7 have been running for a while.
+**Status (Dec 1, 2026)**: `app/scripts/decision_test.py` runs routing checks against the live model (Nov 9); the GitHub and web search agents were tuned with it. The 51-case set from GitHub Agent §8 isn't saved in the repo (Bugs and Issues B15).
 
-- [ ] Test-set scenarios per the philosophy doc's section 17 ("Immich is slow", "why is my GPU at 100%", etc.), each with expected information avenues
-- [ ] Measure: tool-selection accuracy, retrieval relevance, unnecessary tool calls, missing evidence, unsupported conclusions, verification behavior, action safety, final-answer accuracy
-- [ ] `user_feedback` column on `decision_log` (thumbs up/down) — cheap to add to the frontend whenever it lands; the schema field should already exist from Phase 1/4
+- [ ] Test-set scenarios per the architecture doc ("Immich is slow", "why is my GPU at 100%"), with expected avenues
+- [ ] Measures: tool selection, retrieval relevance, unnecessary calls, missing evidence, unsupported conclusions, action safety, final-answer accuracy
+- [ ] `user_feedback` on `decision_log` (thumbs up / down)
 
-**Exit criteria**: agent quality is measured, not just "felt."
+**Exit criteria**: agent quality is measured, not just felt.
+
+## Tracks Outside the Phases
+
+Built or planned alongside the phases rather than inside one.
+
+### Monitor, Home and `/logs` — done
+
+Design: [Monitor](../specs/Monitor.md), [Event Log](../specs/Event%20Log.md). Covers what the old "Jobs dashboard / running indicators" item asked for.
+
+- [x] Steps 0–6 (Nov 21–22): sidebar running indicator, the hub and `/api/monitor/stream`, events and steps live, `app/observability.py` with `GET /api/jobs` and `/api/jobs/{id}/timeline`, the server log file (`backend/logs/server.jsonl`), the Server card and sheet
+- [x] Job view (Nov 29): a turn's stages (`app/stages.py`), the job page `/jobs/{id}`
+- [x] Home as an activity inbox, H1–H5 (Nov 29–30): Issues, the Details panel, conversation rows, `/logs`
+- [x] H6, the seen marker (Dec 1): `jobs.seen_at` (`3e48e38f0697`), unseen turns on Home and in the sidebar
+- [ ] Step 7: the [Observability Agent](../specs/agents/Observability%20Agent.md). Its tools are MCP step 3, so they're built once for both
+- [ ] Later: agent stats, the agent characters, a time picker; "Load earlier" on `/logs` (admin-only)
+
+### MCP Server — in progress
+
+Design: [MCP Server](../specs/MCP%20Server.md). Lets Claude Code use Virgil's tools. Tailnet-only.
+
+- [x] Step 1 (Dec 1): `app/mcp/`, the `Tool` adapter, `get_service_health` at `/api/mcp`
+- [ ] Step 2: `McpAuth` with `MCP_TOKEN`, `mcp.call` / `mcp.rejected` events; decide Q6 (a blank token) first
+- [ ] Step 3: the log tools (`recent_turns`, `turn_timeline`, `search_events`, `server_lines`), shared with the Observability Agent
+- [ ] Steps 4–5: `ask_virgil`, `get_reply`, `list_conversations`, `get_conversation`
+- [ ] Step 6: on central behind Tailscale Serve (with the first deploy)
+- [ ] Stage 2, per-user tokens: after Phase 6b. Stage 3, public: not scheduled; needs all of Security Cleanup plus OAuth
+
+### Image Chat — in progress
+
+Design: [Image Chat](../specs/Image%20Chat.md), [Vision Agent](../specs/agents/Vision%20Agent.md). Needs llama-server's vision projector kept loaded ([LLM Server Baseline](../ops/LLM%20Server%20Baseline.md)).
+
+- [x] Step 1 (Dec 1): vision confirmed on central; image cost measured, `ceil(w/32) × ceil(h/32) + 2` tokens
+- [x] Step 2 (Dec 1): `attachments` table (`fe624c05a2cc`), `POST` / `GET /api/attachments`, resizing and metadata stripping, startup cleanup
+- [x] Step 3 (Dec 3): `attachment_ids` on `POST /api/chat`, image parts in the prompt, references for older images, exact counting. Two decision-call behaviors left open (Image Chat Q7, Q8)
+- [ ] Step 4: the composer, chips, thumbnails, lightbox
+- [ ] Step 5: `vision_agent` with `look_at_image`, answers kept as notes on the attachment
+
+Usable once steps 3–5 are done, with nothing from Phase 2. Planned Dec 2, 2026: finish these before 6a. Captions, image search and "save to library" are built on Phase 2's foundations (below; Image Chat §9).
+
+### Connectors, Errands, Observability Agent — specced
+
+- **[Connectors](../specs/Connectors.md)**: per-user, encrypted tokens set in Settings. Step 1 done (`get_credential` reading `GITHUB_TOKEN`, Nov 8). Steps 2–5 after 6a, since they're per user
+- **[Errands](../specs/Errands.md)**: scheduled or Run-now jobs that run as their owner, results in a conversation per errand. Replaces the old "Scheduled jobs" item. Needs 6a (who an errand runs as, which agents it may use); its steps 1–3 work with one user
+- **[Observability Agent](../specs/agents/Observability%20Agent.md)**: answers questions about Virgil's own logs and turns. Admin-only (Users §5). Tools come from MCP step 3
+
+### Frontend look
+
+[Paper and Key](../specs/Paper%20and%20Key.md) is in force (Nov 4): the reskin, Settings page and chosen backgrounds. It replaces the Virgil Design System and Virgil Hub Style Guide docs (deleted Dec 1, 2026; in git history). [Pages-first — Canvas vs Style Guide](../specs/Pages-first%20%E2%80%94%20Canvas%20vs%20Style%20Guide.md) records the canvas fixes for the pages-first boards; pages themselves aren't built.
+
+### Bugs
+
+[Bugs and Issues](../specs/Bugs%20and%20Issues.md) is the one open list. A fix round on Nov 30 closed 13 items (B2–B4, B6–B9, B13, F1–F3, F5, F6) and part of F10. Open: B5, B10 (fixed by 6a step 5), B11, B12, B14, B15, F4, F7–F12, X1–X3. The older [Bugs and Fixes](Bugs%20and%20Fixes.md) list (Oct 7) still has 13 unchecked items; whether they move into Bugs and Issues or are closed is open.
 
 ## Later / Parallel Tracks
 
-Don't block the phases above on these — they either need infrastructure that doesn't exist yet, or real data that only exists once the phases above have been running.
+Don't block the phases on these.
 
-- **Research / long-running jobs** — start on Phase 1b's in-process job registry and log, with their own event kinds. Once surviving a backend restart matters (a long job killed by every `fastapi dev` reload or deploy), first try resume-on-startup from the `jobs` table, then a separate worker process running the same code with Postgres as the queue. Celery + Redis is unlikely to be needed at single-user scale ([Job Execution](../specs/Job%20Execution.md) §10)
-- **Scheduled jobs** (e.g. a web search on topic X every morning) — a new trigger, not a new mechanism: a small loop in the lifespan reads a `schedules` table and calls the same `start_job` an endpoint does. Unattended, so restart survival and retries matter more than live streaming; pairs with the item above
-- **Context agent** — the step that decides what goes into a turn's context and fits it to the budget: the conversation's summary (1b step 6), relevant past conversations (new: embed messages or per-conversation summaries into Qdrant), documents (`search_docs`, Phase 2), past turns (`search_decision_log`, Phase 7) and memory (episodic, durable facts, preferences). Sits in step B of the orchestrator, ahead of round 1, and grows out of Phase 7's context compiler. Per-turn summaries, if wanted, belong here as memory, not in the budget. Two rules for it: what it adds goes with the current message, after the history, so llama-server's prompt cache survives (§4.2); and when over budget it cuts cheapest first, stopping once it fits: drop the weakest chunks, then shorten long ones at section boundaries, then compress. Retrieved passages are never summarized; summarizing pays off only for what's reused, like history ([Conversations and Chat](../specs/Conversations%20and%20Chat.md) §1, §4.2)
-- **Edit & regenerate from any point** — edit a sent message, or regenerate a saved reply, and rerun the conversation from there. Same reply job as 1b's regenerate, started from an earlier point. The open decision is what happens to the messages after it: delete them (breaks `messages` being append-only) or branch (`messages.parent_id`, a tree with version arrows like ChatGPT/Claude; every history query then picks one path). Either way an edit before `summarized_up_to_id` invalidates the summary for that path. Worth settling before 1b step 6 if branching is likely, so the summary design accounts for it ([Conversations and Chat](../specs/Conversations%20and%20Chat.md) §5)
-- **Jobs dashboard / running indicators** — sidebar spinners for conversations with a running reply, and a dashboard of running jobs (from the in-memory registry) with a one-line progress each, plus jobs that finished since you last looked (`jobs` table and a "seen" marker), each linking to its events. Polling `GET /api/jobs?state=active|unseen` first; a "jobs changed" push only if the lag matters ([Job Execution](../specs/Job%20Execution.md) §14, [Event Log](../specs/Event%20Log.md) §7)
-- **Step away pond** — the ASCII koi pond from `~/projects/koi-pond` as a full-screen step-away view on Home. Frontend only. Design: [Step Away Pond](../specs/Step%20Away%20Pond.md).
-- **Usage analytics** — page views and clicks, once there's more than one user or a reason to ask which features get used: a batched `track()` in the frontend, `POST /api/ui-events`, its own `ui_events` table through the event log's writer ([Event Log](../specs/Event%20Log.md) §8)
-- **Library service** (separate Postgres DB, shared Qdrant instance with a distinct `library_ambient` collection, `search_library` tool, `documented`/`source: library` provenance) — starts once the library service's own design pass happens; not before. Questions for that pass: [Library Service](../specs/Library%20Service.md)
-- **Inference gateway** — OpenAI-compatible surface for other projects (e.g. Tally) hitting the llama-server instances; scoped separately from Virgil's own orchestrator
-- **Dedicated cross-service observability service** — only once there's more than one producer (Virgil + library service + inference gateway) writing logs
-- **Deterministic pre-router** — mined from real `decision_log` patterns once there's real volume; never hand-built upfront
-- **Distilled routing model / classifier** — trained on graded `(query_text, conversation_context, correct_route)` triples once `user_feedback` (Phase 8) has real volume; same recurrence-based, log-driven pattern as memory promotion, applied to routing
-- **Public flip** (Stage F from the original roadmap) — gated and skippable, unrelated to this rebuild's sequencing
+- **Research / long-running jobs**: on the in-process job registry first; resume-on-startup, then a separate worker, once restart survival matters ([Job Execution](../specs/Job%20Execution.md) §10)
+- **Context agent**: decides what goes into a turn's context (summary, past conversations, documents, past turns, memory) and fits it to the budget; grows out of Phase 7 ([Conversations and Chat](../specs/Conversations%20and%20Chat.md) §1, §4.2)
+- **Edit & regenerate from any point**: delete the later messages or branch with `messages.parent_id`; open ([Conversations and Chat](../specs/Conversations%20and%20Chat.md) §5)
+- **Step away pond**: the step-away view is built (Nov 8, the current background with a summary card); the ASCII pond isn't ([Step Away Pond](../specs/Step%20Away%20Pond.md))
+- **Usage analytics**: `track()`, `POST /api/ui-events`, a `ui_events` table ([Event Log](../specs/Event%20Log.md) §8)
+- **Library service**: its own database, `library_ambient` in the shared Qdrant, `search_library`; reuses `look_at_image` for "search, then look". Starts once its design pass happens, and needs Phase 2's foundations F1–F3, 6a (whose library it is) and Immich's own auth ([Library Service](../specs/Library%20Service.md), [Image Chat](../specs/Image%20Chat.md) §9). "Save to library" on a chat image comes after it, opt-in
+- **Pages and `page_agent`**: on the canvas, and where errand results may go later (Agent Loop §6, Errands §5)
+- **Inference gateway**: an OpenAI-compatible surface for other projects, separate from Virgil's orchestrator
+- **Cross-service observability service**: only once there's more than one producer
+- **Deterministic pre-router** and **distilled routing model**: mined from real `decision_log` and `user_feedback` volume, never built upfront
+- **Public flip** (old Stage F) and **MCP stage 3**: gated on all of [Security Cleanup](../ops/Security%20Cleanup.md) and Phase 6
+- **CI/CD**: tests on push, webhook or runner deploys, a registry. Worth it once there's a second contributor or an uptime expectation
 
-  **CI/CD pipeline** — tests-on-push, self-hosted runner or webhook-triggered deploy, container registry, rolling/blue-green deploys. Worth building once there's more than one contributor or an uptime expectation; manual `deploy.sh` is correct engineering for single-user scale until then.
+Reference, not planned work: [Legacy Repos Reference](../reference/Legacy%20Repos%20Reference.md) (what to port from athena and `agents`), [Backend Plan](../archive/Backend%20Plan.md) (archived; the thin proxy that came before 1a).
+
+## Open Questions
+
+- **Login option** (6b): Tailscale identity headers or own login. Can a household member's device that reaches central through a shared node send Serve identity headers the same way as a tailnet member's? Check before choosing.
+- **In-flight work vs. the security track**: finish Image Chat steps 3–6 and MCP steps 2–5 first, interleave, or pause them? MCP step 2 (`MCP_TOKEN`) is small and fits with Fix now.
+- **Migrations as which role** (Fix now #9): the app role, or a separate owner role for Alembic.
+- **RLS** (6b): worth it with one app role, or are the query filters plus isolation tests enough at this scale?
+- **Phase 3's source on central** (Agent Loop §7): still open, and it gates Phase 3's exit, Phase 4's investigations and Phase 5.
+- **Household services** (Users §11): which ones members can ask about, and where their up/down status comes from.

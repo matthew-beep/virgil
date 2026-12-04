@@ -2,7 +2,7 @@
 
 Nov 4, 2026 · @Matthew Herradura
 
-Status: in force. Replaces [Virgil Hub Style Guide](Virgil%20Hub%20Style%20Guide.md) and [Virgil Design System](Virgil%20Design%20System.md) for how the frontend looks.
+Status: in force. Replaces the Virgil Hub Style Guide and Virgil Design System docs (deleted Dec 1, 2026; in git history) for how the frontend looks.
 Source design: *Paper & Key, refined* (https://claude.ai/artifact/5QAacec2YCHVDYRAGyyEh5), boards `SystemRefined` for the rules and `PKDark` (row 7a) for exact sizes.
 Related: [Frontend Architecture](Frontend%20Architecture.md)
 
@@ -48,3 +48,136 @@ Layers, bottom to top: art, main container (`.stage`), side glass (`.sidebar`), 
 ## 4. Not built yet
 
 The design also covers these; they wait for what they depend on: Step away, the ASCII tree and uploads, Workshop, pages, errands, Needs you, Ask Virgil panel and launcher, toast, responsive sidebar.
+
+## 5. Tokens
+
+Every token in `frontend/app/tokens.css`, by group, with what it's for. Colors and shadows are listed by name only: their dark and light values are in the file and change with the theme. Sizes and timings are the same in both themes, so they're listed here. Update this section whenever a token is added, renamed, removed or changes meaning.
+
+### Text
+
+| Token | Use |
+|---|---|
+| `--ground` | Page ground behind everything |
+| `--ink` | Headings, links, focus rings, the primary key's fill |
+| `--ink-soft` | Virgil's prose |
+| `--body` | Body text |
+| `--muted` | Secondary text, labels |
+| `--placeholder` | Input placeholders |
+| `--off` | Disabled, e.g. the send key with nothing to send |
+
+### Glass and keys
+
+| Token | Use |
+|---|---|
+| `--card-fill`, `--sidebar-fill` | Glass opacity (0–1); Settings changes both. Dark 0.8 / 0.7, light 0.8 / 0.8 |
+| `--card-glass`, `--side-glass` | Card and sidebar glass, built from the fills above |
+| `--raised-key` | Raised keys, e.g. the sidebar's sliding key |
+| `--bubble` | Opaque panels: popovers, menus |
+| `--on-primary` | Text on the primary key |
+| `--avatar`, `--avatar-ring` | Account avatar and its ring |
+| `--switch-off` | A toggle switch in the off position |
+
+### Wash and lines
+
+| Token | Use |
+|---|---|
+| `--wash`, `--wash-soft` | Hover and selected backgrounds; soft is the sidebar's hover |
+| `--line`, `--line-strong` | Dividers and borders |
+| `--track` | Progress tracks, input rings |
+| `--rule` | Virgil's margin rule |
+| `--dot-idle` | Status dot when nothing is happening |
+| `--highlight` | Inset top light on raised surfaces (used by the shadows) |
+| `--scrollbar` | Scrollbar thumb |
+| `--away-glass`, `--away-shadow` | Step away's summary card, over full-strength art |
+
+### Virgil and status
+
+| Token | Use |
+|---|---|
+| `--virgil`, `--virgil-text`, `--virgil-fill` | The one blue: suggestions, fresh changes, offers. Nothing else (§2) |
+| `--done`, `--done-wash` | Finished, healthy |
+| `--attention`, `--attention-wash` | Failed, needs you |
+| `--slow`, `--slow-wash` | A call over the slow mark: amber, not alarm |
+| `--stage-agent`, `--stage-decision`, `--stage-reply` | A turn's stages (`app/jobs`): agents, orchestrator decisions, the reply (`--stage-reply` is `--done`) |
+
+### The ring's blocks (Home's topic ring)
+
+| Token | Use |
+|---|---|
+| `--ring-fill`, `--ring-line` | The ring's ground and outline |
+| `--block-top`, `--block-left`, `--block-right`, `--block-line` | A block's three faces and edge |
+| `--block-fresh-*` (`top`, `left`, `right`) | A block with activity in the last day (blue) |
+| `--block-hot-*` (`top`, `left`, `right`) | The hovered block (`RecentRing.tsx`) |
+
+### Main container and shadows
+
+| Token | Use |
+|---|---|
+| `--container-0`, `--container-1`, `--container-2` | The main container's gradient stops over the art |
+| `--container-edge` | The container's inset edge |
+| `--text-glow` | Glow that keeps text readable on the container; reset on cream keys and bubbles (§2) |
+| `--shadow-side` | The sidebar |
+| `--shadow-card` | Cards |
+| `--shadow-key` | Raised keys |
+| `--shadow-nav-key` | The sidebar's sliding key |
+| `--shadow-primary` | The primary key |
+| `--shadow-float` | Popovers and menus |
+| `--sink` | A pressed-in well |
+
+### Type
+
+| Token | Font | Use |
+|---|---|---|
+| `--font-serif` | Newsreader | Anything Virgil wrote |
+| `--font-ui` | Geist | The interface |
+| `--font-mono` | JetBrains Mono | Code, numbers, the line under Virgil's writing |
+
+### Blur
+
+| Token | Value |
+|---|---|
+| `--blur-side` | `blur(14px) saturate(120%)` |
+| `--blur-card` | `blur(10px) saturate(130%)` |
+
+### Radii
+
+| Token | Value | Use |
+|---|---|---|
+| `--r-container` | 26px | Main container |
+| `--r-side` | 22px | Sidebar |
+| `--r-card` | 18px | Cards |
+| `--r-well` | 12px | Wells, inputs |
+| `--r-key` | 10px | Keys |
+| `--r-status` | 6px | Small tags: `.pill`, `.chip` |
+| `--r-pill` | 999px | Fully rounded ends |
+
+### Layout
+
+| Token | Value | Use |
+|---|---|---|
+| `--frame` | 20px | Padding between the window edge and the app |
+| `--column-gap` | 16px | Gap between sidebar and content |
+| `--sidebar-w` | 248px | Sidebar, open |
+| `--sidebar-rail-w` | 64px | Sidebar, collapsed to the icon rail |
+| `--reading-w` | 720px | Max width of the chat and other reading columns |
+
+### Motion
+
+The same values for Motion components are in `app/Rise.tsx`; change both together.
+
+| Token | Value | Use |
+|---|---|---|
+| `--ease` | `cubic-bezier(0.32, 0.72, 0, 1)` | Every transition |
+| `--t-press` | 140ms | Key press |
+| `--t-hover` | 220ms | Hovers and color changes |
+| `--t-menu` | 300ms | Menus and popovers |
+| `--t-nav-key` | 460ms | The sidebar's sliding key |
+| `--t-panel` | 480ms | Panels, the sidebar collapsing |
+| `--t-art` | 500ms | Changing the background |
+| `--stagger` | 28ms | Delay between menu items arriving |
+
+### Background
+
+| Token | Use |
+|---|---|
+| `--art-opacity` | Default art opacity: 0.7 dark, 0.3 light. Each theme remembers its own (§3) |

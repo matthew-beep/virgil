@@ -15,6 +15,7 @@ from functools import lru_cache
 import httpx
 from openai import AsyncOpenAI
 
+from app import vision
 from app.config import get_settings
 from app.events import DoneEvent, Event, thinking_event, token_event
 
@@ -218,21 +219,47 @@ async def count_prompt(messages: list[dict], think: bool) -> int:
     must match the request's: Qwen's template renders the two modes differently.
     Checked against llama-server's own prompt_n on Oct 18, 2026: identical.
 
+    Images: /apply-template renders each as a random text marker, which
+    tokenizes to ~30 junk tokens. So image parts are taken out, the text counted
+    as above, and each image added by its size (vision.image_tokens, measured
+    exact against prompt_n, docs/specs/"Image Chat.md" §2.1).
+
     Errors are raised as httpx exceptions — the caller decides what a failed
     count means.
     """
+    text_only, image_tokens = _without_images(messages)
     async with httpx.AsyncClient(timeout=10.0) as http:
         resp = await http.post(
             f"{_base_url()}/apply-template",
             headers=_auth_headers(),
-            json={"messages": messages, "chat_template_kwargs": {"enable_thinking": think}},
+            json={"messages": text_only, "chat_template_kwargs": {"enable_thinking": think}},
         )
         resp.raise_for_status()
         resp = await http.post(
             f"{_base_url()}/tokenize", headers=_auth_headers(), json={"content": resp.json()["prompt"]}
         )
         resp.raise_for_status()
-        return len(resp.json()["tokens"])
+        return len(resp.json()["tokens"]) + image_tokens
+
+
+def _without_images(messages: list[dict]) -> tuple[list[dict], int]:
+    """The messages with image parts taken out, each content back to plain
+    text, and the tokens those images take."""
+    tokens = 0
+    text_only = []
+    for message in messages:
+        content = message["content"]
+        if isinstance(content, list):
+            texts = []
+            for part in content:
+                if part.get("type") == "image_url":
+                    tokens += vision.image_tokens_for(part["image_url"]["url"])
+                else:
+                    texts.append(part.get("text", ""))
+            # The parts' texts are rendered back to back, with nothing between.
+            message = {**message, "content": "".join(texts)}
+        text_only.append(message)
+    return text_only, tokens
 
 
 async def count_text(text: str) -> int:

@@ -2,9 +2,9 @@
 
 Nov 3, 2026 · @Matthew Herradura
 
-Status: proposal, nothing built. The placement in §2 is a recommendation and isn't confirmed (§7).
+Status: proposal; the pond isn't built. The step-away view it would live in is built (`frontend/app/StepAway.tsx`, Nov 8, 2026): the sidebar and main container clear off, leaving the background art and a summary card. The pond can replace that art. The placement in §2 is a recommendation and isn't confirmed (§7).
 Roadmap: Later / Parallel Tracks. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
-Related: [Virgil Hub Style Guide](Virgil%20Hub%20Style%20Guide.md), [Frontend Architecture](Frontend%20Architecture.md)
+Related: [Paper and Key](Paper%20and%20Key.md), [Frontend Architecture](Frontend%20Architecture.md)
 Source design: *Virgil Console* canvas, "★ Baseline · Paper & Key": https://claude.ai/artifact/DbroXP1L5JA6qtwmhKz1kf
 
 How to bring the ASCII koi pond from `~/projects/koi-pond` into the console.

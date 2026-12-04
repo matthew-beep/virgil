@@ -2,7 +2,7 @@
 
 Nov 8, 2026 · @Matthew Herradura
 
-Status: spec, nothing built. Not a blocker: the [GitHub Agent](agents/GitHub%20Agent.md) starts on `GITHUB_TOKEN` in `.env.local`, behind the same `get_credential` this spec fills in.
+Status: `get_credential` built (`app/connectors.py`, Nov 8, 2026), reading `.env.local`; the per-user `connectors` table, encryption and the Settings flow aren't. Not a blocker: the [GitHub Agent](agents/GitHub%20Agent.md) starts on `GITHUB_TOKEN` in `.env.local`, behind the same `get_credential` this spec fills in.
 Related: [Agent Loop](Agent%20Loop.md), [Paper and Key](Paper%20and%20Key.md) (the Settings page), Phase 6 in the [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md) (real accounts)
 
 A connector is one user's link to an outside service: "this user connected GitHub as `matthew-beep`, with this token". Agents' tools use it to act as that user. It replaces tokens in env files, which belong to the server rather than to a user and can only be changed by editing a file and restarting.

@@ -1,7 +1,8 @@
 """/api/jobs — list turns, see one start to finish, follow it live, or stop it.
 
 GET "": the turns list. GET /{id}/timeline: one job's events, steps and server
-lines merged (docs/specs/Monitor.md §9–10).
+lines merged (docs/specs/Monitor.md §9–10). POST /seen: mark finished jobs
+seen (§13.1).
 
 GET /{id}/stream: a first connection starts at the beginning of the log; a
 reconnect sends Last-Event-ID and gets only what came after. A job that's left
@@ -24,8 +25,8 @@ from app.db import SessionDep, get_sessionmaker
 from app.event_log import record_event
 from app.events import emit_sse, error_event
 from app.jobs import Watched, get_job
-from app.observability import recent_turns, turn_timeline
-from app.schemas import TimelineOut, TurnOut
+from app.observability import mark_seen, recent_turns, turn_timeline
+from app.schemas import MarkedSeen, MarkSeen, TimelineOut, TurnOut
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -83,14 +84,38 @@ async def list_turns(
     until: datetime | None = None,
     conversation_id: UUID | None = None,
     status: Literal["running", "done", "error", "cancelled"] | None = None,
+    # "unseen": only finished jobs not yet seen (§13.1).
+    state: Literal["unseen"] | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
 ) -> list[TurnOut]:
     """The user's jobs, newest first: what each was asked, what it ran, how
     long it took (docs/specs/Monitor.md §10)."""
     turns = await recent_turns(
-        session, user_id, since=since, until=until, conversation_id=conversation_id, status=status, limit=limit
+        session,
+        user_id,
+        since=since,
+        until=until,
+        conversation_id=conversation_id,
+        status=status,
+        unseen=state == "unseen",
+        limit=limit,
     )
     return [TurnOut.model_validate(turn) for turn in turns]
+
+
+@router.post("/seen")
+async def mark_jobs_seen(body: MarkSeen, session: SessionDep, user_id: CurrentUserId) -> MarkedSeen:
+    """Mark finished jobs seen: some by id, a conversation's, or all
+    (docs/specs/Monitor.md §13.1). Running jobs and other users' are left
+    alone; marking a seen job again changes nothing."""
+    marked = await mark_seen(
+        session,
+        user_id,
+        job_ids=body.job_ids,
+        conversation_id=body.conversation_id,
+    )
+    await session.commit()
+    return MarkedSeen(marked=marked)
 
 
 @router.get("/{job_id}/timeline", responses=NOT_FOUND)

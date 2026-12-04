@@ -3,6 +3,8 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 
+import { useSeeWhileOpen } from "@/hooks/useTurns";
+
 import TurnDetails from "./TurnDetails";
 
 // Opens Details on the page it's on, so Back closes it: `?conv={id}` for a
@@ -15,6 +17,8 @@ export default function TurnDetailsHost() {
   const conv = params.get("conv");
   const turn = params.get("turn");
   const close = useCallback(() => router.replace(pathname, { scroll: false }), [router, pathname]);
+  // Opening Details sees what it shows: the whole conversation, or the lone turn.
+  useSeeWhileOpen(conv ? { conversationId: conv } : turn ? { jobId: turn } : null);
   if (!conv && !turn) return null;
   return <TurnDetails key={`${conv}:${turn}`} conversationId={conv} jobId={turn} onClose={close} />;
 }

@@ -2,7 +2,7 @@
 
 Oct 6, 2026 · @Matthew Herradura
 
-Status: 1a built: routes under `/api`, conversation endpoints, `POST /api/chat` streaming the reply, titles, and the frontend (routes, sidebar list, saved conversations). 1b designed here (updated Oct 9, 2026), not built: replies run as jobs, explicit stop with partial save, reconnect, regenerate, reply budget, summarization.
+Status: 1a built: routes under `/api`, conversation endpoints, `POST /api/chat` streaming the reply, titles, and the frontend (routes, sidebar list, saved conversations). 1b built Oct 10 – Nov 2, 2026: replies run as jobs, explicit stop with partial save, reconnect, regenerate, reply budget, summarization. The restart and summarization exit checks were left to normal use, not passed by hand (roadmap 1b).
 Roadmap: Phase 1a — Persistence; Phase 1b — Jobs, Stop & Context Budget. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Related: [Job Execution](Job%20Execution.md) (the job machinery a reply runs on: registry, stream, cancel, request context), [Migration Process and Schema](Migration%20Process%20and%20Schema.md) (tables, sessions), [Frontend Architecture](Frontend%20Architecture.md) (code layering)
 

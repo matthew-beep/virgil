@@ -478,9 +478,25 @@ label:has(input:focus-visible) {
 
 .sb-when {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font: 400 10px/1 var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--muted);
+}
+
+/* Finished since you looked: the same dot as Home's rows. */
+.sb-fresh {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--virgil);
+}
+
+.sb-conv-title.fresh {
+  font-weight: 600;
+  color: var(--ink);
 }
 
 /* A reply running here: the trace's pulse in place of the time. Block, or as an
@@ -931,7 +947,57 @@ label:has(input:focus-visible) {
 }
 
 .home-turn-when {
-  text-align: right;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Finished since you looked (Monitor §13.1): a dot by the time, the name a
+   touch heavier. Opening the row, or its Details, sees it. */
+.home-turn-fresh {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--virgil);
+}
+
+.home-turn-name.fresh {
+  font-weight: 600;
+}
+
+.home-turns-side {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+/* "Mark all seen": quiet, in the status line's voice. */
+.home-turns-seen {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 400 10px/1.4 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--virgil-text);
+  cursor: pointer;
+}
+
+.home-turns-seen:hover,
+.home-turns-seen:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* Its own key: an outlined icon, opening the conversation's turns in Details. */
@@ -952,13 +1018,13 @@ label:has(input:focus-visible) {
   color: var(--ink);
 }
 
-/* What the latest turn did, in words, under the row while it's hovered or
-   focused, with a mark per recent turn, oldest to newest. */
+/* What the latest turn did, in words, under the Details key while it's hovered
+   or focused, with a mark per recent turn, oldest to newest. */
 .home-turn-tip {
   position: absolute;
   z-index: 5;
   top: calc(100% - 2px);
-  left: 46px;
+  right: 4px;
   max-width: min(420px, calc(100% - 92px));
   display: flex;
   flex-direction: column;
@@ -975,15 +1041,52 @@ label:has(input:focus-visible) {
     transform 180ms var(--ease);
 }
 
-.home-turn:hover .home-turn-tip,
-.home-turn:has(.home-turn-open:focus-visible) .home-turn-tip {
+.home-turn:has(.home-turn-details:hover) .home-turn-tip,
+.home-turn:has(.home-turn-details:focus-visible) .home-turn-tip {
   opacity: 1;
   transform: none;
   transition-delay: 250ms;
 }
 
+/* What the row's icon or tag means: a small label above it while it's hovered. */
+.has-hint {
+  position: relative;
+}
+
+.home-turn-hint {
+  position: absolute;
+  z-index: 6;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: 260px;
+  padding: 5px 9px;
+  border-radius: var(--r-key);
+  background: var(--bubble);
+  box-shadow: var(--shadow-float);
+  font: 400 12px/1.35 var(--font-ui);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ink);
+  white-space: normal;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 150ms var(--ease),
+    transform 150ms var(--ease);
+}
+
+.has-hint:hover > .home-turn-hint {
+  opacity: 1;
+  transform: none;
+  transition-delay: 150ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .home-turn-tip {
+  .home-turn-tip,
+  .home-turn-hint {
     transform: none;
   }
 

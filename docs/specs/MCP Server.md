@@ -2,7 +2,7 @@
 
 Nov 29, 2026 · @Matthew Herradura
 
-Status: draft, nothing built. Lets Claude (Claude Code first) use Virgil as a set of tools: ask it a question, read past conversations, check its services, read its logs. Tailnet-only until Phase 6; going public is a separate, later stage (§8).
+Status: step 1 built Dec 1, 2026 (§9): `app/mcp/`, serving `get_service_health` at `/api/mcp`, no token yet. Lets Claude (Claude Code first) use Virgil as a set of tools: ask it a question, read past conversations, check its services, read its logs. Tailnet-only until Phase 6; going public is a separate, later stage (§8).
 Updated Nov 30, 2026: tools are defined once as Virgil `Tool`s and shared with the agents (§4.1); the log tools from the [Observability Agent](agents/Observability%20Agent.md) are exposed here too (§4.3).
 Related: [Security Cleanup](../ops/Security%20Cleanup.md) (the rule that nothing goes public until its "Fix now" and "Before exposing" sections are done), [Users](Users.md) (who a call runs as), [Connectors](Connectors.md) §5 (tools never take a user id), [Agent Loop](Agent%20Loop.md) §3 (what a tool is), Phase 6 in the [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md)
 
@@ -34,10 +34,12 @@ So stages 1 and 2 (§8) cover Claude Code and the desktop app, and nothing is ex
 
 - **Tools call Virgil's functions directly** (`start_turn`, the conversation queries, `get_service_health`) instead of going through its HTTP API, so there's no second client to keep in step.
 - **One process, one deploy.** It goes wherever the backend goes, behind the same reverse proxy and the same `/api` prefix (Security Cleanup #6).
-- **Python's `mcp` package** (`FastMCP`), using its Streamable HTTP app: `app.mount("/api/mcp", mcp.streamable_http_app())`. Its session manager has to run inside `main.py`'s lifespan (`async with mcp.session_manager.run(): ...`), started after `event_log.start()` and stopped before `jobs.shutdown()`.
+- **Python's `mcp` package** (2.3.0), its low-level `Server` behind a `StreamableHTTPSessionManager` (stateless, JSON replies), added as a raw ASGI `Route` at `/api/mcp` rather than a mount, since a mount only matches `/api/mcp/...`. DNS-rebinding checks allow localhost hosts only, until step 6 adds the tailnet host. The session manager has to run inside `main.py`'s lifespan (`async with mcp.session_manager.run(): ...`), started after `event_log.start()` and stopped before `jobs.shutdown()`.
 - **Stateless**: no MCP session state is kept between calls. Each tool call stands alone, with any conversation carried by `conversation_id` (§4).
 
-**Caveat: a mounted ASGI app skips FastAPI's dependencies**, so `CurrentUserId` never runs for it. The mount is wrapped in a small ASGI layer, `McpAuth`, that does that dependency's job: decide who is calling (§6) and set `request_context.user_id`. `RequestContextMiddleware` already wraps everything, so request ids, access lines and `http.error` events come for free.
+**Caveat: a raw ASGI route skips FastAPI's dependencies**, so `CurrentUserId` never runs for it. The route's app is wrapped in a small ASGI layer, `McpAuth` (`app/mcp/auth.py`), that does that dependency's job: decide who is calling (§6) and set `request_context.user_id`, as `current_user_id` (`app/auth.py`) does for every other endpoint. `RequestContextMiddleware` already wraps everything, so request ids, access lines and `http.error` events come for free.
+
+**Check at step 2: does the request's context reach the tool?** In stateless mode the SDK runs each call's server in a task it starts from its own task group, opened in the lifespan (`StreamableHTTPSessionManager._handle_stateless_request`). asyncio copies context into a task from wherever the task is started, which is the request's task, so `user_id` and `request_id` should carry through, but that is the SDK's internals and isn't promised. A test calls a tool that reads `request_context.user_id` through `McpAuth`. If it comes back `None`, the adapter takes the user from the HTTP request and sets it itself inside `call_tool`.
 
 ## 4. Tools
 
@@ -58,7 +60,7 @@ app/tools/<area>.py                               Tool objects, defined once
         └── MCP server  → app/mcp/adapter.py    → Claude Code, Desktop, other clients
 ```
 
-- **The adapter** (`app/mcp/adapter.py`, ~30 lines) lists each `Tool` with its name, description and `args_schema` as the MCP input schema, and runs a call through `run_tool` (`app/tools/base.py`), so failures come back the same way they do for agents: `ok: false` with the error text, sent as an MCP tool error. FastMCP's decorator builds schemas from Python signatures, so the adapter registers through the SDK's lower-level `list_tools` / `call_tool` handlers to pass `args_schema` as is (check this at step 1).
+- **The adapter** (`app/mcp/adapter.py`, ~30 lines) lists each `Tool` with its name, description and `args_schema` as the MCP input schema, and runs a call through `run_tool` (`app/tools/base.py`), so failures come back the same way they do for agents: `ok: false` with the error text, sent as an MCP tool error. FastMCP's decorator builds schemas from Python signatures, so the adapter uses the low-level `Server(on_list_tools=..., on_call_tool=...)` to pass `args_schema` as is (checked at step 1). It knows nothing Virgil-specific, so another service on the same `Tool` shape (the library, say) could reuse it.
 - **Tools stay user-blind.** They read the user from `request_context` (Connectors §5), which `McpAuth` sets (§6), so the same `run` works from a turn and from MCP.
 - **Not over the network for agents.** Virgil's own agents keep calling tools in-process. Going through its own MCP server would add an HTTP hop and a token to call a function next door, and lose `request_context` (the current job and user). Being an MCP *client* only pays off for tools in another process (§1, not covered).
 - **Results aren't cut here.** Agents cut a result to `MAX_RESULT_CHARS` (9,000) in the agent loop (`app/agents/base.py`), not in the tool. Over MCP the full result goes back, so Claude can ask for a bigger `limit` than an agent would. Defaults stay modest for both.
@@ -115,6 +117,8 @@ Anything a tool returns, whether a web page Virgil read or a document in the lib
 | Also now, recommended | Same user, but the caller must send `Authorization: Bearer <MCP_TOKEN>` | A static token in `.env.local`, compared with `secrets.compare_digest`. Wrong or missing is 401 |
 | Phase 6 | The user who owns the token | Per-user tokens made in Settings, stored hashed, revocable, each with a name ("laptop Claude Code") and `last_used_at` |
 
+**The token's setting** is `mcp_token` in `app/config.py` (`MCP_TOKEN` in `.env.local` and the server's `.env`, placeholders in both examples), made with `openssl rand -hex 32`. What a blank one does is Q6.
+
 **Why a token at all while it's tailnet-only?** `/api/chat` is open to the tailnet already, so this protects nothing new today. It costs a few lines, keeps tokens out of URLs from the start, and means Phase 6 only changes where tokens come from.
 
 **The log tools (§4.3) need the token, and later an admin.** Logs hold request paths, tool arguments and tracebacks, so the log tools aren't listed until `McpAuth` checks `MCP_TOKEN` (§9 step 2 before step 3). Server lines are the whole server's, not one user's (Monitor §11), so from stage 2 the §4.3 tools are offered only to an admin's token, like the lines on the Monitor page.
@@ -152,7 +156,7 @@ Each call records `mcp.call` with the tool name, `status` (`ok` or the error), `
 | # | Step | How to check it |
 |---|---|---|
 | 1 | `mcp` dependency, the mount, lifespan wiring, the `Tool` adapter (§4.1), `get_service_health` only | `claude mcp add` from the Mac against `fastapi dev`; Claude Code lists the tool with its description and schema, and calls it. A test: a `mutating=True` tool in the list stops startup |
-| 2 | `McpAuth` with `MCP_TOKEN`, `mcp.call` and `mcp.rejected` events | No token or a wrong one is 401 and records `mcp.rejected`; a good call shows in the Monitor |
+| 2 | `McpAuth` with `MCP_TOKEN`, `mcp.call` and `mcp.rejected` events | No token or a wrong one is 401 and records `mcp.rejected`; a good call shows in the Monitor. Tests: a tool reached through `McpAuth` sees the dev user in `request_context` (§3); `mcp.call` has no arguments; a blank `MCP_TOKEN` behaves as Q6 decides |
 | 3 | The log tools (§4.3) in `app/tools/observability.py`, listed in `MCP_TOOLS` | From Claude Code: "what failed in the last day?" finds a failed turn with `recent_turns`, and `turn_timeline` on it shows the tool error and its server lines. Tests: an 8-character id resolves; `"previous"` without a job fails with a clear message; another user's job id is "Not found" |
 | 4 | `ask_virgil` and `get_reply` | A question comes back with its reply and citations; a long one returns `running`, then `get_reply` gets it; a busy conversation gives the 409 text |
 | 5 | `list_conversations`, `get_conversation` | Conversations made over MCP and from the frontend both show; another user's id (a second dev user, Users §8) is "Not found" |
@@ -167,3 +171,4 @@ Step 3 is also step 1 of the [Observability Agent](agents/Observability%20Agent.
 - **Q3. Library search as its own tool:** once Phase 2's `search_docs` exists, exposing it directly would let Claude read chunks itself instead of asking Virgil to summarize them. Cheaper per call; loses Virgil's citations and context work.
 - **Q4. Streaming progress:** MCP can send progress notifications during a long call. Worth it if `ask_virgil` often runs close to `MCP_ASK_WAIT_S`.
 - **Q5. More agent tools over MCP:** with the adapter, exposing any read-only `Tool` is one line in `MCP_TOOLS`. Candidates: `web_search` / `fetch_page` (Claude has its own, so probably not), the GitHub tools (Claude Code has `gh`, so probably not). Add a tool when Claude can't get the same thing better elsewhere.
+- **Q6. A blank `MCP_TOKEN`:** decide before step 2. (a) MCP is off: `/api/mcp` answers 503 "MCP_TOKEN isn't set" and the rest of the backend runs. (b) The backend refuses to start, like a missing `DEV_USERNAME`. (c) MCP is open with no token. Lean (a): forgetting the setting, on central especially, never leaves an open endpoint, and chat doesn't go down over an MCP setting. (c) is the one to avoid.

@@ -2,7 +2,7 @@
 
 Oct 6, 2026 · @Matthew Herradura
 
-Status: Convention. Built through the Phase 1a conversation UI (§5)
+Status: Convention, in force for all frontend code. §5's build steps were Phase 1a's and are done; §3's file list shows the layers as of then, and `hooks/` and `app/` have grown since (jobs, the Monitor, Home)
 Roadmap: Phase 1a — Persistence (first use). See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Related: [Conversations and Chat](Conversations%20and%20Chat.md) (the first endpoints built this way), [Paper & Key](Paper%20and%20Key.md) (how it looks)
 
@@ -126,7 +126,7 @@ frontend/
 
 1. [x] **Foundation.** `@tanstack/react-query`; type generation (§2); `lib/api`; `ApiProvider` + `QueryClientProvider` in `app/providers.tsx`; `useHealth`, `useModel`. `HealthStatus` and the model name use the hooks; `page.tsx` streams through `streamChat`. No visible change
 2. [x] **Routing, sidebar list, chat view** (built together — the routing only works once the chat lives in the layout). `/` → `/c/new`; `app/c/layout.tsx` with `Sidebar` + `ChatView`; `useConversations` (grouped Today / Yesterday / Earlier, active highlight, links), `useConversation`, `useChat`; "not found" view. The old single-page chat is gone
-3. [ ] **Delete** in the sidebar (endpoint ready)
+3. [x] **Delete** in the sidebar (Oct 17, 2026: a row menu with a confirmation, `useDeleteConversation`)
 
 ## 6. Open questions
 

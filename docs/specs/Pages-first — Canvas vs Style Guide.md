@@ -6,7 +6,7 @@ Where the **"Virgil — pages first"** rows of the Virgil Console canvas (boards
 
 Canvas: https://claude.ai/artifact/DbroXP1L5JA6qtwmhKz1kf (version 78 has the fixes below). All 14 `Pf*` boards are copies of one app that open on a different screen (`screen`, `user`, `mode` props), so every fix is made in all 14 files.
 
-Related: [Virgil Hub Style Guide](Virgil%20Hub%20Style%20Guide.md) (base tokens, still in force).
+Related: [Paper and Key](Paper%20and%20Key.md), which replaced the Virgil Hub Style Guide these fixes were made against.
 
 ---
 

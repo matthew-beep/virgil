@@ -1,0 +1,98 @@
+"""The MCP adapter (MCP Server.md §4.1): Virgil `Tool`s listed and run over MCP,
+through an in-process client, so no server or network is needed."""
+
+import asyncio
+
+import pytest
+from mcp import Client
+
+from app.mcp.adapter import build_server
+from app.tools.base import Tool
+
+SCHEMA = {
+    "type": "object",
+    "properties": {"name": {"type": "string"}},
+    "required": ["name"],
+    "additionalProperties": False,
+}
+
+
+async def _greet(name: str) -> dict:
+    return {"greeting": f"hi {name}"}
+
+
+async def _broken() -> dict:
+    raise RuntimeError("database unreachable")
+
+
+def _tool(name="greet", run=_greet, mutating=False, schema=SCHEMA) -> Tool:
+    return Tool(name=name, description=f"{name} things", args_schema=schema, run=run, mutating=mutating, provenance="observed")
+
+
+EMPTY = {"type": "object", "properties": {}, "additionalProperties": False}
+
+
+def _with_client(tools, body):
+    async def go():
+        async with Client(build_server("test", tools)) as client:
+            return await body(client)
+
+    return asyncio.run(go())
+
+
+def test_lists_each_tool_with_its_schema_as_is():
+    async def body(client):
+        return (await client.list_tools()).tools
+
+    (listed,) = _with_client([_tool()], body)
+    assert listed.name == "greet"
+    assert listed.description == "greet things"
+    assert listed.input_schema == SCHEMA
+    assert listed.annotations.read_only_hint is True
+
+
+def test_call_returns_the_tools_result():
+    async def body(client):
+        return await client.call_tool("greet", {"name": "virgil"})
+
+    result = _with_client([_tool()], body)
+    assert not result.is_error
+    assert result.structured_content == {"greeting": "hi virgil"}
+    assert '"hi virgil"' in result.content[0].text
+
+
+def test_a_failing_tool_is_a_tool_error_with_its_text():
+    async def body(client):
+        return await client.call_tool("broken", {})
+
+    result = _with_client([_tool("broken", _broken, schema=EMPTY)], body)
+    assert result.is_error
+    assert "RuntimeError: database unreachable" in result.content[0].text
+
+
+def test_bad_arguments_are_a_tool_error():
+    async def body(client):
+        return await client.call_tool("greet", {"nme": "typo"})
+
+    assert _with_client([_tool()], body).is_error
+
+
+def test_an_unknown_tool_is_a_tool_error():
+    async def body(client):
+        return await client.call_tool("nope", {})
+
+    result = _with_client([_tool()], body)
+    assert result.is_error
+    assert "Unknown tool: nope" in result.content[0].text
+
+
+def test_a_mutating_tool_stops_the_server_being_built():
+    with pytest.raises(ValueError, match="mutating: wipe"):
+        build_server("test", [_tool(), _tool("wipe", mutating=True)])
+
+
+def test_virgils_mcp_tools_are_read_only():
+    from app.mcp.tools import MCP_TOOLS
+
+    assert MCP_TOOLS
+    assert not [t.name for t in MCP_TOOLS if t.mutating]

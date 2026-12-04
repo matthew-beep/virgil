@@ -38,6 +38,11 @@ class Decision(BaseModel):
     confidence: float
 
 
+# Images on one message (Image Chat §1): four at ~1,000 tokens each already
+# take a quarter of a 16k context.
+MAX_ATTACHMENTS = 4
+
+
 class ChatRequest(BaseModel):
     """Send one message, or regenerate: answer the conversation's unanswered
     last question again without saving a new one. History is never sent — the
@@ -49,21 +54,30 @@ class ChatRequest(BaseModel):
     # before it reaches the database or the model; whether a message fits the
     # context window is the token-based size check's job (413, app/turns.py). Set
     # above anything that could fit even at 32k context (~23k tokens).
-    # Required unless regenerating, and must be omitted then.
+    # Required unless regenerating or sending images, and must be omitted when
+    # regenerating. An image-only message is saved with empty content.
     content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200_000)] | None = None
+    # Images uploaded with POST /api/attachments, sent with this message: the
+    # caller's, not yet sent with another, at most MAX_ATTACHMENTS (400 otherwise,
+    # app/turns.py). The model sees them on this turn (Image Chat §4).
+    attachment_ids: list[UUID] = Field(default=[], max_length=MAX_ATTACHMENTS)
     think: bool = False
     # Needs conversation_id. 409 if the last message isn't the user's.
     regenerate: bool = False
 
     @model_validator(mode="after")
     def _content_or_regenerate(self) -> "ChatRequest":
+        if len(set(self.attachment_ids)) != len(self.attachment_ids):
+            raise ValueError("attachment_ids has duplicates")
         if self.regenerate:
             if self.conversation_id is None:
                 raise ValueError("regenerate needs conversation_id")
             if self.content is not None:
                 raise ValueError("regenerate takes no content")
-        elif self.content is None:
-            raise ValueError("content is required")
+            if self.attachment_ids:
+                raise ValueError("regenerate takes no attachment_ids: the question keeps its own")
+        elif self.content is None and not self.attachment_ids:
+            raise ValueError("content is required unless there are attachment_ids")
         return self
 
 
@@ -92,6 +106,23 @@ class ModelInfo(BaseModel):
     ctx_max: int | None
 
 
+# --- Attachments -------------------------------------------------------------
+
+
+class AttachmentOut(BaseModel):
+    """An uploaded image. The image itself is at GET /api/attachments/{id}."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    # What's stored, after resizing: PNG or JPEG, whatever was uploaded.
+    mime: Literal["image/png", "image/jpeg"]
+    width: int
+    height: int
+    # What the image shows, once described (Image Chat §4); null until then.
+    caption: str | None = None
+
+
 # --- Conversations -----------------------------------------------------------
 # from_attributes: built straight from the SQLAlchemy rows, keeping only the
 # fields declared here — a column added to models.py never leaks by accident.
@@ -118,6 +149,9 @@ class MessageOut(BaseModel):
     stopped: bool
     truncated: bool
     created_at: datetime
+    # On a user message: its images, without the image itself (GET
+    # /api/attachments/{id}). Loaded by GET /api/conversations/{id}.
+    attachments: list[AttachmentOut] = []
     # On a reply: the decisions of the turn that wrote it. Not a column, filled in
     # by GET /api/conversations/{id}.
     decisions: list[DecisionOut] = []
@@ -134,6 +168,9 @@ class ConversationSummary(BaseModel):
     # The reply job running in this conversation, null when idle. On the list
     # too, for the sidebar's spinner (docs/specs/Monitor.md §14 step 0).
     active_job_id: UUID | None
+    # Its finished jobs not yet seen, for the sidebar's unread dot (Monitor
+    # §13.1). Counted on the list only; opening a conversation sees them.
+    unseen: int = 0
 
 
 class ConversationDetail(ConversationSummary):
@@ -240,6 +277,9 @@ class TurnOut(BaseModel):
     error: str | None
     created_at: datetime
     finished_at: datetime | None
+    # False once it finishes, until its owner sees it (Monitor §13.1). A
+    # running job is always seen.
+    seen: bool
     duration_ms: int | None
     # The agents the orchestrator chose, in order.
     agents: list[str]
@@ -248,6 +288,30 @@ class TurnOut(BaseModel):
     ttft_ms: int | None
     gen_per_sec: float | None
     stages: list[TurnStage]
+
+
+class MarkSeen(BaseModel):
+    """POST /api/jobs/seen: which finished jobs to mark seen. Exactly one of
+    the three (Monitor §13.1)."""
+
+    # Up to a page of turns at once.
+    job_ids: Annotated[list[UUID], Field(min_length=1, max_length=100)] | None = None
+    # All of a conversation's: opening it, or its Details.
+    conversation_id: UUID | None = None
+    # Every unseen job: "Mark all seen". Must be said; an empty body marks nothing.
+    all: bool = False
+
+    @model_validator(mode="after")
+    def _exactly_one(self) -> "MarkSeen":
+        given = (self.job_ids is not None) + (self.conversation_id is not None) + self.all
+        if given != 1:
+            raise ValueError("give exactly one of job_ids, conversation_id or all")
+        return self
+
+
+class MarkedSeen(BaseModel):
+    # How many jobs changed: 0 when they were seen already, or aren't yours.
+    marked: int
 
 
 class TimelineEntry(BaseModel):

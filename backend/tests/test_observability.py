@@ -5,10 +5,14 @@ See docs/specs/Monitor.md §9–11."""
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
+from pydantic import ValidationError
+
 from app.agents import AGENTS
 from app.api.agents import agent_out
 from app.models import DecisionLog, Job, LogEvent
 from app.observability import merge_timeline, step_kind, summarize_turn
+from app.schemas import MarkSeen
 
 T0 = datetime(2026, 11, 21, 18, 0, 0, tzinfo=UTC)
 JOB = uuid.uuid4()
@@ -88,6 +92,26 @@ def test_a_running_turn_has_no_duration_or_timings():
     assert turn["duration_ms"] is None
     assert turn["ttft_ms"] is None
     assert turn["agents"] == [] and turn["tools"] == []
+
+
+def test_a_finished_turn_is_unseen_until_marked_and_a_running_one_never_is():
+    def seen(status: str, seen_at: datetime | None) -> bool:
+        job = Job(id=JOB, type="chat_reply", status=status, created_at=at(0), finished_at=at(1), seen_at=seen_at)
+        return summarize_turn(job, None, None, [], [])["seen"]
+
+    assert seen("running", None) is True
+    assert seen("done", None) is False
+    assert seen("error", None) is False
+    assert seen("done", at(2)) is True
+
+
+def test_mark_seen_takes_exactly_one_target():
+    assert MarkSeen(job_ids=[JOB]).job_ids == [JOB]
+    assert MarkSeen(conversation_id=JOB).conversation_id == JOB
+    assert MarkSeen(all=True).all
+    for bad in ({}, {"all": False}, {"job_ids": [JOB], "all": True}, {"job_ids": []}):
+        with pytest.raises(ValidationError):
+            MarkSeen(**bad)
 
 
 def test_agents_describe_their_kind_and_tools():
