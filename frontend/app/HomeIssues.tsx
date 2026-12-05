@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { ISSUES_LIMIT, useIssues } from "@/hooks/useIssues";
 import type { MonitorFeed } from "@/hooks/useMonitorFeed";
@@ -34,10 +34,23 @@ export default function HomeIssues({ feed, turns }: { feed: MonitorFeed; turns: 
 
   // A new warning or error on the feed (or a reconnect): fetch again.
   const { refetch } = query;
-  const loud = feed.events.filter((e) => e.level !== "info").length;
+  // The newest one's id, not a count: once the feed's buffer is full, a new
+  // warning pushes an old one out and the count holds still.
+  let loud: string | number | undefined;
+  for (let i = feed.events.length - 1; i >= 0; i--) {
+    if (feed.events[i].level !== "info") {
+      loud = feed.events[i].id;
+      break;
+    }
+  }
+  const signature = `${feed.epoch}:${loud ?? ""}`;
+  // Not on mount: the query has just fetched. The epoch only goes up, so the
+  // signature never comes back to this.
+  const atMount = useRef(signature);
   useEffect(() => {
+    if (signature === atMount.current) return;
     void refetch();
-  }, [loud, feed.epoch, refetch]);
+  }, [signature, refetch]);
 
   const issues = useMemo(() => groupIssues(query.data?.events ?? [], turns), [query.data, turns]);
   const { title, sub } = headline(issues);

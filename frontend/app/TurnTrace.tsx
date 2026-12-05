@@ -106,8 +106,8 @@ function DecisionRow({ step, first }: { step: DecisionStep; first: boolean }) {
           →
         </span>
         {next_action === "ask_user" ? (
-          // Nothing acts on ask_user yet: the reply went ahead anyway.
-          "wanted to ask you first"
+          // The reply asks you (Bugs and Issues B8).
+          "asks you"
         ) : next_action ? (
           <>
             asks <span className="trace-chip">{next_action}</span>

@@ -301,8 +301,10 @@ Design: [Image Chat](../specs/Image%20Chat.md), [Vision Agent](../specs/agents/V
 - [x] Step 1 (Dec 1): vision confirmed on central; image cost measured, `ceil(w/32) × ceil(h/32) + 2` tokens
 - [x] Step 2 (Dec 1): `attachments` table (`fe624c05a2cc`), `POST` / `GET /api/attachments`, resizing and metadata stripping, startup cleanup
 - [x] Step 3 (Dec 3): `attachment_ids` on `POST /api/chat`, image parts in the prompt, references for older images, exact counting. Two decision-call behaviors left open (Image Chat Q7, Q8)
-- [ ] Step 4: the composer, chips, thumbnails, lightbox
+- [x] Step 4 (Dec 3): the composer, chips, thumbnails, lightbox. "What's known" in `alt` and the lightbox waits for step 5
 - [ ] Step 5: `vision_agent` with `look_at_image`, answers kept as notes on the attachment
+
+- [ ] After step 5: `screenshot_page` for `web_search_agent`, a headless browser behind the homelab guard, reusing `look_at_image` ([Web Search Agent](../specs/agents/Web%20Search%20Agent.md) §11)
 
 Usable once steps 3–5 are done, with nothing from Phase 2. Planned Dec 2, 2026: finish these before 6a. Captions, image search and "save to library" are built on Phase 2's foundations (below; Image Chat §9).
 

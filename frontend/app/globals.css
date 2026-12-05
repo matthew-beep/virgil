@@ -1497,6 +1497,46 @@ a.issue-quiet:hover {
   transform: translateX(32px);
 }
 
+/* ---- Lightbox: one image at full size (Attachments.tsx) ---- */
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 61;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px;
+  outline: none;
+  pointer-events: none;
+  transition: opacity 240ms var(--ease), transform 300ms var(--ease);
+}
+
+.lightbox[data-starting-style],
+.lightbox[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.98);
+}
+
+.lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  border-radius: var(--r-key);
+  box-shadow: var(--shadow-side);
+  pointer-events: auto;
+}
+
+.btn.lightbox-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 32px;
+  padding: 0;
+  pointer-events: auto;
+}
+
 .sheet-tabs {
   flex: 1;
   min-height: 0;
@@ -2684,6 +2724,45 @@ a.issue-quiet:hover {
   max-width: 72%;
 }
 
+/* A sent message's images, above its bubble, at their own aspect ratio
+   (Attachments.tsx). Several share a row; a lone one may be taller. */
+.msg-images {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.msg-image {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--wash);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.msg-image img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: 132px;
+  object-fit: cover;
+}
+
+.msg-images[data-count="1"] .msg-image img {
+  height: auto;
+  max-height: 260px;
+}
+
+.msg-image:focus-visible {
+  outline: 2px solid var(--rule);
+  outline-offset: 2px;
+}
+
 /* What you typed is a cream bubble. */
 .user {
   padding: 11px 14px;
@@ -3369,6 +3448,133 @@ a.issue-quiet:hover {
 /* Stop swaps in for the send key at the same height, so the composer doesn't jump. */
 .composer .btn {
   height: 34px;
+}
+
+/* ---- Images in the composer (Composer.tsx, Attachments.tsx) ----
+   The paperclip sits at the start of the text line; the chips wrap onto their
+   own row above it, so the controls stay on the bottom line. */
+
+.composer {
+  flex-wrap: wrap;
+  padding-left: 6px;
+}
+
+.composer.ask-well {
+  padding-left: 8px;
+}
+
+.composer-attach {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-key);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color var(--t-hover) var(--ease);
+}
+
+.composer-attach:hover,
+.composer-attach:focus-visible {
+  color: var(--ink);
+}
+
+.ask-well .composer-attach {
+  height: 36px;
+}
+
+.attach-chips {
+  order: -1;
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 4px;
+  padding: 0 0 0 4px;
+  list-style: none;
+}
+
+.attach-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+  height: 40px;
+  padding: 0 4px 0 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-status);
+  font: 400 11.5px/1 var(--font-mono);
+  color: var(--muted);
+}
+
+.attach-chip img {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.attach-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Uploading: the thumbnail dims under a breathing orb. */
+.attach-chip-busy {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+  background: var(--container-2);
+}
+
+/* Can't be sent: the reason, in the attention color. */
+.attach-chip[data-status="error"] {
+  border-color: var(--attention-wash);
+  background: var(--attention-wash);
+  color: var(--attention);
+}
+
+.attach-chip[data-status="error"] img {
+  opacity: 0.5;
+}
+
+.attach-chip-remove {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-status);
+  background: none;
+  font-size: 11px;
+  color: inherit;
+  cursor: pointer;
+}
+
+.attach-chip-remove:hover,
+.attach-chip-remove:focus-visible {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+/* Files dragged over the chat: the composer lights up where they'll land. */
+.card.chat.dropping .composer {
+  box-shadow: inset 0 0 0 1px var(--rule), 0 0 0 4px var(--wash);
 }
 
 /* ---- Ask: a blank chat's opening (ChatView) ----

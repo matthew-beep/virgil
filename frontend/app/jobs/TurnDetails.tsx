@@ -239,11 +239,15 @@ function TurnBlock({
     return () => clearInterval(t);
   }, [running]);
 
-  const createdAt = timeline?.created_at ?? summary!.created_at;
+  // A lone turn has no summary: nothing to show until its timeline loads.
+  // (LoneTurn fills the shared query first, so today that's at once.)
+  const known = timeline ?? summary;
+  if (!known) return null;
+  const createdAt = known.created_at;
   const finishedAt = timeline?.finished_at ?? summary?.finished_at ?? null;
-  const status = timeline?.status ?? summary!.status;
+  const status = known.status;
   const total = Math.max(0, (finishedAt ? Date.parse(finishedAt) : now) - Date.parse(createdAt));
-  const failed = timeline ? timelineFailures(timeline) : turnFailures(summary!);
+  const failed = timeline ? timelineFailures(timeline) : summary ? turnFailures(summary) : 0;
   const did = running ? (timeline ? runningLine(timeline) : "Running…") : summary ? turnDid(summary) : timeline ? timelineDid(timeline) : "";
   const tag =
     status === "running"

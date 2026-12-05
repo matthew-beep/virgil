@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useRef } from "react";
 
 import { useMonitorFeed } from "@/hooks/useMonitorFeed";
 import { useTurns } from "@/hooks/useTurns";
@@ -29,7 +29,11 @@ export default function HomeView() {
   // turns, and the running one's stages, changed.
   const { refetch } = turns;
   const signature = [feed.epoch, ...feed.running.map((j) => `${j.job_id}:${j.steps.length}`)].join();
+  // Not on mount: the query has just fetched. The epoch only goes up, so the
+  // signature never comes back to this.
+  const atMount = useRef(signature);
   useEffect(() => {
+    if (signature === atMount.current) return;
     const t = setTimeout(() => void refetch(), SETTLE_MS);
     return () => clearTimeout(t);
   }, [signature, refetch]);

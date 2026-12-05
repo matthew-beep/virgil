@@ -3,7 +3,19 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, NetworkError, cancelJob, sendMessage, streamJob, type Decision, type DoneEvent, type Message, type ToolCallEvent } from "@/lib/api";
+import {
+  ApiError,
+  NetworkError,
+  attachmentUrl,
+  cancelJob,
+  sendMessage,
+  streamJob,
+  type ApiClient,
+  type Decision,
+  type DoneEvent,
+  type Message,
+  type ToolCallEvent,
+} from "@/lib/api";
 
 import { useApi } from "./ApiProvider";
 import { queryKeys } from "./queryKeys";
@@ -40,12 +52,19 @@ export type Citation = { n: number; url: string; title: string | null; date: str
 export type ToolStep = { kind: "tool" } & Omit<ToolCallEvent, "type">;
 export type TurnStep = DecisionStep | ToolStep;
 
+// An image on a message, ready to render: `src` is where the browser loads it,
+// and the size lets the page lay it out before it arrives.
+export type ShownImage = { id: string; width: number; height: number; src: string };
+
 // One message as shown on screen. Thinking text and stats come from the stream and
 // aren't stored, so they exist only for replies streamed in this session.
 export type ChatMessage = {
   key: string;
   role: "user" | "assistant";
+  // Empty for a message that's only images.
   content: string;
+  // A user message's images (docs/specs/"Image Chat.md" §6).
+  images?: ShownImage[];
   // From the stream while the reply runs, from decision_log once it's loaded.
   steps?: TurnStep[];
   thinking?: string;
@@ -282,7 +301,7 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
     // don't fall back to one when that refetch fails: the model sees the server's
     // history, so the screen must too.
     if (!(needsLoad && data?.id === shownId && !isFetching && !error)) return;
-    const saved = data.messages.map(fromSaved);
+    const saved = data.messages.map((m) => fromSaved(api, m));
     setLoadedId(shownId);
     const jobId = data.active_job_id;
     if (!jobId) {
@@ -301,7 +320,7 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
     streamRef.current = stream;
     setStreaming(true);
     follow(stream, jobId);
-  }, [needsLoad, data, isFetching, error, shownId, key, cancelStream, follow]);
+  }, [needsLoad, data, isFetching, error, shownId, key, cancelStream, follow, api]);
 
   const status: ChatStatus =
     shownId === "new" || loadedId === shownId
@@ -319,20 +338,27 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
 
   // Send a message, or (regenerate) answer the unanswered last question again
   // without a new one, and follow the reply. Resolves false when it wasn't sent
-  // and nothing was saved, so the caller can put the text back in the input: a
-  // reply is already running (another tab; the screen then joins it), or the
-  // message is too long for the context window (`sendError` says so).
+  // and nothing was saved, so the caller can put the text and images back: a
+  // reply is already running (another tab; the screen then joins it), the
+  // message is too long for the context window, or an image can't be sent
+  // (`sendError` says why). `images` are uploaded already (useAttachments).
   const send = useCallback(
-    async (text: string, think: boolean, { regenerate = false } = {}): Promise<boolean> => {
+    async (
+      text: string,
+      think: boolean,
+      { regenerate = false, images = [] as Omit<ShownImage, "src">[] } = {},
+    ): Promise<boolean> => {
       const content = text.trim();
-      if ((!regenerate && !content) || streamRef.current) return true;
+      if ((!regenerate && !content && !images.length) || streamRef.current) return true;
       setSendError(null);
 
       const stream: Stream = { controller: new AbortController(), jobId: null, stopRequested: false };
       streamRef.current = stream;
       const reply: ChatMessage = { key: key(), role: "assistant", content: "", startedAt: Date.now() };
       setMessages((prev) =>
-        regenerate ? [...withoutFailedReply(prev), reply] : [...prev, { key: key(), role: "user", content }, reply],
+        regenerate
+          ? [...withoutFailedReply(prev), reply]
+          : [...prev, { key: key(), role: "user", content, images: images.map((i) => shown(api, i)) }, reply],
       );
       setStreaming(true);
 
@@ -342,8 +368,15 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
         started = await sendMessage(
           api,
           regenerate
-            ? { conversation_id: shownIdRef.current, think, regenerate: true }
-            : { conversation_id: isNew ? undefined : shownIdRef.current, content, think, regenerate: false },
+            ? { conversation_id: shownIdRef.current, think, regenerate: true, attachment_ids: [] }
+            : {
+                conversation_id: isNew ? undefined : shownIdRef.current,
+                // Omitted for an image-only message: the backend wants no empty content.
+                content: content || undefined,
+                attachment_ids: images.map((i) => i.id),
+                think,
+                regenerate: false,
+              },
         );
       } catch (err) {
         if (streamRef.current !== stream) return true;
@@ -355,7 +388,9 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
           reload();
           return false;
         }
-        if (err instanceof ApiError && err.status === 413) {
+        // 413: too long for the context window. 400: an image is no longer
+        // available (sent from another tab, or removed by the startup cleanup).
+        if (err instanceof ApiError && (err.status === 413 || err.status === 400)) {
           // Nothing was saved: take the question and its empty reply back off the
           // screen. A regenerate only added the reply; its question stays.
           setMessages((prev) => prev.slice(0, regenerate ? -1 : -2));
@@ -420,15 +455,20 @@ function withoutFailedReply(messages: ChatMessage[]): ChatMessage[] {
   return last?.role === "assistant" && !last.content ? messages.slice(0, -1) : messages;
 }
 
-function fromSaved(m: Message): ChatMessage {
+function fromSaved(api: ApiClient, m: Message): ChatMessage {
   return {
     key: String(m.id),
     role: m.role,
     content: m.content,
+    images: m.attachments.length ? m.attachments.map((a) => shown(api, a)) : undefined,
     steps: m.decisions.flatMap(toStep),
     stopped: m.stopped,
     truncated: m.truncated,
   };
+}
+
+function shown(api: ApiClient, image: { id: string; width: number; height: number }): ShownImage {
+  return { id: image.id, width: image.width, height: image.height, src: attachmentUrl(api, image.id) };
 }
 
 function describe(err: unknown): string {

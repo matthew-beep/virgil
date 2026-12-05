@@ -125,7 +125,9 @@ def prepare(data: bytes) -> Prepared:
     try:
         # Decodes the image. An animated WebP keeps only its first frame.
         image = ImageOps.exif_transpose(source)
-    except (OSError, Image.DecompressionBombError) as exc:
+    # Malformed data can surface as SyntaxError ("broken PNG file") or
+    # ValueError while decoding, not only OSError.
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
         raise UnsupportedImage("the image couldn't be read") from exc
 
     # One of RGB or RGBA from here: palette, greyscale, CMYK and 16-bit modes

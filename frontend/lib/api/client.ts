@@ -13,6 +13,7 @@ export type ApiClientOptions = {
 
 export type RequestOptions = {
   method?: string;
+  // Sent as JSON, except FormData, which goes as multipart (a file upload).
   body?: unknown;
   signal?: AbortSignal;
   // Extra request headers (a job stream's Last-Event-ID).
@@ -74,11 +75,14 @@ export function createApiClient({ baseUrl, fetch: fetchImpl = fetch }: ApiClient
             timedOut = true;
             controller.abort();
           }, timeoutMs);
+    // FormData sets its own Content-Type, with the multipart boundary in it.
+    const form = typeof FormData !== "undefined" && body instanceof FormData;
+    const json = body !== undefined && !form;
     try {
       return await fetchImpl(`${baseUrl}${path}`, {
         method,
-        headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: { ...(json ? { "Content-Type": "application/json" } : {}), ...headers },
+        body: form ? (body as FormData) : json ? JSON.stringify(body) : undefined,
         signal: controller ? controller.signal : signal,
         cache: "no-store",
       });

@@ -296,10 +296,12 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
 async def _summarize(turn: Turn, when: str) -> None:
     """ensure_within_budget, with a failure only logged: before the request the
     caller falls back to leaving messages out; after the reply, the next turn's
-    pre-request check tries again."""
+    pre-request check tries again. A database error counts as a failure too:
+    after the reply it's already saved, and the turn must still end in `done`.
+    Not TimeoutError: jobs._run tells the deadline's own from others by it."""
     try:
         await context.ensure_within_budget(turn.conversation_id, turn.think)
-    except (openai.APIError, httpx.HTTPError, context.EmptySummary) as exc:
+    except (openai.APIError, httpx.HTTPError, context.EmptySummary, SQLAlchemyError, OSError) as exc:
         logger.exception("summarizing %s failed", when)
         _record(turn, "summary.failed", "error", when=when, error_type=type(exc).__name__, error=str(exc))
 

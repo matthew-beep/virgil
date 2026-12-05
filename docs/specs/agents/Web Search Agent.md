@@ -2,7 +2,7 @@
 
 Nov 8, 2026 · @Matthew Herradura
 
-Status: built as a model loop (`app/agents/web.py`: `web_search` and `fetch_page`, up to 6 steps); two checks remain, below. §3 decided (SearXNG); step 0 done Nov 9, 2026: SearXNG runs on central at `http://100.91.166.111:8084` ([Dev Machine Setup](../../ops/Dev%20Machine%20Setup.md#central-searxng)). Nov 9, 2026: `web_search` built and exposed through an interim fixed `web_search_agent` (one search, raw results; §9 steps 1 and 4). `fetch_page` built the same day (step 1 done). Nov 10, 2026: the model loop's tool choice and findings checked on §1's questions (steps 2 and 3, except code-collected sources). Nov 11, 2026: citations built (§6.1): pages numbered by the loop, [n] checked against pages read, listed under the reply. Next: a real chat with the Sources list (step 5's check), then the decision test again (step 4).
+Status: built as a model loop (`app/agents/web.py`: `web_search` and `fetch_page`, up to 6 steps); two checks remain, below. §3 decided (SearXNG); step 0 done Nov 9, 2026: SearXNG runs on central at `http://100.91.166.111:8084` ([Dev Machine Setup](../../ops/Dev%20Machine%20Setup.md#central-searxng)). Nov 9, 2026: `web_search` built and exposed through an interim fixed `web_search_agent` (one search, raw results; §9 steps 1 and 4). `fetch_page` built the same day (step 1 done). Nov 10, 2026: the model loop's tool choice and findings checked on §1's questions (steps 2 and 3, except code-collected sources). Nov 11, 2026: citations built (§6.1): pages numbered by the loop, [n] checked against pages read, listed under the reply. Next: a real chat with the Sources list (step 5's check), then the decision test again (step 4). Dec 3, 2026: `screenshot_page` proposed (§11), after Image Chat's `vision_agent`.
 Depends on: [Agent Loop](../Agent%20Loop.md), the model-loop machinery built for the [GitHub Agent](GitHub%20Agent.md) (`complete_with_tools`, `run_agent`, findings with an outcome, `agent_decision` events, the nested trace)
 Related: the `agents` repo's `docs/WEB_AGENT.md` (a plan from Jul 2026, never built), [Connectors](../Connectors.md) (keys), Agent Loop §6 and §9
 
@@ -28,7 +28,7 @@ Not for: general knowledge that doesn't change ("TCP vs UDP": no agent), Matthew
 Its `docs/WEB_AGENT.md` settled three things that still hold:
 
 - **No "click" tool.** `fetch_page` keeps a page's links in its text; following one is another `fetch_page`. No browser state.
-- **Plain HTTP plus extraction, not a headless browser.** A browser (Playwright) handles JavaScript-built pages but is heavy infrastructure competing with the model for RAM and GPU time on central. Revisit only if JavaScript-walled pages turn out to matter (§10).
+- **Plain HTTP plus extraction, not a headless browser.** A browser (Playwright) handles JavaScript-built pages but is heavy infrastructure competing with the model for RAM and GPU time on central. Revisit only if JavaScript-walled pages turn out to matter (§10). Dec 3, 2026: a browser is now proposed for one tool, `screenshot_page` (§11); `fetch_page` stays plain HTTP.
 - **One search function, one return shape** (`title`, `url`, `snippet`) whatever service is behind it, so the backend can change in one place.
 
 What changes: it planned Brave's free tier, which no longer exists (§3), returned `{"error": ...}` dicts (here, failures raise and `run_tool` makes them results), and had no tests (here, shaping is tested like the GitHub tools).
@@ -243,5 +243,59 @@ No migration: everything rides in the step JSON that's already saved.
 
 - **robots.txt:** these are single fetches a person asked for, closer to a browser than a crawler. Lean: don't check it for now, identify honestly, and revisit if pages are fetched on a schedule (the roadmap's scheduled jobs).
 - **PDFs:** papers and specs are often PDFs. `pypdf` text extraction would cover most; worth adding once one comes up.
-- **JavaScript-built pages:** a headless browser if they turn out to matter. It's real infrastructure on central.
+- **JavaScript-built pages:** a headless browser if they turn out to matter. It's real infrastructure on central. Proposed Dec 3, 2026 as `screenshot_page` (§11), which also covers questions about how a page looks.
 - **Search across fetched pages in one turn:** paging by `start` works for one long page; a long research question might want "find X in what I've read". Not until it's needed.
+
+## 11. Screenshots: `screenshot_page` (proposed)
+
+Proposed Dec 3, 2026. Not built; comes after [Image Chat](../Image%20Chat.md) step 5, whose `look_at_image` it reuses.
+
+A third tool for this agent: open a page in a headless browser, take a screenshot, and look at it with the vision model. For pages `fetch_page` can't read (built by JavaScript, §4: Reddit returned nothing) and for questions about how a page looks: a status page, a chart, a dashboard, a product photo, a layout.
+
+### 11.1 The tool
+
+| | |
+|---|---|
+| Arguments | `url`; `question`: what to look for; `full_page`: the whole scroll height instead of the first screen (default false) |
+| Returns | `{url, final_url, title, question, answer, image}`, where `image` is the short id of the stored screenshot (`img_…`, Image Chat §4) |
+| Provenance | `web`, like `fetch_page`: what's in it is the open web's word |
+| Mutating | No |
+
+How it runs:
+
+1. **The guard first** (§11.2), on the URL and on every request the page makes.
+2. **Load** in a fresh browser context (no cookies, no storage, nothing kept between calls), 1280×800, with the same honest User-Agent as `fetch_page` (§4). Wait for the network to go quiet, capped at ~10 s, then screenshot. A `full_page` shot is capped at ~4 screens tall.
+3. **Store** through `app/attachments.prepare()`, the same path as an upload: resized to 1 MP, metadata stripped. It becomes an `attachments` row belonging to the turn rather than to a message the user sent (§11.4).
+4. **Look:** one vision call with the question and the screenshot, through `app/vision.py`'s `look_at_image` code (Image Chat step 5): answer only what's visible, copy text exactly, say when something isn't there.
+5. **Return** the answer as text. Tool results can't carry images (Library Service §3), so the agent sees the page through the answer; the image id is there so a later `vision_agent` call can look again and the trace can show it.
+
+Citations: a screenshot is a page read, so it's numbered and cited like `fetch_page` (§6.1), with the screenshot shown beside the citation in the trace.
+
+### 11.2 Safety: the guard has to cover the whole browser
+
+`fetch_page` makes one request and checks it (§5.3). A browser makes dozens on its own: the page's scripts, images, iframes, fonts, redirects, `fetch` and WebSocket calls. **Any of them could point into the homelab**, so a hostile page could make the browser probe Postgres, llama-server, Immich or the router from inside the network. Checking only the first URL is not enough.
+
+- **Every request goes through the §5.3 guard.** Either Playwright's request interception (`page.route("**/*")`, checking each request's host with the same `guard.py` and aborting the refused ones), or, sturdier, the browser's only way out is a small filtering proxy that applies the guard, with direct connections blocked. Interception doesn't see everything a browser can do (WebSocket, some service-worker and DNS paths); a proxy plus a network the browser can't leave otherwise does. **Lean: the proxy**, decided in the build's step 1.
+- **Its own container** on central (once the backend is there), on a network that reaches the internet through the proxy and nothing else: not the Tailscale range, not the LAN, not the other containers. The guard is then enforced by the network, not only by code.
+- **No downloads, no popups, no permissions** (camera, location, notifications): all denied. Service workers off.
+- **Untrusted content.** Text in a screenshot can try to instruct the model, like a fetched page's text. The answer is evidence, not directions (§8).
+- **Tests:** a page that loads `http://192.168.1.1/x.png`, an iframe to `http://100.91.166.111:8081`, a redirect to `localhost`, a `fetch()` to `169.254.169.254`, and a WebSocket to a private address. Each must be refused, with the page itself still screenshotted.
+
+### 11.3 Cost
+
+- **RAM:** Chromium takes a few hundred MB per page. One browser, one page at a time; started on demand and closed after idle, not kept running.
+- **GPU:** one vision call per screenshot, ~1,000 tokens of image (Image Chat §2.1), on the one llama-server slot.
+- **Time:** ~2–5 s to load and render, plus the vision call. The agent should prefer `fetch_page` and use a screenshot only when the page can't be read as text or the question is about how it looks; its instructions say so.
+
+### 11.4 Images made by tools
+
+Today an attachment always belongs to a message the user sent (`attachments.message_id`). A screenshot is made during a turn, so `attachments` gains `job_id` (the turn that made it, nullable) and `source` (`upload` | `screenshot`), with a check that exactly one of `message_id` and `job_id` is set. Deleting a conversation has to remove these too: `jobs.conversation_id` is `ON DELETE SET NULL`, not a cascade, so screenshots need their own cleanup (deleted with their job's conversation, or swept when their job has no conversation). Settle this with Image Chat Q6 (what outlives a deleted conversation).
+
+### 11.5 Build order
+
+| # | Step | How to check it |
+|---|---|---|
+| 1 | Decide interception or proxy (§11.2); Playwright and Chromium where the backend runs | A page with a private-address image loads, and the image request is refused in the log |
+| 2 | `attachments.job_id` and `source` (migration), and their cleanup on conversation delete (§11.4) | Deleting a conversation removes its screenshots |
+| 3 | `screenshot_page` in `app/tools/web/`, the guard tests in §11.2 | All the §11.2 tests refuse; a public page's screenshot is stored at 1 MP with no metadata |
+| 4 | In `web_search_agent`'s tools and instructions (fetch first, screenshot when needed); citations with the screenshot in the trace | "What does the front page of Hacker News look like right now?" uses it; "what's in the Python 3.14 changelog?" still uses `fetch_page`; a Reddit thread that `fetch_page` can't read gets screenshotted and answered |
