@@ -30,7 +30,7 @@ from app.db import get_sessionmaker
 from app.event_log import record_event
 from app.events import Event, error_event, status_event
 from app.models import Conversation, Message
-from app.agents.orchestrator import Evidence, gather_evidence, with_evidence
+from app.agents.orchestrator import Evidence, fit_evidence, gather_evidence, with_evidence
 from app.schemas import ChatRequest
 from app.titles import generate_title, placeholder_title
 
@@ -214,11 +214,20 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
         decision_ms = evidence.decision_ms or None
         # Evidence at the end of the latest message, as in the decision calls,
         # so the reply reuses their prompt cache up to there.
-        prompt = with_evidence(prompt, evidence)
-        if evidence.text():
-            # Counted again so the thinking budget and the served-vs-counted check
-            # include it.
-            prompt_tokens = await _count_prompt(prompt, turn.think)
+        if evidence.text() and prompt_tokens:
+            # Kept inside the window, and counted again so the thinking budget
+            # and the served-vs-counted check include it.
+            fitted = await fit_evidence(prompt, evidence, turn.think, prompt_tokens.n_ctx)
+            prompt = fitted.prompt
+            prompt_tokens = _PromptCount(fitted.tokens, prompt_tokens.n_ctx) if fitted.tokens is not None else None
+            if fitted.excerpts_cut or fitted.messages_dropped:
+                dropped += fitted.messages_dropped
+                _record(
+                    turn, "context.evidence_trimmed", "warning",
+                    excerpts=fitted.excerpts_cut, messages=fitted.messages_dropped, tokens=fitted.tokens,
+                )
+        else:
+            prompt = with_evidence(prompt, evidence)
 
         budget = _thinking_budget(prompt_tokens) if turn.think else None
         async for event in llm.stream_chat(prompt, turn.think, budget):
@@ -296,10 +305,12 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
 async def _summarize(turn: Turn, when: str) -> None:
     """ensure_within_budget, with a failure only logged: before the request the
     caller falls back to leaving messages out; after the reply, the next turn's
-    pre-request check tries again."""
+    pre-request check tries again. A database error counts as a failure too:
+    after the reply it's already saved, and the turn must still end in `done`.
+    Not TimeoutError: jobs._run tells the deadline's own from others by it."""
     try:
         await context.ensure_within_budget(turn.conversation_id, turn.think)
-    except (openai.APIError, httpx.HTTPError, context.EmptySummary) as exc:
+    except (openai.APIError, httpx.HTTPError, context.EmptySummary, SQLAlchemyError, OSError) as exc:
         logger.exception("summarizing %s failed", when)
         _record(turn, "summary.failed", "error", when=when, error_type=type(exc).__name__, error=str(exc))
 

@@ -139,9 +139,9 @@ def build_stages(job: Job, events: list[LogEvent], now: datetime) -> list[dict[s
                 stage["status"] = "error"
 
     # While running: after a decision, what it chose is under way before any of
-    # its events arrive.
-    if job.status == "running" and (stage := last("decision")) and stage["done"] and stage["status"] == "ok":
-        action = stage["next_action"]
+    # its events arrive. After a failed one, the reply goes ahead with what was found.
+    if job.status == "running" and (stage := last("decision")) and stage["done"]:
+        action = stage["next_action"] if stage["status"] == "ok" else None
         if action in (None, "ask_user"):
             open_stage("reply", REPLY, stage["end_ms"])
         else:

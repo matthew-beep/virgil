@@ -8,15 +8,18 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { useActiveConversationId } from "@/hooks/useActiveConversationId";
+import { useAttachments } from "@/hooks/useAttachments";
 import { useChat, type ChatMessage, type DecisionStep } from "@/hooks/useChat";
 import { useConversation } from "@/hooks/useConversation";
 import { useConversations } from "@/hooks/useConversations";
 import { useSeeWhileOpen } from "@/hooks/useTurns";
 import type { DoneEvent } from "@/lib/api";
 
+import { MessageImages } from "./Attachments";
 import ChatViewport, { type ChatViewportHandle } from "./ChatViewport";
 import Citations, { citationsOf } from "./Citations";
 import CodeExcerpts from "./CodeExcerpts";
+import Composer from "./Composer";
 import linkCitations from "./linkCitations";
 import { formatWhen } from "./formatWhen";
 import MessageToolbar from "./MessageToolbar";
@@ -41,6 +44,10 @@ export default function ChatView() {
   useSeeWhileOpen(conversationId === "new" ? null : { conversationId }, streaming);
 
   const [input, setInput] = useState("");
+  // The composer's images, uploading as they're added (Image Chat §6).
+  const attachments = useAttachments();
+  // Files are being dragged over the chat: it shows where they'd land.
+  const [dragging, setDragging] = useState(false);
   const viewportRef = useRef<ChatViewportHandle>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // The blank chat's composer. Its own ref: it lingers through its exit
@@ -102,16 +109,48 @@ export default function ChatView() {
       stop();
       return;
     }
-    if (!input.trim()) return;
+    // Waits for uploads: the send key is disabled then, and Enter does nothing.
+    if (attachments.uploading || (!input.trim() && !attachments.ready.length)) return;
     anchorPending.current = true;
     const text = input;
     setInput("");
-    // Not sent (a reply is already running, or the message is too long): put the
-    // text back, unless the user has started typing something else.
+    // Images that failed to upload are dropped from the message, not sent.
+    const taken = attachments.take();
+    const images = taken.flatMap((image) => (image.status === "ready" ? [image.uploaded!] : []));
+    // Not sent (a reply is already running, the message is too long, or an image
+    // can't be sent): put the text and images back, unless the user has started
+    // on something else. Sent: the message shows the server's copies instead.
     // Thinking is off: the composer no longer offers it (the backend still supports it).
-    send(text, false).then((sent) => {
-      if (!sent) setInput((current) => current || text);
+    send(text, false, { images }).then((sent) => {
+      if (sent) {
+        attachments.release(taken);
+        return;
+      }
+      setInput((current) => current || text);
+      attachments.restore(taken);
     });
+  }
+
+  // Images dragged onto the chat land in the composer. Only drags carrying
+  // files are taken over, so dragging text within the page works as before.
+  function carriesFiles(e: React.DragEvent) {
+    return status === "ready" && e.dataTransfer.types.includes("Files");
+  }
+  function handleDragOver(e: React.DragEvent) {
+    if (!carriesFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    setDragging(true);
+  }
+  function handleDragLeave(e: React.DragEvent) {
+    // Leaving for a child of the chat isn't leaving the chat.
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+  }
+  function handleDrop(e: React.DragEvent) {
+    if (!carriesFiles(e)) return;
+    e.preventDefault();
+    setDragging(false);
+    attachments.add(e.dataTransfer.files);
   }
 
   // Enter sends; Shift+Enter starts a new line. Not while an IME is composing
@@ -124,8 +163,8 @@ export default function ChatView() {
   }
 
   return (
-    <div className="stage bare">
-      <Rise className="card chat">
+    <div className="stage bare" onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
+      <Rise className={dragging ? "card chat dropping" : "card chat"}>
         <header className="chat-head">
           <span className="chat-title">{title}</span>
           <span className="status-line">{summary ? `UPDATED ${formatWhen(summary.updated_at)}` : ""}</span>
@@ -155,8 +194,10 @@ export default function ChatView() {
                       animate={sentTo}
                       transition={sentTransition}
                     >
-                      <div className="user">{msg.content}</div>
-                      <MessageToolbar role="user" text={msg.content} />
+                      {msg.images?.length ? <MessageImages images={msg.images} /> : null}
+                      {/* An image-only message has no text to show or copy. */}
+                      {msg.content && <div className="user">{msg.content}</div>}
+                      {msg.content && <MessageToolbar role="user" text={msg.content} />}
                     </motion.div>
                   ) : (
                     <AssistantMessage
@@ -203,66 +244,41 @@ export default function ChatView() {
               transition={riseTransition}
             >
               <h1 className="ask-title">What can I find for you?</h1>
-              <form className="composer ask-well" onSubmit={handleSubmit}>
-                <textarea
-                  ref={askRef}
-                  rows={1}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder="Ask anything"
-                  aria-label="Message"
-                  autoFocus
-                />
-                <button type="submit" className="btn primary send" aria-label="Send" disabled={!input.trim()}>
-                  <SendIcon size={16} />
-                </button>
-              </form>
+              <Composer
+                variant="ask"
+                input={input}
+                onInput={setInput}
+                textareaRef={askRef}
+                attachments={attachments}
+                onSubmit={handleSubmit}
+                onKeyDown={handleKeyDown}
+                placeholder="Ask anything"
+              />
             </motion.div>
           )}
         </AnimatePresence>
 
         {status === "ready" && !empty && (
-          <motion.form
-            className="composer"
+          <Composer
+            variant="thread"
+            input={input}
+            onInput={setInput}
+            textareaRef={inputRef}
+            attachments={attachments}
+            streaming={streaming}
             onSubmit={handleSubmit}
+            onKeyDown={handleKeyDown}
+            placeholder="Message Virgil"
             // Slides up under the first message; an opened conversation just has it.
-            initial={live(messages[0]) ? { opacity: 0, y: 10 } : false}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, ease: SETTLE, delay: 0.3 }}
-          >
-            <textarea
-              ref={inputRef}
-              rows={1}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Message Virgil"
-              aria-label="Message"
-              autoFocus
-            />
-            {!streaming && input.trim() && <Orb kind="listening" size={20} className="composer-orb" />}
-            {streaming ? (
-              <button type="submit" className="btn">
-                Stop
-              </button>
-            ) : (
-              <button type="submit" className="btn primary send" aria-label="Send" disabled={!input.trim()}>
-                <SendIcon size={15} />
-              </button>
-            )}
-          </motion.form>
+            motionProps={{
+              initial: live(messages[0]) ? { opacity: 0, y: 10 } : false,
+              animate: { opacity: 1, y: 0 },
+              transition: { duration: 0.5, ease: SETTLE, delay: 0.3 },
+            }}
+          />
         )}
       </Rise>
     </div>
-  );
-}
-
-function SendIcon({ size }: { size: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M12 19V5M5 12l7-7 7 7" />
-    </svg>
   );
 }
 

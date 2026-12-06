@@ -225,6 +225,6 @@ export function ending(timeline: Timeline): { tone: "asked" | "live" | "attentio
   if (timeline.status === "running") return { tone: "live", text: "Still running. New steps land here as they happen." };
   if (timeline.status === "error") return { tone: "attention", text: timeline.error ?? "The turn failed." };
   // Stopped: the last stage already says so.
-  if (last?.next_action === "ask_user") return { tone: "asked", text: "Virgil asked you a question and stopped here." };
+  if (last?.next_action === "ask_user") return { tone: "asked", text: "Virgil needed more from you and asked in its reply." };
   return null;
 }

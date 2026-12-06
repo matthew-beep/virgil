@@ -1,6 +1,7 @@
 // Public surface of lib/api. Import from "@/lib/api", not from the files inside.
 
 export { ApiError, NetworkError, createApiClient, type ApiClient } from "./client";
+export { attachmentUrl, uploadAttachment } from "./attachments";
 export { sendMessage } from "./chat";
 export { deleteConversation, getConversation, listConversations } from "./conversations";
 export { StreamError, cancelJob, streamJob, type StreamJobOptions } from "./jobs";
@@ -34,6 +35,7 @@ export type ToolArgs = Schemas["ToolArgs"];
 export type ConversationSummary = Schemas["ConversationSummary"];
 export type ConversationDetail = Schemas["ConversationDetail"];
 export type Message = Schemas["MessageOut"];
+export type Attachment = Schemas["AttachmentOut"];
 export type Health = Schemas["Health"];
 export type ModelInfo = Schemas["ModelInfo"];
 export type EventOut = Schemas["EventOut"];

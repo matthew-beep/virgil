@@ -2,7 +2,7 @@
 
 Dec 1, 2026 · @Matthew Herradura
 
-Status: steps 1–3 done (Dec 1–3, 2026: vision confirmed and image cost measured, §2.1; storage and upload; images in the prompt, §7); steps 4–5 not built. Updated Dec 2, 2026: older images reach the model as a reference, and the [Vision Agent](agents/Vision%20Agent.md) looks at the real image when a question needs it (§4). Captions moved to a background job that waits on Phase 2's shared foundations (§9). Lets you attach images to a chat message so the model can read them: screenshots, photos, error dialogs, diagrams.
+Status: steps 1–4 done (Dec 1–3, 2026: vision confirmed and image cost measured, §2.1; storage and upload; images in the prompt, §7; the frontend, §6); step 5 not built. Updated Dec 2, 2026: older images reach the model as a reference, and the [Vision Agent](agents/Vision%20Agent.md) looks at the real image when a question needs it (§4). Captions moved to a background job that waits on Phase 2's shared foundations (§9). Lets you attach images to a chat message so the model can read them: screenshots, photos, error dialogs, diagrams.
 Related: [Library Service](Library%20Service.md) §3 (the leads this comes from; `describe_image` is shared with it), [Conversations and Chat](Conversations%20and%20Chat.md) §4 (the prompt and context budget this changes), [Migration Process and Schema](Migration%20Process%20and%20Schema.md), [Orchestrator](Orchestrator.md) (decision calls see the prompt too), [Vision Agent](agents/Vision%20Agent.md) (looks at an earlier image again), [Paper and Key](Paper%20and%20Key.md) (the attachment chip)
 
 ## 1. What it covers
@@ -11,7 +11,7 @@ Related: [Library Service](Library%20Service.md) §3 (the leads this comes from;
 - **The model reads them** on the turn they're sent, through the Qwen3.6 already on central. Its vision projector is loaded (`/props` on Nov 8, 2026: `vision: true`), so no second model is needed.
 - **They stay in the conversation.** Reopening a conversation shows the thumbnails. Later turns see a reference to each image, plus whatever `vision_agent` has already found in it. When a question needs more, the agent looks at the image again (§4.3).
 
-Not covered yet: video and audio (they need Whisper, Library Service §3), PDFs and documents (those go to [RAG](RAG.md)), images coming back from tools or agents (an [Agent Loop](Agent%20Loop.md) question), "save to library", and the library service itself.
+Not covered yet: video and audio (they need Whisper, Library Service §3), PDFs and documents (those go to [RAG](RAG.md)), images made by tools or agents (proposed first for web screenshots: [Web Search Agent](agents/Web%20Search%20Agent.md) §11, which adds `attachments.job_id` and `source`), "save to library", and the library service itself.
 
 ## 2. Prerequisite: vision stays on
 
@@ -169,7 +169,7 @@ Its description, tool, test questions and build steps are in [Vision Agent](agen
 | 1 ✅ | §2: confirm vision on central and update the baseline doc. Measure what an image costs | Done Dec 1: §2.1 |
 | 2 ✅ | `pillow` dependency; `Attachment` model (deferred `image`, `passive_deletes`) and migration; `app/attachments.py` (`prepare`, `delete_unclaimed`); `image_tokens` in `app/vision.py`; `POST/GET /api/attachments`; startup cleanup; `attachment.*` events | Upload a 6 MB phone photo: it comes back within 1568 px and 1 MP, upright, with no EXIF; a `.txt` renamed to `.png` is 415; 11 MB is 413; another user's id is 404. Tests: `prepare` (resize, EXIF and GPS stripped, orientation, PNG with transparency stays PNG, non-image refused); `image_tokens(1568, 980) == 1521`; reading `.image` on a normally loaded row raises; deleting a conversation removes its attachments |
 | 3 ✅ | `attachment_ids` on `POST /api/chat`; image parts in the prompt; references for older images; `append_text`, `message_text`; exact counting; `MessageOut.attachments` (§4.1) | Tests: image parts on the last user message only; the reference form, with its 8-character id, everywhere else; no image parts when the last message is the assistant's; evidence lands in the text part; counting strips image parts and adds `image_tokens`; `ChatRequest` validation; the "Image" title. Manually: "what does this error say?" with a screenshot answers from its text; the follow-up's prompt has only the reference; a dense full-screen screenshot at 1 MP still reads word for word (Q5); `prompt_ms` across the decision calls and the reply (Q2) |
-| 4 | Frontend: composer, chips, thumbnails, lightbox | Paste a screenshot, send, reload: the thumbnail is still there |
+| 4 ✅ | Frontend: composer, chips, thumbnails, lightbox | Paste a screenshot, send, reload: the thumbnail is still there |
 | 5 | `vision_agent` and `look_at_image`, with answers kept as notes on the attachment (`attachments.notes`, a migration) ([Vision Agent](agents/Vision%20Agent.md) §6) | A follow-up about a detail nothing in the conversation says is answered correctly, with `vision_agent` in the trace; asked again, it answers from the notes without looking; one the earlier reply already answers doesn't run it |
 
 Step 2 checked Dec 1, 2026 against `fastapi dev` and central's Postgres. A 4032×3024 JPEG tagged "rotate 90°" with GPS EXIF came back 866×1154, upright, 63 KB, with no EXIF. The 1568×980 screenshot from §2.1 was stored as a 1264×790 PNG. A text file named `.png` got 415, 11 MB got 413, and an unknown id got 404. Against the database, in a rolled-back transaction: another user's id returns nothing; reading `.image` on a normally loaded row raises; deleting the conversation removed the attachment. 26 tests in `tests/test_attachments.py`. Not done yet: `MessageOut.attachments` (step 3) and regenerating the frontend's API types (step 5).
@@ -185,6 +185,8 @@ Step 3 checked Dec 2–3, 2026, against `fastapi dev` with test conversations th
 Found while checking, open (Q7, Q8):
 - **Image-only messages.** With no text, the decision call read a question into the image: a table of containers became a `services_agent` health check, and the reply reported service health. `context.IMAGE_ONLY` now fills the empty text part ("[The user sent only this, with no message. Say what it shows…]"), and replies describe the image. The decision call still chose `services_agent` on 2 of 3, and one reply mixed its result in.
 - **A follow-up chose `ask_user`.** After the OOM screenshot, "How would I fix it?" got clarifying questions instead of an answer, though the error was in the history (the reply quoting it).
+
+Step 4 checked Dec 3, 2026 by hand in the app: paperclip, paste and drop upload with a chip each; send waits for uploads in progress; thumbnails stay after a reload and open in the lightbox. The "What's known" part of §6 (`alt` text, the lightbox line) waits for step 5's notes.
 
 Steps 1 to 3 give you "upload an image and the model reads it". Steps 4 and 5 can come in either order. With all three, Image Chat needs nothing from Phase 2: captions and image search (§9) make it better, not usable.
 
