@@ -194,13 +194,17 @@ Short = ~550-token prompt, 256 tokens decoded (`ignore_eos`). Warm prefill hits 
 
 **Chosen: `--n-cpu-moe 22`, MTP off, lazy mode and threads at defaults.** MTP needs ~1.5 GB of VRAM that otherwise holds 3 layers of experts, and at equal VRAM it's no faster and ~10% slower at prefill. Lazy off and 12 threads change nothing.
 
-**Qwen3.6, same script** (live server, 16k context, so "long" = 14k): short decode **67.8**, 14k decode **63.0**, 14k cold prefill **2,437 tok/s**. Qwen4's 14k numbers are still to measure (window 2) for a like-for-like row.
+**Qwen3.6, same script** (live server, 16k context, so "long" = 14k): short decode **67.8**, 14k decode **63.0**, 14k cold prefill **2,437 tok/s**. Window 2 (Dec 6) measured both on the same prompts: Qwen4 14k cold 9.5 s TTFT (1,491 tok/s) vs Qwen3.6 6.0 s (2,430 tok/s); decode 53.6 vs 62.9. Full table in [REPORT.md](../../evals/model_swap/REPORT.md).
 
 **Incident.** An unattended upgrade at 06:15 UTC Dec 5 moved the NVIDIA userspace from 595.99 to 595.112 while the 595.99 kernel module stayed loaded. The running Qwen3.6 was unaffected, but no new GPU container could start, so stopping Qwen3.6 to open this window left Virgil without a model until the modules were reloaded (`rmmod` / `modprobe`, no reboot) at ~08:05. **Before each window: check that a GPU container can start** (`nvidia-smi` without a mismatch error). Suggested: add `nvidia-` and `libnvidia-` to unattended-upgrades' `Package-Blacklist`.
 
 ### 6.3 Eval (one test window per model)
 
-§7, then the report (§8).
+§7, then the report (§8). **Done Dec 6: results and recommendation (wait) in [REPORT.md](../../evals/model_swap/REPORT.md).**
+
+- **Window 2** ran 06:44–10:53 UTC with no failed step. Qwen3.6 came back on its own, and its half finished at 12:37.
+- **Mac sleep.** The dev Mac's 1-minute idle sleep paused the eval mid-window: two calls timed out after gaps of 1,841 s and 328 s, and earlier runs looked like hangs. `window_q4.sh` now re-runs itself under `caffeinate -i -s`.
+- **Token cap.** With thinking off, Qwen4 writes longer decisions, and 11% of real ones hit Virgil's 400-token `MAX_TOKENS` (23% of later rounds). That needs fixing before any switch.
 
 ## 7. Eval
 
