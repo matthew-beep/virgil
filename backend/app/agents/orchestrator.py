@@ -15,11 +15,12 @@ import json
 import logging
 import time
 from collections.abc import AsyncIterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Literal
 from uuid import UUID
 
+import httpx
 import openai
 from pydantic import ValidationError
 
@@ -122,6 +123,9 @@ class Evidence:
     decision_ms: int = 0
     # Set when a decision chose ask_user: what it still needs from the user.
     ask_user: list[str] | None = None
+    # Cited excerpts left out of the reply's prompt for room (fit_evidence).
+    # The user still sees them under the reply.
+    excerpts_left_out: int = 0
 
     def text(self) -> str:
         """The evidence as the model reads it, or "" if there is none."""
@@ -151,6 +155,11 @@ class Evidence:
                     lines.append(f"- {findings.agent} ran {call.name}: {json.dumps(result.content, default=str)}")
                 else:
                     lines.append(f"- {findings.agent} ran {call.name}, which failed: {result.error}")
+        if self.excerpts_left_out:
+            lines.append(
+                f"{self.excerpts_left_out} more cited code excerpt(s) are shown to the user under your "
+                "reply but left out here for room: refer to them by path and line numbers only."
+            )
         if self.incomplete:
             lines.append("The step limit was reached before the work was finished. Say so if it matters.")
         if self.ask_user is not None:
@@ -171,6 +180,74 @@ def with_evidence(prompt: list[dict], evidence: Evidence) -> list[dict]:
     # The latest message may carry images (a list of parts): append_text puts
     # the evidence in its text part.
     return [*prompt[:-1], append_text(prompt[-1], text)]
+
+
+@dataclass
+class Fitted:
+    """The reply's prompt with the evidence, made to fit (fit_evidence)."""
+
+    prompt: list[dict]
+    # Its exact size, or None if it couldn't be counted.
+    tokens: int | None
+    excerpts_cut: int = 0
+    messages_dropped: int = 0
+
+
+async def fit_evidence(prompt: list[dict], evidence: Evidence, think: bool, n_ctx: int) -> Fitted:
+    """`prompt` with the evidence, kept under n_ctx less thinking_answer_allowance
+    so the reply has room to answer (Bugs and Issues: evidence past n_ctx).
+
+    The history was already kept under the cap before the agents ran; the
+    evidence can take the rest. When it takes too much, cited code excerpts go
+    first, largest first: the user still sees them, and the findings name their
+    paths and lines. Then, as a last resort, the oldest messages, as drop_oldest
+    does. The findings text is never cut. Cutting at the end keeps the prompt
+    cache the decision calls built. Uncounted (llama-server unreachable): as is.
+    """
+    limit = n_ctx - get_settings().thinking_answer_allowance
+    full = with_evidence(prompt, evidence)
+    try:
+        tokens = await llm.count_prompt(full, think)
+        if tokens <= limit:
+            return Fitted(full, tokens)
+
+        # Each excerpt by its size, largest first. Sized one at a time, so an
+        # estimate; the prompt itself is always counted exactly.
+        sized = []
+        for i, findings in enumerate(evidence.findings):
+            for j, excerpt in enumerate(findings.excerpts):
+                sized.append((await llm.count_text(evidence_block([excerpt])), i, j))
+        sized.sort(key=lambda s: s[0], reverse=True)
+        cut: set[tuple[int, int]] = set()
+        while tokens > limit and sized:
+            over = tokens - limit
+            while sized and over > 0:
+                size, i, j = sized.pop(0)
+                cut.add((i, j))
+                over -= size
+            evidence = _without(evidence, cut)
+            full = with_evidence(prompt, evidence)
+            tokens = await llm.count_prompt(full, think)
+
+        dropped = 0
+        while tokens > limit and len(prompt) > 2:
+            prompt = [prompt[0], *prompt[2:]]
+            dropped += 1
+            full = with_evidence(prompt, evidence)
+            tokens = await llm.count_prompt(full, think)
+    except httpx.HTTPError:
+        logger.warning("couldn't count the prompt with evidence", exc_info=True)
+        return Fitted(with_evidence(prompt, evidence), None)
+    return Fitted(full, tokens, len(cut), dropped)
+
+
+def _without(evidence: Evidence, cut: set[tuple[int, int]]) -> Evidence:
+    """The evidence less these excerpts, by (findings index, excerpt index)."""
+    findings = [
+        replace(f, excerpts=[e for j, e in enumerate(f.excerpts) if (i, j) not in cut])
+        for i, f in enumerate(evidence.findings)
+    ]
+    return replace(evidence, findings=findings, excerpts_left_out=len(cut))
 
 
 async def gather_evidence(
