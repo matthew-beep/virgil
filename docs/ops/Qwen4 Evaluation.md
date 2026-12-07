@@ -2,7 +2,7 @@
 
 Dec 4, 2026 · @Matthew Herradura
 
-Status: plan. Phase 0 (inventory) and the checks of Phase 1 are done; nothing is downloaded or running yet. Virgil's default model stays Qwen3.6 until this doc's report is read and a decision is made.
+Status: **evaluated Dec 6, 2026 — wait.** Qwen4 routes at least as well as Qwen3.6, but with thinking off 11% of its decisions hit the token cap, and its prefill is slower on this card. Results, switch criteria and follow-ups: [REPORT.md](../../evals/model_swap/REPORT.md). Virgil's default model stays Qwen3.6. Decision `MAX_TOKENS` was raised from 400 to 800 in PR #4; the next test window reruns Qwen4 with it (§10).
 Related: [LLM Server Baseline](LLM%20Server%20Baseline.md) (the current server and why it's on Q4), [llama-server Tuning Tests](llama-server%20Tuning%20Tests.md) (the tuning procedure reused in §6), [Image Chat](../specs/Image%20Chat.md) §2.1 (image token counts), [Central Idle Freeze](Central%20Idle%20Freeze.md)
 
 Numbers are marked **measured** or **estimate**, as in the Baseline. Estimates come from the model card and file sizes; §6 replaces them with log values.
@@ -204,7 +204,7 @@ Short = ~550-token prompt, 256 tokens decoded (`ignore_eos`). Warm prefill hits 
 
 - **Window 2** ran 06:44–10:53 UTC with no failed step. Qwen3.6 came back on its own, and its half finished at 12:37.
 - **Mac sleep.** The dev Mac's 1-minute idle sleep paused the eval mid-window: two calls timed out after gaps of 1,841 s and 328 s, and earlier runs looked like hangs. `window_q4.sh` now re-runs itself under `caffeinate -i -s`.
-- **Token cap.** With thinking off, Qwen4 writes longer decisions, and 11% of real ones hit Virgil's 400-token `MAX_TOKENS` (23% of later rounds). That needs fixing before any switch.
+- **Token cap.** With thinking off, Qwen4 writes longer decisions, and 32 of 299 (11%) hit Virgil's 400-token `MAX_TOKENS`, all from real turns (23 of the 101 later rounds). Raised to 800 in PR #4.
 
 ## 7. Eval
 
@@ -252,6 +252,38 @@ Then stop. Virgil's `LLM_URL` stays on the Qwen3.6 server.
 1. ~~**Quant.**~~ Decided Dec 4: UD-Q4_K_XL (§6.1).
 2. ~~**Port.**~~ Decided Dec 4: **8085**. 8082 is Seafile, and the [Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md) reserves 8083 for the `embed` llama-server.
 3. ~~**Context.**~~ Decided Dec 4: **64k on 1 slot** (§5.2). Virgil runs 16k today.
+
+## 10. Next test window
+
+Agree it first, and check that a GPU container starts before stopping Qwen3.6 (§6.2a, Incident).
+
+- Prefill: `-ub 4096` and `8192` (Qwen3.6 runs 8192; llama.cpp copies CPU-side experts to the GPU once per ubatch).
+- An image with PR #33702 (MTP prefill), if one has been published; MTP at `-c 32768`.
+- `--moe-cache-mib` against one more expert layer on the GPU.
+- Rerun the decision cases, thinking off, with `MAX_TOKENS` at 800 and the routing labels reviewed.
+
+## 11. Background: community evidence and rejected options
+
+Collected Dec 3–6, 2026, before the eval, from r/Qwen_AI and r/LocalLLaMA setup posts and the [Family Hub Scoreboard](https://claude.ai/artifact/QoDe498tascc1vnSjKRk7f). Our measured row is added for comparison.
+
+| Setup | Quant | Context | Decode | Prefill | Notes |
+|---|---|---|---|---|---|
+| **Central: RTX 5060 Ti 16GB, 93 GB DDR5 (measured)** | UD-Q4_K_XL | 64k | 57.7 t/s (49.5 at 30k) | ~1,490 t/s | `--n-cpu-moe 22`, MTP off, `-ub 2048` |
+| RTX 3060 12GB, 16GB RAM | UD-IQ4_XS | 262k | ~44 t/s | ~780 t/s | `--n-cpu-moe 25`, q4_0 KV; same speed as Qwen3.6 at 150k |
+| RTX 4070 Laptop 8GB, 16GB RAM | UD-IQ2_S + Q8_0 n-gram | 32k | 21.5 cold / 36–42 warm | ~626 t/s | `--moe-cache-cpu-share 0.90`; MTP slower |
+| RTX 5080 16GB, 32GB DDR4 | UD-Q4_K_XL + Q8_0 n-gram | 131k | ~47 t/s (27 at 187k) | ~1,050 t/s | `-ncmoe 34`, `--moe-cache-mib 2048` (+4 t/s) |
+| Family Hub agentic benchmark (M5 Macs) | Q8_0 / Q6 | – | 120–177 t/s (unified memory) | – | Q8 avg 94.75, Q6 avg 91 (Opus 5: 98); low effort; DFlash2 drafter worse (87) |
+
+Not used:
+
+| Option | Why not |
+|---|---|
+| AtomicChat "Uncensored" GGUF | Abliteration tends to hurt tool calling; its "99.7% quality" is general-text similarity, not tool use; loses the official-weight evidence; Virgil runs unattended agents |
+| Mia-AiLab EXL3 16GB | Experts at ~2.67 bpw; tool-domain top-1 agreement only ~91–98%; no speed data; needs a non-llama.cpp engine; card says 35B, metadata 28B |
+| ISTA-DASLab GSQ-RCO GGUF | 2.75–3.5 bpw for smaller rigs; evaluated on AIME/GPQA/LCB only, no tool calling; still offloads on 16 GB |
+| Strata engine | Built for models that don't fit in VRAM + RAM; `--n-cpu-moe` + `--moe-cache-mib` cover the useful part here |
+| DFlash2 drafter | 16% acceptance in Family Hub; slower and lower score than MTP |
+| UD-Q8_K_XL | More experts in system RAM on 16 GB, so slower than Q4; Q4 showed no tool-call or JSON problems to fix |
 
 ## Aside: the Baseline is out of date
 
