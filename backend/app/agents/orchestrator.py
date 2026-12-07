@@ -38,7 +38,10 @@ from app.schemas import Decision
 logger = logging.getLogger("virgil.decision")
 
 # A form that hits this comes back as cut-off JSON, which fails validation.
-MAX_TOKENS = 400
+# 800, not 400: Qwen4 writes longer `query` fields and 11% of its decisions hit
+# 400 in the model-swap eval (evals/model_swap/REPORT.md). Qwen3.6's forms are
+# shorter and only use what they need, so the higher cap costs it nothing.
+MAX_TOKENS = 800
 
 # Low, so the same message routes the same way. At the server's default (1.0)
 # identical messages went to different agents (GitHub Agent §8, step 4).
