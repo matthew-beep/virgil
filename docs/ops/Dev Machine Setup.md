@@ -12,7 +12,7 @@ Checklist for getting a new dev machine (or the other one) running against centr
 | Qdrant API key | central: `~/homelab/virgil/.env` → `QDRANT_API_KEY` | each dev machine's `.env.local` → `QDRANT_API_KEY` |
 | llama-server key | central: `~/homelab/llama-server/.env` → `LLAMA_API_KEY` (loaded by `env_file:`; enforced since Dec 6, 2026) | each dev machine's `.env.local` → `LLM_API_KEY` |
 
-- Neither `.env` nor `.env.local` is committed (`.gitignore`). The committed `.env.example` / `.env.local.example` hold `changeme` placeholders only.
+- Neither `.env` nor `.env.local` is committed (`.gitignore`). The committed `.env.example` / `.env.local.example` leave every secret blank, and the backend refuses to start while a required one is blank or `changeme` (`backend/app/config.py`).
 - **Never commit a real value.** If one leaks into git, rotate it (below) — removing it from history isn't enough.
 - Postgres ignores `POSTGRES_PASSWORD` after the data volume is first created. It only seeds the password on first init; changing it in `.env` alone does nothing. Rotating means `ALTER`ing it inside Postgres (see "Rotating secrets").
 
@@ -32,7 +32,7 @@ Checklist for getting a new dev machine (or the other one) running against centr
    ssh matt@100.91.166.111 cat ~/homelab/virgil/.env   # read POSTGRES_PASSWORD and QDRANT_API_KEY
    ssh matt@100.91.166.111 cat ~/homelab/llama-server/.env   # read LLAMA_API_KEY
    ```
-   Put `POSTGRES_PASSWORD` into `DATABASE_URL` (replacing `changeme`), set `QDRANT_API_KEY`, and set `LLM_API_KEY` to the `LLAMA_API_KEY` value. Leave `DEV_USERNAME=matthew` as is (see "Dev user" below).
+   Put `POSTGRES_PASSWORD` into `DATABASE_URL` (after `postgres:`), set `QDRANT_API_KEY`, and set `LLM_API_KEY` to the `LLAMA_API_KEY` value. Leave `DEV_USERNAME=matthew` as is (see "Dev user" below).
 4. **Backend**, on Python 3.14 (pinned in `backend/.python-version`; the event log needs `uuid.uuid7`, new in 3.14):
    ```
    cd backend
@@ -51,7 +51,8 @@ Checklist for getting a new dev machine (or the other one) running against centr
    | `unreachable: …` | Network — Tailscale down, or the container isn't running on central |
    | `rejected: InvalidPasswordError` | Password in `DATABASE_URL` doesn't match central |
    | qdrant `HTTP 401`/`403` | `QDRANT_API_KEY` doesn't match central |
-   | `"llm":"ok"` but chat fails with 401 | `LLM_API_KEY` doesn't match central. The health check hits llama-server's `/health`, which stays open without a key, so it can't catch this. Check with `curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $LLM_API_KEY" http://100.91.166.111:8081/props` (200 = right key) |
+   | llm `rejected: LLM_API_KEY doesn't match central` | `LLM_API_KEY` doesn't match `LLAMA_API_KEY` in `~/homelab/llama-server/.env` |
+   | Backend won't start: `Fix .env.local before starting: …` | A required secret is blank or still `changeme`; the message names which |
    | Backend won't start: `No user 'matthew' in the database` | The dev user row doesn't exist yet — run `create_user` (see "Dev user") |
    | Backend won't start: connection error | It now needs Postgres at startup to look up the dev user — check Tailscale and central |
 6. **Frontend**:

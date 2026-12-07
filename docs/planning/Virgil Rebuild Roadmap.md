@@ -25,6 +25,7 @@ Build-order roadmap for the Virgil rebuild: the agent framework (`agents` repo) 
 | MCP Server | Step 1 of 6 | [MCP Server](../specs/MCP%20Server.md) |
 | Image Chat | Done, steps 1–5 (Dec 6). Finishes before 6a; captions and image search move to Phase 2 | [Image Chat](../specs/Image%20Chat.md) |
 | Connectors, Errands, Observability Agent | Specced; Connectors step 1 only | [Connectors](../specs/Connectors.md), [Errands](../specs/Errands.md), [Observability Agent](../specs/agents/Observability%20Agent.md) |
+| Tasks (productivity) | Concept, Dec 6. Phases A–D; not on the near-term track | [Tasks](../specs/Tasks.md) |
 
 ## Next: Security and Accounts
 
@@ -47,7 +48,7 @@ From [Security Cleanup](../ops/Security%20Cleanup.md). Re-tested Dec 1, 2026 aga
 - [ ] **#1 llama-server key.** Key part done Dec 6, 2026: `LLAMA_API_KEY` in a mode-600 `.env` on central, the same value in the Mac's `.env.local`, wrong/no key gets 401 on `/props` and chat (see Security Cleanup #1). Still to do: the rest of [LLM Server Baseline](../ops/LLM%20Server%20Baseline.md) "Change now" (`-c 32768`, `-ub 1024`, `-fa on`), keeping mmproj for Image Chat
 - [ ] **#2 / #10 LAN exposure.** The compose port is already bound to the Tailscale IP ([LLM Server Baseline](../ops/LLM%20Server%20Baseline.md) "Initial State"), so `--host 0.0.0.0` inside the container likely isn't reachable from the LAN. Verify rather than change: from a LAN-only device (phone with Tailscale off, on home Wi-Fi), 5432, 6333, 8081, 8083 and 8084 on central's LAN IP all refuse
 - [ ] **#9 Postgres app role.** A `virgil` role owning only the `virgil` database (and `virgil_dev`, step 3), used by `DATABASE_URL`; the superuser kept for admin and, if needed, migrations
-- [ ] **#11 `changeme`.** Templates (`.env.example`, `.env.local.example`) get empty values; the backend refuses to start if a secret equals `changeme`
+- [x] **#11 `changeme`.** Done Dec 6, 2026. Templates (`.env.example`, `.env.local.example`) get empty values; the backend refuses to start if a secret equals `changeme`
 - [x] **#12 Pinned backend dependencies**: done Nov 30, 2026 (`ac26333`, Bugs and Issues B6)
 - [ ] **#13 SSH host key** for central verified and trusted on the Mac, before `deploy.sh` depends on `ssh central`
 
@@ -71,7 +72,7 @@ Decided elsewhere since Sep 22, and no longer open: the orchestrator calls agent
 **State lives only on the server:**
 
 - [x] Postgres + Qdrant via Docker Compose on central, ports bound to the Tailscale IP (`~/homelab/virgil/docker-compose.yml`)
-- [x] `llm` llama-server in its own compose file (`~/homelab/llama-server`), Qwen3.6-35B-A3B Q4\_K\_M, `-ngl 99 --n-cpu-moe 20`, port bound to the Tailscale IP. **`--api-key` is not applied** (Fix now #1)
+- [x] `llm` llama-server in its own compose file (`~/homelab/llama-server`), Qwen3.6-35B-A3B Q4\_K\_M, `-ngl 99 --n-cpu-moe 20`, port bound to the Tailscale IP. API key enforced since Dec 6, 2026 (`LLAMA_API_KEY` in its `.env`; Fix now #1)
 - [ ] `embed` llama-server on 8083 (`--embedding -ngl 0`). It was up once and hasn't come back since central froze on Oct 15 ([Central Idle Freeze](../ops/Central%20Idle%20Freeze.md)); it also needs to start on boot. Needed only for Phase 2
 - [x] SearXNG on 8084, bound to the Tailscale IP (Nov 9, for the web search agent)
 - [ ] UFW and LAN checks for every Virgil port: Fix now #2 / #10

@@ -35,8 +35,8 @@ def get_client() -> AsyncOpenAI:
     settings = get_settings()
     return AsyncOpenAI(
         base_url=f"{_base_url()}/v1",
-        # The SDK refuses an empty key; llama-server ignores it unless --api-key is set.
-        api_key=settings.llm_api_key or "unused",
+        # Never empty: Settings refuses to start without it.
+        api_key=settings.llm_api_key,
         # Fail fast if central is unreachable, but allow long gaps between chunks —
         # a thinking-mode reply can take a while and a cold long prompt takes seconds
         # to process before the first chunk arrives.
@@ -340,12 +340,18 @@ async def get_model_name() -> str | None:
 
 
 async def check_health() -> str:
-    """'ok' if llama-server answers /health, otherwise a short reason."""
+    """'ok' if llama-server answers /props with our key, otherwise a short reason.
+
+    /props, not /health: /health answers without a key, so it can't tell a wrong
+    LLM_API_KEY from a right one.
+    """
     try:
         async with httpx.AsyncClient(timeout=5.0) as http:
-            resp = await http.get(f"{_base_url()}/health", headers=_auth_headers())
+            resp = await http.get(f"{_base_url()}/props", headers=_auth_headers())
     except httpx.HTTPError as exc:
         return f"unreachable: {type(exc).__name__}"
+    if resp.status_code == 401:
+        return "rejected: LLM_API_KEY doesn't match central"
     # llama-server returns 503 while the model is still loading.
     return "ok" if resp.status_code == 200 else f"HTTP {resp.status_code}"
 

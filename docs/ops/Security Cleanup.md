@@ -28,7 +28,7 @@ A wrong key being accepted means `--api-key` isn't set on the running server. `L
 - [x] Generate a real key: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`
 - [x] Add the key to llama-server's launch on central, with the value in a mode-`600` `.env` next to it; restart
 - [x] Put the same value in `LLM_API_KEY` in each dev machine's `.env.local` (done on the Mac; any other dev machine still on `changeme` will get 401s)
-- [x] Verify: the wrong-key `/props` and chat requests return 401. Note `/api/health` can't confirm the key: it checks llama-server's `/health`, which is open without one
+- [x] Verify: the wrong-key `/props` and chat requests return 401. `/api/health` now checks `/props` with the key too, so a wrong key shows as `rejected` (it used llama-server's `/health`, which is open without one)
 - [x] Add llama-server to the "Where secrets live" and "Rotating secrets" sections of `Dev Machine Setup.md`
 
 ### 2. llama-server binds `0.0.0.0` — Likely
@@ -98,12 +98,12 @@ The Phase 0 roadmap still has "Verify UFW isn't blocking the new ports on `tails
 - [ ] From a LAN-only device: 5432, 6333, 8081, 8083, 8084 on central's LAN IP all refuse
 - [ ] From a tailnet device: all five answer (8084, SearXNG, confirmed from the Mac Nov 9, 2026)
 
-### 11. Default `changeme` values in templates
+### 11. Default `changeme` values in templates — Fixed
 
 `.env.example` uses `changeme` for every secret. That's fine as a template, but `LLM_API_KEY=changeme` survived into this Mac's real `.env.local` until #1 was fixed on Dec 6, 2026.
 
-- [ ] Change the templates to empty values (`LLM_API_KEY=`) so a missed copy fails loudly instead of running with a guessable secret
-- [ ] Have the backend refuse to start if any secret equals `changeme`
+- [x] Change the templates to empty values (`LLM_API_KEY=`) so a missed copy fails loudly instead of running with a guessable secret
+- [x] Have the backend refuse to start if any secret equals `changeme`: `Settings` in `backend/app/config.py` rejects a blank or `changeme` `LLM_API_KEY`, `QDRANT_API_KEY` or `DATABASE_URL` password, and `changeme` in any other setting, naming each one without printing values (Dec 6, 2026; `tests/test_config.py`). On central, compose's `${…:?}` guards already refuse a blank `POSTGRES_PASSWORD` / `QDRANT_API_KEY`
 
 ### 12. Unpinned dependencies — Fixed
 
