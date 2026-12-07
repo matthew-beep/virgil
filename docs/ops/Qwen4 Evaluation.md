@@ -260,7 +260,7 @@ Agree it first, and check that a GPU container starts before stopping Qwen3.6 (Â
 - Prefill: `-ub 4096` and `8192` (Qwen3.6 runs 8192; llama.cpp copies CPU-side experts to the GPU once per ubatch).
 - An image with PR #33702 (MTP prefill), if one has been published; MTP at `-c 32768`.
 - `--moe-cache-mib` against one more expert layer on the GPU.
-- Rerun the decision cases, thinking off, with `MAX_TOKENS` at 800 and the routing labels reviewed.
+- Rerun the decision cases, thinking off, with `MAX_TOKENS` at 800.
 
 ## 11. Background: community evidence and rejected options
 

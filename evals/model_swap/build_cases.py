@@ -55,7 +55,7 @@ LABELS: dict[int, set | None] = {
     239: {SVC}, 241: {None}, 245: {GH}, 267: {None, WEB}, 269: {WEB}, 271: {GH}, 273: {None, GH},
     285: {WEB}, 287: {WEB}, 303: {WEB}, 305: {WEB}, 307: {WEB}, 309: {GH}, 315: {WEB}, 319: {WEB, None},
     321: {GH, None}, 335: None, 339: {GH}, 341: None, 343: {WEB}, 345: {WEB}, 347: {WEB}, 349: {WEB, GH},
-    351: {WEB, None}, 353: {GH, WEB}, 355: {WEB, None}, 357: {None}, 359: {WEB}, 361: None, 380: None,
+    351: {WEB, None, GH}, 353: {GH, WEB}, 355: {WEB, None, GH}, 357: {None}, 359: {WEB}, 361: None, 380: None,
     382: None, 384: None, 385: {WEB}, 387: {None}, 389: {None, WEB}, 391: {SVC},
 }
 

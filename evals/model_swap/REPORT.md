@@ -8,12 +8,12 @@ Qwen4 routes at least as well as Qwen3.6, but switching today would make Virgil 
 
 1. **About 11% of Qwen4's decisions get cut off as-is.** With thinking off, 32 of 299 decisions hit Virgil's 400-token `MAX_TOKENS` cap and return broken JSON. All 32 come from real turns, and 23 of them from the 101 later-round decisions. Qwen3.6 hits the cap 2 times. Qwen4 isn't looping: it writes longer `query` fields for the agents. Raising the cap would fix this, but that's a code change.
 2. **It's slower on this card.** Decode is 15% slower (57.7 vs 67.8 tok/s). Cold prefill of a 14k prompt runs at 39% lower throughput (1,491 vs 2,430 tok/s), so the first token takes about 60% longer (9.5 s vs 6.0 s). The model doesn't fit in 16 GB, so 22 layers of experts are read from system RAM, and MTP, its main speed feature, doesn't fit next to them.
-3. **Thinking at `low` is the best on quality but costs time.** It scores 97% on all checks, 95% on routing and almost never gets cut off. But the median decision takes 9.5 s, against 3.8 s on Qwen3.6 today.
+3. **Thinking at `low` is the best on quality but costs time.** It scores 98% on all checks, 98% on routing and almost never gets cut off. But the median decision takes 9.5 s, against 3.8 s on Qwen3.6 today.
 
 **Switch when:** decision `MAX_TOKENS` is raised to about 800 (or the prompt asks for shorter queries), and a later window shows speed improving with `-ub 4096`/`8192` plus a llama.cpp build that has PR #33702 (MTP prefill). If prefill gets close to Qwen3.6, Qwen4 with thinking off is the better router. Keep Q4 (UD-Q4_K_XL): larger quants would push more experts into RAM.
 
 **Caveats:**
-- The routing labels for real turns are mine and haven't been reviewed yet (`LABELS` in `build_cases.py`).
+- The routing labels for real turns (`LABELS` in `build_cases.py`) were written by Claude and reviewed Dec 6. Two changed: `real-351` and `real-355`, follow-ups in a conversation that asked for GitHub research, now also accept `github_agent`. All tables here are rescored.
 - The live-loop sample is 5 queries per agent, run twice each.
 
 ## Launch command (final)
@@ -78,12 +78,12 @@ The `off_t02` and `low_t02` arms ran every case. The card arms ran a subset (see
 
 | Model | Arm | Calls | Decision JSON valid | Routing | Tool call parsed | Args valid | Agent step ok | All ok | Median s, decision | Median s, agent step | Median thinking tokens |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Qwen3.6 | **off_t02 (Virgil today)** | 636 | 99% | 91% | 100% | 100% | 98% | **96%** | **3.8** | 2.2 | 0 |
-| Qwen4 | off_t02 | 636 | 89% | **96%** | 100% | 100% | 98% | 93% | 4.5 | 2.1 | 0 |
-| Qwen4 | **low_t02** | 636 | **100%** | 95% | 100% | 100% | 98% | **97%** | 9.5 | 2.5 | 34 |
-| Qwen3.6 | think_card | 228 | 84% | 94% | 100% | 100% | 71%\* | 79% | 15.9 | 2.4 | 682 |
-| Qwen4 | think_card (`high`) | 228 | 99% | 94% | 100% | 100% | 71%\* | 92% | 7.4 | 2.3 | 96 |
-| Qwen4 | low_card | 228 | 100% | 95% | 100% | 100% | 76%\* | 94% | 5.9 | 2.0 | 44 |
+| Qwen3.6 | **off_t02 (Virgil today)** | 636 | 99% | 93% | 100% | 100% | 98% | **97%** | **3.8** | 2.2 | 0 |
+| Qwen4 | off_t02 | 636 | 89% | 96% | 100% | 100% | 98% | 93% | 4.5 | 2.1 | 0 |
+| Qwen4 | **low_t02** | 636 | **100%** | **98%** | 100% | 100% | 98% | **98%** | 9.5 | 2.5 | 34 |
+| Qwen3.6 | think_card | 228 | 84% | 96% | 100% | 100% | 71%\* | 80% | 15.9 | 2.4 | 682 |
+| Qwen4 | think_card (`high`) | 228 | 99% | 96% | 100% | 100% | 71%\* | 93% | 7.4 | 2.3 | 96 |
+| Qwen4 | low_card | 228 | 100% | 97% | 100% | 100% | 76%\* | 96% | 5.9 | 2.0 | 44 |
 | Qwen3.6 | off_card | 96 | 100% | 92% | 100% | 100% | 71%\* | 89% | 2.9 | 1.9 | 0 |
 | Qwen3.6 | off_card_p0 | 96 | 100% | 91% | 100% | 100% | 71%\* | 88% | 2.9 | 1.8 | 0 |
 | Qwen4 | off_card | 96 | 100% | 97% | 100% | 100% | 67%\* | 91% | 2.4 | 1.7 | 0 |
@@ -101,9 +101,9 @@ So their "agent step ok" covers just the 7 hand-written agent cases. Two of thos
 
 | Model | Arm | Real turns | Later rounds | Routing set | Hand |
 |---|---|---|---|---|---|
-| Qwen3.6 | off_t02 | 88% | 100% | 93% | 100% |
+| Qwen3.6 | off_t02 | 91% | 100% | 93% | 100% |
 | Qwen4 | off_t02 | 94% | 100% | 100% | 100% |
-| Qwen4 | low_t02 | 92% | 100% | 100% | 100% |
+| Qwen4 | low_t02 | 97% | 100% | 100% | 100% |
 
 **Flakiness** (cases whose result changed between the 3 runs):
 
@@ -136,7 +136,7 @@ All raw outputs are in `data/runs-*.jsonl` and `data/failures.txt`, which are gi
 | Decision cut off at the token cap (`finish_reason: length`) | off_t02 2, think_card 32 | off_t02 32, low_t02 1, think_card 2 | Valid JSON up to the cap, then stops mid-string, mostly in `query`. No repetition |
 | Thinking ran past 4,496 tokens (`routing-17` and others) | think_card 9 of the 32 above | – | `{"content": "", "tool_calls": [], "finish": "length"}`: all budget spent on thinking |
 | Decision in a ```` ```json ```` fence (no grammar case) | think_card 2 | 0 | Valid JSON inside a code fence |
-| Wrong route | off_t02 18, think_card 9, cards 11 | off_t02 7, low_t02 9, low_card 9, think_card 11, off_card 2 | Most common: `github_agent` where the label says answer or web search (26 of 76), then `ask_user` where the label says answer (13) or GitHub (9) |
+| Wrong route | off_t02 14, think_card 6, cards 11 | off_t02 7, low_t02 3, low_card 5, think_card 8, off_card 2 | 56 in all. Most common: `ask_user` where the label says answer (13), GitHub (9) or answer/web (8) |
 | `hand-direct-web`: answer from the snippet given | 12 / 12 | 18 / 18 | Both call `fetch_page` or `web_search` again instead of answering. Arguably fine; the case may be too strict |
 | `hand-multi-3`: cite as `[[path:line]]` | 12 / 12 | 18 / 18 | Both answer correctly (`MAX_DECISIONS` … line 48 … **3**) but without the `[[…]]` citation |
 | `hand-multi-2`: read the file after a search hit | 0 / 12 | 14 / 18 | Qwen4 repeats `search_code` instead of calling `get_file` |
@@ -148,6 +148,5 @@ Leaked tool-call markup in content: 0 on both. Tool-call arguments failing their
 
 - Decision `MAX_TOKENS` raised from 400 to 800 in PR #4. Rerun Qwen4's decisions with the new cap in the next window.
 - Next Qwen4 window: `-ub 4096`/`8192`, a llama.cpp build with #33702, `--moe-cache-mib`, and MTP at `-c 32768`.
-- Review the routing labels (`LABELS` in `build_cases.py`) and rescore.
 - Easy model switching: an `llm-switch` script or llama-server router mode (`--models-preset`). Not decided.
 - Blacklist `nvidia-` and `libnvidia-` in unattended-upgrades (driver incident, see spec §6.2a).

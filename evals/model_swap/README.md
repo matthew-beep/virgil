@@ -21,7 +21,7 @@ Run everything from this folder with the backend's venv (`PY=../../backend/.venv
 
 | Kind | Source | What |
 |---|---|---|
-| `decision` | `real` | Every real user turn, rebuilt with `build_prompt` and decide()'s instructions, dated as sent. Routing labels in `LABELS` (Claude's, to review) |
+| `decision` | `real` | Every real user turn, rebuilt with `build_prompt` and decide()'s instructions, dated as sent. Routing labels in `LABELS` (Claude's, reviewed Dec 6). If you change one, also update `expect_action` in `data/cases.jsonl` (or rebuild it) and rescore |
 | `decision` | `real_later` | Later orchestrator rounds, with the evidence the earlier agent logged |
 | `decision` | `routing` | `app/scripts/decision_test.py`'s 18 cases |
 | `agent_step` | `real_query` | Every distinct query the orchestrator sent `github_agent` or `web_search_agent`, first step |
