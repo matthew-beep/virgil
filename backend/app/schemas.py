@@ -121,6 +121,9 @@ class AttachmentOut(BaseModel):
     height: int
     # What the image shows, once described (Image Chat §4); null until then.
     caption: str | None = None
+    # What vision_agent found when it looked again: "<question> → <answer>"
+    # lines, oldest first (Vision Agent §3); null until it has looked.
+    notes: str | None = None
 
 
 # --- Conversations -----------------------------------------------------------

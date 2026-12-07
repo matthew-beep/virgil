@@ -14,13 +14,13 @@ from datetime import timedelta
 from uuid import UUID
 
 from PIL import Image, ImageOps, UnidentifiedImageError
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_sessionmaker
-from app.models import Attachment
+from app.models import Attachment, Message
 
 logger = logging.getLogger("virgil.attachments")
 
@@ -261,3 +261,28 @@ async def images_of(session: AsyncSession, message_id: int) -> dict[UUID, bytes]
     # the ORM refreshes them.
     rows = await session.execute(select(Attachment.id, Attachment.image).where(Attachment.message_id == message_id))
     return {row.id: row.image for row in rows}
+
+
+async def in_conversation(user_id: UUID, conversation_id: UUID) -> list[UUID]:
+    """The ids of this user's images in this conversation, oldest first. What
+    look_at_image resolves a short id against (Vision Agent §3)."""
+    async with get_sessionmaker()() as session:
+        rows = await session.scalars(
+            select(Attachment.id)
+            .join(Message, Attachment.message_id == Message.id)
+            .where(Message.conversation_id == conversation_id, Attachment.user_id == user_id)
+            .order_by(Message.id, Attachment.created_at, Attachment.id)
+        )
+        return list(rows)
+
+
+async def update_notes(attachment_id: UUID, change: Callable[[str | None], str]) -> None:
+    """Rewrite an image's notes from what they are now. The row is locked
+    while it's read and written, so two looks at once don't lose one."""
+    async with get_sessionmaker()() as session, session.begin():
+        notes = await session.scalar(
+            select(Attachment.notes).where(Attachment.id == attachment_id).with_for_update()
+        )
+        await session.execute(
+            update(Attachment).where(Attachment.id == attachment_id).values(notes=change(notes))
+        )

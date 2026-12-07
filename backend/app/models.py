@@ -165,6 +165,11 @@ class Attachment(Base):
     # What the image shows, for later turns' prompts (Image Chat §4). Null until
     # app/vision.py's describe_image has run.
     caption: Mapped[str | None]
+    # What vision_agent found each time it looked again: "<question> → <answer>"
+    # entries, one per line, oldest first, trimmed to the newest ~1,000
+    # characters (app/tools/vision.py). Shown after the reference in later
+    # prompts, so the same question doesn't need a second look.
+    notes: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     message: Mapped[Message | None] = relationship(back_populates="attachments", lazy="raise")

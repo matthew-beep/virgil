@@ -23,7 +23,7 @@ Build-order roadmap for the Virgil rebuild: the agent framework (`agents` repo) 
 | 8 — Evaluation | A first routing check exists (`decision_test`) | — |
 | Monitor, Home, `/logs` | Done (Nov 21 – Dec 1) | [Monitor](../specs/Monitor.md) |
 | MCP Server | Step 1 of 6 | [MCP Server](../specs/MCP%20Server.md) |
-| Image Chat | Steps 1–3 of 5. Finishes before 6a; captions and image search move to Phase 2 | [Image Chat](../specs/Image%20Chat.md) |
+| Image Chat | Done, steps 1–5 (Dec 6). Finishes before 6a; captions and image search move to Phase 2 | [Image Chat](../specs/Image%20Chat.md) |
 | Connectors, Errands, Observability Agent | Specced; Connectors step 1 only | [Connectors](../specs/Connectors.md), [Errands](../specs/Errands.md), [Observability Agent](../specs/agents/Observability%20Agent.md) |
 
 ## Next: Security and Accounts
@@ -302,7 +302,8 @@ Design: [Image Chat](../specs/Image%20Chat.md), [Vision Agent](../specs/agents/V
 - [x] Step 2 (Dec 1): `attachments` table (`fe624c05a2cc`), `POST` / `GET /api/attachments`, resizing and metadata stripping, startup cleanup
 - [x] Step 3 (Dec 3): `attachment_ids` on `POST /api/chat`, image parts in the prompt, references for older images, exact counting. Two decision-call behaviors left open (Image Chat Q7, Q8)
 - [x] Step 4 (Dec 3): the composer, chips, thumbnails, lightbox. "What's known" in `alt` and the lightbox waits for step 5
-- [ ] Step 5: `vision_agent` with `look_at_image`, answers kept as notes on the attachment
+- [x] Step 5 (Dec 6): `vision_agent` with `look_at_image`, answers kept as notes on the attachment (`7738afabb6bd`); two decision rules for when to look ([Vision Agent](../specs/agents/Vision%20Agent.md) §6.1)
+- [x] "What's known" in the frontend (Dec 6): notes as `alt` text and in the lightbox (Image Chat §6)
 
 - [ ] After step 5: `screenshot_page` for `web_search_agent`, a headless browser behind the homelab guard, reusing `look_at_image` ([Web Search Agent](../specs/agents/Web%20Search%20Agent.md) §11)
 

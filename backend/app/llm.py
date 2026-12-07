@@ -107,9 +107,10 @@ async def stream_chat(
     yield _done_event(start, ttft_ms, finish_reason, timings, await get_context_size())
 
 
-async def complete(messages: list[dict], max_tokens: int) -> str:
+async def complete(messages: list[dict], max_tokens: int, temperature: float | None = None) -> str:
     """One short, non-streaming completion with thinking off — for small internal
-    calls like titles, where the whole answer is a few words.
+    calls like titles, where the whole answer is a few words, and a look at one
+    image (vision.look). `temperature` None keeps the server's default.
 
     Errors are raised as `openai` exceptions, like stream_chat.
     """
@@ -117,6 +118,7 @@ async def complete(messages: list[dict], max_tokens: int) -> str:
         model="default",
         messages=messages,
         max_tokens=max_tokens,
+        temperature=temperature,
         # Thinking would spend the tiny token budget before writing anything.
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
     )

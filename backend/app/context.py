@@ -114,8 +114,11 @@ def image_reference(attachment: Attachment) -> str:
     """How an image the model isn't shown appears in the prompt. The short id
     lets the orchestrator point vision_agent at it (Image Chat §4.3)."""
     ref = f"[Image img_{attachment.id.hex[:8]}, not shown"
-    if attachment.caption:
-        ref += f". Known: {attachment.caption}"
+    # Notes first: they're what was asked about, so the most specific. One
+    # line each in the column, joined here so the reference stays one line.
+    known = [*(attachment.notes or "").splitlines(), *([attachment.caption] if attachment.caption else [])]
+    if known:
+        ref += ". Known: " + "; ".join(known)
     return ref + "]"
 
 

@@ -49,7 +49,7 @@ async def main(runs: int) -> None:
     ids = {"user_id": uuid.uuid4(), "conversation_id": uuid.uuid4()}
     passed = 0
     for text, expected in CASES:
-        prompt = build_prompt(None, [SimpleNamespace(role="user", content=text)])
+        prompt = build_prompt(None, [SimpleNamespace(id=0, role="user", content=text)])
         got = []
         for _ in range(runs):
             decided = await decide(prompt, **ids)
