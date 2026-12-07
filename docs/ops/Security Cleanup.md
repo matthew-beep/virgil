@@ -8,7 +8,7 @@ Status key: **Confirmed** = tested. **Likely** = read from docs/config, not veri
 
 ## Fix now
 
-### 1. llama-server accepts requests with no API key — Confirmed
+### 1. llama-server accepts requests with no API key — Fixed
 
 Tested from the Mac over Tailscale against `100.91.166.111:8081`:
 
@@ -23,11 +23,13 @@ A wrong key being accepted means `--api-key` isn't set on the running server. `L
 
 **Re-tested Dec 1, 2026, still open.** With no key and with `Bearer wrong`: `/health`, `/v1/models` and `/props` all 200, and a chat completion with the wrong key 200. After the fix, check with `/props` or a chat completion: llama-server likely leaves `/health` and `/v1/models` open even with a key set, so a 200 there doesn't mean the fix failed.
 
-- [ ] Generate a real key: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`
-- [ ] Add `--api-key ${LLM_API_KEY}` to llama-server's launch on central, with the value in a mode-`600` `.env` next to it; restart
-- [ ] Put the same value in `LLM_API_KEY` in each dev machine's `.env.local` — **it's currently still `changeme`**, so it would 401 as soon as the key is enforced
-- [ ] Verify: the wrong-key `/props` and chat requests return 401, `curl localhost:8000/api/health` still shows `"llm":"ok"`
-- [ ] Add llama-server to the "Where secrets live" and "Rotating secrets" sections of `Dev Machine Setup.md`
+**Fixed Dec 6, 2026.** The key is `LLAMA_API_KEY` in `~/homelab/llama-server/.env` on central (mode 600), loaded through `env_file: .env` in that compose file; llama-server reads `LLAMA_API_KEY` the same as `--api-key`, so the key isn't in the compose file or the container's command line. Results after: `/props`, `/v1/models` and chat with no key or `Bearer wrong` all 401; with the real key 200; `/health` still 200 without a key (expected). The backend's own client (`app.llm.get_client`) completed a chat with the new key.
+
+- [x] Generate a real key: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`
+- [x] Add the key to llama-server's launch on central, with the value in a mode-`600` `.env` next to it; restart
+- [x] Put the same value in `LLM_API_KEY` in each dev machine's `.env.local` (done on the Mac; any other dev machine still on `changeme` will get 401s)
+- [x] Verify: the wrong-key `/props` and chat requests return 401. Note `/api/health` can't confirm the key: it checks llama-server's `/health`, which is open without one
+- [x] Add llama-server to the "Where secrets live" and "Rotating secrets" sections of `Dev Machine Setup.md`
 
 ### 2. llama-server binds `0.0.0.0` — Likely
 
@@ -98,7 +100,7 @@ The Phase 0 roadmap still has "Verify UFW isn't blocking the new ports on `tails
 
 ### 11. Default `changeme` values in templates
 
-`.env.example` uses `changeme` for every secret. That's fine as a template, but `LLM_API_KEY=changeme` survived into this Mac's real `.env.local` (see #1).
+`.env.example` uses `changeme` for every secret. That's fine as a template, but `LLM_API_KEY=changeme` survived into this Mac's real `.env.local` until #1 was fixed on Dec 6, 2026.
 
 - [ ] Change the templates to empty values (`LLM_API_KEY=`) so a missed copy fails loudly instead of running with a guessable secret
 - [ ] Have the backend refuse to start if any secret equals `changeme`
