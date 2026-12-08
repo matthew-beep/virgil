@@ -2,6 +2,14 @@
 
 Sep 22, 2026 · @Matthew Herradura
 
+> **Status (Dec 8, 2026): design record.** The reasoning below still holds; several specifics were settled differently while building. The [Rebuild Roadmap](Virgil%20Rebuild%20Roadmap.md) and the specs are current. Read these as superseded:
+> - **Scope.** "Infrastructure operating agent" was the Sep framing. Virgil is now a general assistant with pages ([Pages](../specs/Pages.md)), documents (RAG) and a household library, and infra tools are one agent among several. The quiz/SM-2 drop is still an open decision ([RAG](../specs/RAG.md) §4.4).
+> - **Structure.** The orchestrator calls **agents**, and each agent calls its own tools ([Agent Loop](../specs/Agent%20Loop.md) §3.1). Tools are a plain registry list, not an `@tool` decorator (§3.4). The folder layout below wasn't followed: `app/` has `agents/`, `tools/` and `mcp/`.
+> - **Loop limits.** 3 orchestrator decisions per turn and 6 steps per agent, not a round cap of 6. `Blocked` states and no-progress detection aren't built (Roadmap Phase 4).
+> - **Background work.** The in-process job registry, not Celery or Celery Beat ([Job Execution](../specs/Job%20Execution.md)). Summaries run inside the turn's budget (Roadmap 1b step 6).
+> - **Model.** Qwen3.6-35B-A3B on llama-server, confirmed (Model & Hardware Plan below). Jellyfin no longer runs, so VRAM headroom for transcoding is moot. A Qwen4-35B-A3B swap is being evaluated.
+> - **Sequencing.** The list at the end is replaced by the Roadmap's "Next".
+
 Consolidated architecture for Virgil's rebuild: the agent framework (router/planner/execution loop) as the spine, with RAG, live infrastructure tools, and file services integrated as tool capabilities rather than separate apps.
 
 ## Vision & Scope

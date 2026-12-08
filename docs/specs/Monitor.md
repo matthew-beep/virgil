@@ -108,7 +108,7 @@ async def subscribe(user, topics, replay) -> AsyncIterator[dict]: ...
 - **ids**: `request_id` and `job_id` from the contextvars at `emit`, as `ContextFilter` reads them. Lines from another thread have neither.
 - **`exc`**: the formatted traceback, cut to its last 4,000 characters, like `http.error`'s.
 - **Never raises, never recurses**: `emit` catches everything and calls `handleError`; the hub logs nothing.
-- **A stream's own lines stay off the streams**: a line logged while sending to a monitor stream (`request_context.monitor_stream`, set by `subscribe` in the stream's task) goes to the terminal and the file, never to the live streams. Otherwise it lands on that stream's own queue, and since a send to a closed socket logs `socket.send() raised exception.` each time, the stream never runs out of messages to send (Bugs and Fixes, Monitor).
+- **A stream's own lines stay off the streams**: a line logged while sending to a monitor stream (`request_context.monitor_stream`, set by `subscribe` in the stream's task) goes to the terminal and the file, never to the live streams. Otherwise it lands on that stream's own queue, and since a send to a closed socket logs `socket.send() raised exception.` each time, the stream never runs out of messages to send ([Bugs and Fixes](../archive/Bugs%20and%20Fixes.md), Monitor; archived).
 - **Not captured**: `print()`, and `fastapi dev`'s reloader process. The page says so.
 
 **Buffer**: the last 1,000 lines in memory (`deque(maxlen=1000)`), replayed to each new subscriber, so an idle page still shows recent lines. Gone on restart.
