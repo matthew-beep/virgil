@@ -1,0 +1,6 @@
+{
+  "version": 2,
+  "models": [{ "alias": "default", "model": "/models/Qwen4-35B-A3B-NVFP4.basalt", "vision": "dynamic" }],
+  "engine": { "max-context": 65536, "kv": "int8", "ple-io": "ram", "drafter": "dflash2" },
+  "server": { "port": 8080 }
+}

@@ -1,0 +1,29 @@
+# Qwen4-35B-A3B on Basalt v0.7.2 (NVFP4 pack): Virgil's model server since Dec 10, 2026.
+# Serves on 8081, the same address as Qwen3.6 (~/homelab/llama-server), so
+# Virgil's LLM_URL never changes. Only one of the two may run: they share the GPU
+# and the port. Switch with ~/bin/llm-switch basalt|qwen36 (never start both).
+# A container stopped by hand stays down after a reboot even with unless-stopped,
+# so whichever server was switched to last is the one that comes back.
+#
+# Image built locally from github.com/jesdga95/basalt tag v0.7.2 (commit c696074a),
+# models qwen4exp;qwen35moe. Pack: /mnt/data/models/basalt, SHA-256 in SHA256SUMS.
+# LLM_API_KEY comes from ./.env (chmod 600), the same key Virgil sends.
+# CONFIG picks the config in ./data: dflash2.json (default drafter) or mtp.json.
+services:
+  basalt-qwen4:
+    image: basalt:v0.7.2
+    container_name: basalt-qwen4
+    restart: unless-stopped
+    ports:
+      - "100.91.166.111:8081:8080"
+    volumes:
+      - /mnt/data/models/basalt:/models:ro
+      - ./data:/data
+    entrypoint: ["basalt", "serve", "--config", "/data/${CONFIG:-dflash2.json}", "--host", "0.0.0.0", "--api-key", "${LLM_API_KEY:?set LLM_API_KEY in .env}"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
