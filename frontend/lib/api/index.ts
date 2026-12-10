@@ -17,6 +17,7 @@ export {
   type StreamMonitorOptions,
 } from "./monitor";
 export { getTimeline, listAgents, listEvents, listTurns, markSeen, type EventFilters } from "./observability";
+export { streamPlayground, type PlaygroundEvent, type PlaygroundRequest } from "./playground";
 export { getHealth, getModel } from "./system";
 
 import type { components } from "./types";

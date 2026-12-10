@@ -13,7 +13,7 @@ from sqlalchemy import select
 from starlette.routing import Route
 
 from app import attachments, db, event_log, jobs, mcp, monitor
-from app.api import agents, chat, conversations, health, icons, model
+from app.api import agents, chat, conversations, health, icons, model, playground
 from app.api import monitor as monitor_api
 # Aliased: app.attachments (storage) and app.api.attachments (routes) share a name.
 from app.api import attachments as attachments_api
@@ -102,6 +102,7 @@ api.include_router(icons.router)
 api.include_router(jobs_api.router)
 api.include_router(model.router)
 api.include_router(monitor_api.router)
+api.include_router(playground.router)
 app.include_router(api)
 # The MCP server (MCP Server.md §3). A raw ASGI route rather than a mount, so the
 # URL is exactly /api/mcp (a mount only matches /api/mcp/...). FastAPI's
