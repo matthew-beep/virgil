@@ -2,7 +2,7 @@
 
 Nov 4, 2026 · @Matthew Herradura
 
-Status: draft, nothing built. Planned alongside the [Agent Loop](Agent%20Loop.md), which is being built first. The decisions in §4 are open.
+Status: draft, nothing built. The decisions in §4 are open. Roadmap order (Dec 8, 2026): the shared foundations F1–F3 are Next step 4 and `search_docs` step 5, after the Pages slice.
 Roadmap: Phase 2. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Depends on: [Agent Loop](Agent%20Loop.md) (to call it as a tool), [Job Execution](Job%20Execution.md) (ingestion as a job), [Migration Process and Schema](Migration%20Process%20and%20Schema.md)
 Related: [Legacy Repos Reference](../reference/Legacy%20Repos%20Reference.md), [Library Service](Library%20Service.md)

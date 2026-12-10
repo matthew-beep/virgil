@@ -1,12 +1,12 @@
 # Virgil Rebuild Roadmap
 
-Dec 1, 2026 · @Matthew Herradura
+Dec 8, 2026 · @Matthew Herradura
 
-Build-order roadmap for the Virgil rebuild: the agent framework (`agents` repo) as the spine, athena's persistence and RAG migrated in as the data layer. Companion to [Virgil Agentic Architecture — Consolidated Design](Virgil%20Agentic%20Architecture%20%E2%80%94%20Consolidated%20Design.md), which has the full design detail; this doc is the execution order, what's actually built, and the exit criteria. First written Sep 22, 2026; rewritten Dec 1, 2026 to match the code, since a lot was built out of the original order.
+Build-order roadmap for the Virgil rebuild: the agent framework (`agents` repo) as the spine, athena's persistence and RAG migrated in as the data layer. Companion to [Virgil Agentic Architecture — Consolidated Design](Virgil%20Agentic%20Architecture%20%E2%80%94%20Consolidated%20Design.md), which has the full design detail; this doc is the execution order, what's actually built, and the exit criteria. First written Sep 22, 2026; rewritten Dec 1, 2026 to match the code, since a lot was built out of the original order. Reordered Dec 8, 2026: a minimal Pages slice, then RAG, then images and files now come ahead of the deploy and login (see Next).
 
 **Phase numbers are unchanged** from the Sep 22 plan, because specs refer to them ("Phase 6", "Phase 1b"). What changed is the order: Phases 3 and 4 were started before Phase 2, and several tracks that weren't on the plan (the Monitor and Home, the MCP server, Image Chat) were built alongside. Phase 6 is now split into 6a (users and roles, no login) and 6b (login).
 
-## Where Things Stand (Dec 1, 2026)
+## Where Things Stand (Dec 8, 2026)
 
 | Phase / track | State | Spec |
 |---|---|---|
@@ -17,18 +17,42 @@ Build-order roadmap for the Virgil rebuild: the agent framework (`agents` repo) 
 | 3 — Live tools and agents | Partly: three agents built; no infrastructure tools on central | [Agent Loop](../specs/Agent%20Loop.md), [agents/](../specs/agents/README.md) |
 | 4 — Multi-round loop | Partly: the loop runs agents up to 3 decisions; no Blocked states, no approval | [Agent Loop](../specs/Agent%20Loop.md) |
 | 5 — Topology | Not started | — |
-| **6a — Users and roles** | **Next.** Specced, nothing built | [Users](../specs/Users.md) |
-| **6b — Login** | **Next after 6a and the first deploy.** Not specced | — |
+| 6a — Users and roles | Specced, nothing built. Next step 7, ahead of the Library, which needs to know whose files are whose | [Users](../specs/Users.md) |
+| 6b — Login | After the first deploy (Then: Security and Accounts). Not specced | — |
 | 7 — Context compiler | Partly: evidence placement and summarization exist | [Conversations and Chat](../specs/Conversations%20and%20Chat.md) |
 | 8 — Evaluation | A first routing check exists (`decision_test`) | — |
 | Monitor, Home, `/logs` | Done (Nov 21 – Dec 1) | [Monitor](../specs/Monitor.md) |
 | MCP Server | Step 1 of 6 | [MCP Server](../specs/MCP%20Server.md) |
-| Image Chat | Steps 1–3 of 5. Finishes before 6a; captions and image search move to Phase 2 | [Image Chat](../specs/Image%20Chat.md) |
+| Image Chat | Steps 1–4 of 5. Step 5 (`vision_agent`) is Next step 2; captions and image search move to Phase 2 | [Image Chat](../specs/Image%20Chat.md) |
+| **Pages (minimal slice)** | **Next step 3.** Stub spec, nothing built | [Pages](../specs/Pages.md) |
+| Library (images and files) | Next step 8. Design pass not done | [Library Service](../specs/Library%20Service.md) |
 | Connectors, Errands, Observability Agent | Specced; Connectors step 1 only | [Connectors](../specs/Connectors.md), [Errands](../specs/Errands.md), [Observability Agent](../specs/agents/Observability%20Agent.md) |
 
-## Next: Security and Accounts
+## Next: Pages, RAG, Images and Files
 
-The near-term track, in this order. Each step lists what it waits on. It pulls Phase 0's deployment and Phase 6 forward ahead of Phases 2, 5 and 7.
+The near-term order as of Dec 8, 2026. Each step lists what it waits on.
+
+| # | Step | Waits on | Where |
+|---|---|---|---|
+| 1 | **Fix now, the small part**: the llama-server key (#1) and no `changeme` (#11) | Nothing | [Security Cleanup](../ops/Security%20Cleanup.md), Fix now below |
+| 2 | **Image Chat step 5**: `vision_agent` with `look_at_image` | Nothing | [Image Chat](../specs/Image%20Chat.md), Image Chat track below |
+| 3 | **Pages, minimal slice** (P1–P4): pages as markdown, "Make this a page", "Add to page", Page \| Conversations tabs | Nothing | [Pages](../specs/Pages.md) |
+| 4 | **Phase 2 foundations** F1–F3: background jobs behind a chat-first queue, the embed server and model, Postgres and Qdrant kept in step on delete | The embed server back on central | Phase 2 below |
+| 5 | **`search_docs`** (RAG): documents in, hybrid search as a `docs_agent` | Step 4; Decisions to Lock First | [RAG](../specs/RAG.md), Phase 2 below |
+| 6 | **Chat image captions and image search** | Step 4 (F1, F2) | [Image Chat](../specs/Image%20Chat.md) §9 |
+| 7 | **Users, steps 1–5** (6a): roles, dev user switch, isolation tests, agent audience, `require_admin` | Nothing; can run earlier, alongside any step | [Users](../specs/Users.md) §10, Phase 6a below |
+| 8 | **Library**: design pass, then Immich and Seafile indexed through one `index_document()`, `search_library`, a Files view | Steps 4–7; Immich's own auth | [Library Service](../specs/Library%20Service.md) |
+| 9 | **Security and Accounts**, the rest: LAN check, Postgres app role, first deploy, login, MCP stage 2 | Per the table below | Then: Security and Accounts |
+
+**Why this order.** Step 1 is an hour and closes a confirmed hole, so it doesn't wait. Step 2 finishes in-flight work. Pages (step 3) are the product's core idea ([Pages](../specs/Pages.md) §1) and need nothing else, so they come before the data layer. RAG's foundations are shared by documents, chat images and the library ([Image Chat](../specs/Image%20Chat.md) §9), so they're built once (step 4) and used three times (steps 5, 6 and 8). The library is the first feature with another person's data in it, so users and roles (step 7) come first. Deploy and login wait: until then Virgil stays on the tailnet and runs from dev machines.
+
+**Portfolio checkpoints.** The Virgil case study ships in two passes: v1 after step 2, on what's already built (the agent loop, decision log and trace, the local model numbers in [LLM Server Baseline](../ops/LLM%20Server%20Baseline.md)); v2 after step 3, leading with pages.
+
+MCP steps 2–5 wait until after step 9, except MCP step 2 (`MCP_TOKEN`), which is small enough to go with step 1.
+
+## Then: Security and Accounts
+
+The rest of the original near-term track, in this order. Fix now #1 and #11 moved to Next step 1, and Users steps 1–5 to Next step 7; they're kept here so the order and the exit criteria stay in one place.
 
 | # | Step | Waits on | Where |
 |---|---|---|---|
@@ -132,7 +156,7 @@ Decided elsewhere since Sep 22, and no longer open: the orchestrator calls agent
 
 ## Phase 2 — Ingestion and Search: `search_docs` first
 
-Design: [RAG](../specs/RAG.md), [Image Chat](../specs/Image%20Chat.md) §9. **Status (Dec 2, 2026)**: not started. Moved behind the agent loop on Nov 4, 2026 ([Agent Loop](../specs/Agent%20Loop.md) §1), and now behind the security and accounts track. Needs the embed server back (Phase 0) and the decisions above.
+Design: [RAG](../specs/RAG.md), [Image Chat](../specs/Image%20Chat.md) §9. **Status (Dec 8, 2026)**: not started. Moved behind the agent loop on Nov 4, 2026 ([Agent Loop](../specs/Agent%20Loop.md) §1). Now Next steps 4–6, after the Pages slice and ahead of the security and accounts track. Needs the embed server back (Phase 0) and the decisions above.
 
 Reframed Dec 2, 2026: documents, chat images and the library all follow one shape (ingest once as a background job → text in Postgres, vectors in Qdrant → a tool finds it → look at the original). So this phase starts with what they share, and documents are its first consumer, not its only one.
 
@@ -306,7 +330,7 @@ Design: [Image Chat](../specs/Image%20Chat.md), [Vision Agent](../specs/agents/V
 
 - [ ] After step 5: `screenshot_page` for `web_search_agent`, a headless browser behind the homelab guard, reusing `look_at_image` ([Web Search Agent](../specs/agents/Web%20Search%20Agent.md) §11)
 
-Usable once steps 3–5 are done, with nothing from Phase 2. Planned Dec 2, 2026: finish these before 6a. Captions, image search and "save to library" are built on Phase 2's foundations (below; Image Chat §9).
+Usable once steps 3–5 are done, with nothing from Phase 2. Step 5 is Next step 2. Captions, image search and "save to library" are built on Phase 2's foundations (below; Image Chat §9).
 
 ### Connectors, Errands, Observability Agent — specced
 
@@ -320,7 +344,7 @@ Usable once steps 3–5 are done, with nothing from Phase 2. Planned Dec 2, 2026
 
 ### Bugs
 
-[Bugs and Issues](../specs/Bugs%20and%20Issues.md) is the one open list. A fix round on Nov 30 closed 13 items (B2–B4, B6–B9, B13, F1–F3, F5, F6) and part of F10. Open: B5, B10 (fixed by 6a step 5), B11, B12, B14, B15, F4, F7–F12, X1–X3. The older [Bugs and Fixes](Bugs%20and%20Fixes.md) list (Oct 7) still has 13 unchecked items; whether they move into Bugs and Issues or are closed is open.
+[Bugs and Issues](../specs/Bugs%20and%20Issues.md) is the one open list. A fix round on Nov 30 closed 13 items (B2–B4, B6–B9, B13, F1–F3, F5, F6) and part of F10; B16 was fixed Dec 6. On Dec 8 the older Bugs and Fixes list (Oct 7) was merged in: its open items became B18–B23 and F13–F16, the rest were closed, and the old list moved to [archive](../archive/Bugs%20and%20Fixes.md). F4 was found already fixed. Open: B5, B10 (fixed by 6a step 5), B11, B12, B14, B15, B17–B23, F7–F16, X1–X3.
 
 ## Later / Parallel Tracks
 
@@ -331,8 +355,8 @@ Don't block the phases on these.
 - **Edit & regenerate from any point**: delete the later messages or branch with `messages.parent_id`; open ([Conversations and Chat](../specs/Conversations%20and%20Chat.md) §5)
 - **Step away pond**: the step-away view is built (Nov 8, the current background with a summary card); the ASCII pond isn't ([Step Away Pond](../specs/Step%20Away%20Pond.md))
 - **Usage analytics**: `track()`, `POST /api/ui-events`, a `ui_events` table ([Event Log](../specs/Event%20Log.md) §8)
-- **Library service**: its own database, `library_ambient` in the shared Qdrant, `search_library`; reuses `look_at_image` for "search, then look". Starts once its design pass happens, and needs Phase 2's foundations F1–F3, 6a (whose library it is) and Immich's own auth ([Library Service](../specs/Library%20Service.md), [Image Chat](../specs/Image%20Chat.md) §9). "Save to library" on a chat image comes after it, opt-in
-- **Pages and `page_agent`**: on the canvas, and where errand results may go later (Agent Loop §6, Errands §5)
+- **Library extras**: "save to library" on a chat image, opt-in, after the Library itself (Next step 8)
+- **Pages beyond the slice**: a `page_agent` that writes and tends pages, errand results landing on pages (Agent Loop §6, Errands §5), blocks and suggestions ([Pages](../specs/Pages.md) §5)
 - **Inference gateway**: an OpenAI-compatible surface for other projects, separate from Virgil's orchestrator
 - **Cross-service observability service**: only once there's more than one producer
 - **Deterministic pre-router** and **distilled routing model**: mined from real `decision_log` and `user_feedback` volume, never built upfront
@@ -344,7 +368,7 @@ Reference, not planned work: [Legacy Repos Reference](../reference/Legacy%20Repo
 ## Open Questions
 
 - **Login option** (6b): Tailscale identity headers or own login. Can a household member's device that reaches central through a shared node send Serve identity headers the same way as a tailnet member's? Check before choosing.
-- **In-flight work vs. the security track**: finish Image Chat steps 3–6 and MCP steps 2–5 first, interleave, or pause them? MCP step 2 (`MCP_TOKEN`) is small and fits with Fix now.
+- ~~**In-flight work vs. the security track**~~: decided Dec 8, 2026. Image Chat step 5 is Next step 2; MCP steps 2–5 wait, except step 2, which can go with Fix now.
 - **Migrations as which role** (Fix now #9): the app role, or a separate owner role for Alembic.
 - **RLS** (6b): worth it with one app role, or are the query filters plus isolation tests enough at this scale?
 - **Phase 3's source on central** (Agent Loop §7): still open, and it gates Phase 3's exit, Phase 4's investigations and Phase 5.
