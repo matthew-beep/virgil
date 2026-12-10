@@ -24,6 +24,7 @@ const CONVERSATION_ICON = "M4 5h16v11H9l-5 4z";
 const NAV: { icon: string; label: string; href: string }[] = [
   { icon: "M4 11l8-7 8 7v9H4zM10 20v-6h4v6", label: "Home", href: "/" },
   { icon: "M12 5v14M5 12h14", label: "New chat", href: "/c/new" },
+  { icon: "M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5", label: "Playground", href: "/playground" },
   {
     icon: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
     label: "Settings",

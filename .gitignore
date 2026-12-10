@@ -6,6 +6,8 @@ node_modules/
 .DS_Store
 
 .next/
+# Built by frontend/scripts/build-playground-runtime.mjs (predev/prebuild).
+frontend/public/playground-runtime/
 next-env.d.ts
 *.tsbuildinfo
 .venv/
