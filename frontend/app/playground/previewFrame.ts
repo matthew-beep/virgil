@@ -105,24 +105,109 @@ export async function compile(code: string): Promise<{ js: string } | { error: s
   } catch (err) {
     return { error: `Doesn't compile: ${err instanceof Error ? err.message : String(err)}` };
   }
-  // CSS imports are removed (Tailwind does the styling); from the end, so the
-  // earlier positions stay right.
-  const cut: [number, number][] = [];
+  // Rewrites applied from the end so earlier positions stay right:
+  // - CSS imports are removed (Tailwind does the styling).
+  // - Static lucide-react imports go through its default Proxy so missing/v0/typo
+  //   icon names resolve instead of failing ESM linking.
+  const edits: [number, number, string][] = [];
+  let lucideIdx = 0;
   for (const imp of imports) {
     const spec = imp.specifier;
     // import.meta, or import() of a computed string: nothing to check.
     if (imp.type === "import-meta" || spec == null) continue;
+    if (spec === "lucide-react" || (spec.startsWith("lucide-react/icons/") && imp.type !== "dynamic")) {
+      if (imp.type !== "dynamic") {
+        const rewritten = rewriteLucideImport(js.slice(imp.importStart, imp.importEnd), spec, lucideIdx++);
+        if (rewritten != null) {
+          edits.push([imp.importStart, imp.importEnd, rewritten]);
+          continue;
+        }
+      }
+      if (spec === "lucide-react") continue;
+    }
     if (spec in LIBRARIES) continue;
     if (/\.css(\?.*)?$/.test(spec)) {
-      if (imp.type !== "dynamic") cut.push([imp.importStart, imp.importEnd]);
+      if (imp.type !== "dynamic") edits.push([imp.importStart, imp.importEnd, ""]);
       continue;
     }
     if (/^(\.|\/)/.test(spec)) return { error: `Imports "${spec}": only one file is supported.` };
     if (/^[a-z]+:/i.test(spec)) return { error: `Imports "${spec}": URLs can't be loaded here.` };
     return { error: `Imports "${spec}", which isn't available. Available: ${OFFERED}.` };
   }
-  for (const [s, e] of cut.sort((a, b) => b[0] - a[0])) js = js.slice(0, s) + js.slice(e).replace(/^;/, "");
+  for (const [s, e, rep] of edits.sort((a, b) => b[0] - a[0])) js = js.slice(0, s) + rep + js.slice(e).replace(/^;/, "");
   return { js };
+}
+
+// Rewrite static lucide-react imports to read from its default Proxy so one
+// missing icon name (e.g. removed v0 brand icons or typos) never breaks the preview.
+function rewriteLucideImport(stmt: string, spec: string, idx: number): string | null {
+  if (!/^import\b/.test(stmt)) return null;
+  const fromMatch = /\bfrom\s*(?:"[^"]*"|'[^']*')\s*$/.exec(stmt);
+  if (!fromMatch) return null; // side-effect `import "lucide-react"`
+  const clause = stmt
+    .slice("import".length, fromMatch.index)
+    .replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, " ")
+    .trim();
+  if (!clause) return null;
+
+  const id = `__lucide_${idx}`;
+  const base = `import ${id} from "lucide-react";`;
+
+  if (spec.startsWith("lucide-react/icons/")) {
+    const iconName = spec
+      .slice("lucide-react/icons/".length)
+      .replace(/\.(m?js|tsx?)$/, "")
+      .split(/[-_]+/)
+      .filter(Boolean)
+      .map((p) => p[0].toUpperCase() + p.slice(1))
+      .join("");
+    if (/^[A-Za-z_$][\w$]*$/.test(clause) && iconName) {
+      return `${base} const ${clause} = ${id}[${JSON.stringify(iconName)}];`;
+    }
+    return null;
+  }
+
+  const nsMatch = /^\*\s*as\s+([A-Za-z_$][\w$]*)$/.exec(clause);
+  if (nsMatch) return `import ${nsMatch[1]} from "lucide-react";`;
+
+  let rest = clause;
+  const decls: string[] = [];
+  const braceStart = rest.indexOf("{");
+  const starStart = rest.indexOf("*");
+  const splitAt = braceStart >= 0 ? braceStart : starStart;
+
+  if (splitAt > 0) {
+    const defName = rest.slice(0, splitAt).replace(/,\s*$/, "").trim();
+    if (/^[A-Za-z_$][\w$]*$/.test(defName)) decls.push(`const ${defName} = ${id};`);
+    rest = rest.slice(splitAt).trim();
+  } else if (splitAt < 0) {
+    if (/^[A-Za-z_$][\w$]*$/.test(rest)) return `import ${rest} from "lucide-react";`;
+    return null;
+  }
+
+  if (rest.startsWith("*")) {
+    const m = /^\*\s*as\s+([A-Za-z_$][\w$]*)$/.exec(rest);
+    if (!m) return null;
+    decls.push(`const ${m[1]} = ${id};`);
+    return `${base} ${decls.join(" ")}`;
+  }
+
+  if (rest.startsWith("{") && rest.endsWith("}")) {
+    const inner = rest.slice(1, -1).trim();
+    const bindings: string[] = [];
+    for (const part of inner.split(",")) {
+      const item = part.trim();
+      if (!item) continue;
+      const m = /^([A-Za-z_$][\w$]*|"[^"]*"|'[^']*')(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(item);
+      if (!m) return null;
+      if (m[1] === "default" && m[2]) decls.push(`const ${m[2]} = ${id};`);
+      else bindings.push(m[2] ? `${m[1]}: ${m[2]}` : m[1]);
+    }
+    if (bindings.length > 0) decls.push(`const { ${bindings.join(", ")} } = ${id};`);
+    return decls.length > 0 ? `${base} ${decls.join(" ")}` : base;
+  }
+
+  return null;
 }
 
 // First thing in every frame's <head>: the CSP, then the error reporter.

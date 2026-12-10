@@ -2,7 +2,7 @@
 
 Dec 1, 2026 · @Matthew Herradura
 
-Status: proposed. Built as step 5 of [Image Chat](../Image%20Chat.md). Updated Dec 2, 2026: it no longer waits on captions; its answers are kept as notes on the attachment (§3, Q3).
+Status: built Dec 6, 2026, as step 5 of [Image Chat](../Image%20Chat.md); checked in §6.1. Updated Dec 2, 2026: it no longer waits on captions; its answers are kept as notes on the attachment (§3, Q3).
 Depends on: [Image Chat](../Image%20Chat.md) (attachments, captions, the text form older images take), [Agent Loop](../Agent%20Loop.md) §3 (what an agent and a tool are)
 Related: [Library Service](../Library%20Service.md) §3 ("Search, then look", which reuses `look_at_image`), [Orchestrator](../Orchestrator.md) §7.4 (agent queries)
 
@@ -91,8 +91,18 @@ vision_agent = Agent(
 
 **Exit check.** Across the §1 questions: the "yes" questions run the agent and answer correctly, with `vision_agent` and its image id in the turn trace. The "no" question answers from the caption without running it. Also note how long the agent's call takes (§2.1 suggests 1–3 s).
 
+### 6.1 Checked, Dec 6, 2026
+
+Against `fastapi dev` and central, with generated label images (fictional products, so nothing could be looked up instead). 21 tests in `tests/test_vision_agent.py`.
+
+- **One image, four follow-ups:** "what's the serial number?" and "what's the power rating?" ran the agent and read both exactly; asking the serial again, and "what kind of device was it?", answered from the conversation without looking. Each look took ~2.3–2.6 s.
+- **Notes** are saved and shown in the reference (`Known: … → …`). They're wordier than they need to be: the stored question repeats the image id, and the model's `**bold**` comes through.
+- **Two images, three runs each.** Detail questions about the older image ran the agent or answered from the conversation, always correctly. The comparison ("which was made more recently, and when was the older one made?") named both ids once; twice it looked at one and took the other from earlier replies, correctly.
+- **Two lines added to the decision instructions** (`orchestrator.py` Rules). Without them, a question naming a product on the label ("what firmware is on the first box?") went to `web_search_agent`, which searched for the made-up product, and a comparison looked at one image while the reply invented the other's date. The rule: a detail of a "not shown" image goes to `vision_agent`, before the web rule, and a question covering two images names both. `decision_test`: 52/54 with them against 51/54 without; the one miss (the homelab repo → `ask_user`) is the same on both.
+- **Still seen:** once, the agent was chosen for an image in the latest message, which the model already sees (harmless, the answer was right). An image sent with a remark and no question ("here's the label from my first box") picked a different agent each run (web search, `ask_user`, `services_agent`): that's Image Chat Q7, not this agent.
+
 ## 7. Open questions
 
-1. **Will the orchestrator know when to look?** The "not shown" wording and the agent's description should push it there. If it answers about an image it hasn't seen, the next step is a line in the decision instructions; failing that, a short description written after each reply (Image Chat §9's caption job, brought forward) as a hint. Check against §1.
+1. **Will the orchestrator know when to look?** Mostly, with the two decision rules (§6.1). The "not shown" wording and the agent's description should push it there. If it answers about an image it hasn't seen, the next step is a line in the decision instructions; failing that, a short description written after each reply (Image Chat §9's caption job, brought forward) as a hint. Check against §1.
 2. **Several images in one call?** One call per image is simplest, and capped at 2. Comparing two images ("which is newer?") may work better as one call with both attached. Try it in step 4.
 3. ~~**Keep the answer?**~~ Decided Dec 2: yes, as `attachments.notes`, trimmed to ~1,000 characters (§3 step 4).

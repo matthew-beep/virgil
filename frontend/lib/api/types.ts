@@ -352,6 +352,8 @@ export interface components {
             height: number;
             /** Caption */
             caption?: string | null;
+            /** Notes */
+            notes?: string | null;
         };
         /** Body_upload_api_attachments_post */
         Body_upload_api_attachments_post: {
@@ -980,7 +982,7 @@ export interface components {
         };
         ChatEvent: components["schemas"]["StatusEvent"] | components["schemas"]["DecisionEvent"] | components["schemas"]["AgentDecisionEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["CancelledEvent"] | components["schemas"]["EndEvent"];
         /** @enum {string} */
-        AgentName: "services_agent" | "github_agent" | "web_search_agent";
+        AgentName: "services_agent" | "github_agent" | "web_search_agent" | "vision_agent";
         ToolArgs: {
             get_service_health: Record<string, never>;
             list_repos: {
@@ -1068,6 +1070,12 @@ export interface components {
                 url: string;
                 /** @description Character to start from, for the next part */
                 start?: number;
+            };
+            look_at_image: {
+                /** @description What to find out from the image. */
+                question: string;
+                /** @description The image's id from the conversation, e.g. img_7f3a91c2. */
+                image?: string;
             };
         };
     };

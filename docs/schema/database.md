@@ -83,6 +83,7 @@ erDiagram
         integer height
         bytea image
         text caption
+        text notes
         timestamptz created_at
     }
     decision_log {
@@ -329,6 +330,7 @@ CREATE INDEX ix_messages_conversation_id_id ON messages (conversation_id, id);
 | `height` | INTEGER |  |  |  |
 | `image` | BYTEA |  |  |  |
 | `caption` | TEXT | yes |  |  |
+| `notes` | TEXT | yes |  |  |
 | `created_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
 
 Checks:
@@ -349,6 +351,7 @@ CREATE TABLE attachments (
 	height INTEGER NOT NULL,
 	image BYTEA NOT NULL,
 	caption TEXT,
+	notes TEXT,
 	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
 	CONSTRAINT pk_attachments PRIMARY KEY (id),
 	CONSTRAINT ck_attachments_mime CHECK (mime IN ('image/png', 'image/jpeg')),

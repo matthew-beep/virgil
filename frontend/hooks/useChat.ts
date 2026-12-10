@@ -54,7 +54,9 @@ export type TurnStep = DecisionStep | ToolStep;
 
 // An image on a message, ready to render: `src` is where the browser loads it,
 // and the size lets the page lay it out before it arrives.
-export type ShownImage = { id: string; width: number; height: number; src: string };
+// `known` is what later turns are told about it: vision_agent's notes, then
+// the caption (Image Chat §6). Empty until something has looked.
+export type ShownImage = { id: string; width: number; height: number; src: string; known: string[] };
 
 // One message as shown on screen. Thinking text and stats come from the stream and
 // aren't stored, so they exist only for replies streamed in this session.
@@ -346,7 +348,7 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
     async (
       text: string,
       think: boolean,
-      { regenerate = false, images = [] as Omit<ShownImage, "src">[] } = {},
+      { regenerate = false, images = [] as Omit<ShownImage, "src" | "known">[] } = {},
     ): Promise<boolean> => {
       const content = text.trim();
       if ((!regenerate && !content && !images.length) || streamRef.current) return true;
@@ -467,8 +469,12 @@ function fromSaved(api: ApiClient, m: Message): ChatMessage {
   };
 }
 
-function shown(api: ApiClient, image: { id: string; width: number; height: number }): ShownImage {
-  return { id: image.id, width: image.width, height: image.height, src: attachmentUrl(api, image.id) };
+function shown(
+  api: ApiClient,
+  image: { id: string; width: number; height: number; notes?: string | null; caption?: string | null },
+): ShownImage {
+  const known = [...(image.notes ? image.notes.split("\n") : []), ...(image.caption ? [image.caption] : [])];
+  return { id: image.id, width: image.width, height: image.height, src: attachmentUrl(api, image.id), known };
 }
 
 function describe(err: unknown): string {

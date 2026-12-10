@@ -16,10 +16,12 @@ const AGENTS: Partial<Record<AgentName, string>> = {
   services_agent: "services",
   github_agent: "GitHub",
   web_search_agent: "web search",
+  vision_agent: "vision",
 };
 
 const TOOLS: { [K in keyof ToolArgs]?: (args: ToolArgs[K]) => string } = {
   get_service_health: () => "Checking service health",
+  look_at_image: (a) => (a.image ? `Looking at ${a.image} again` : "Looking at the image again"),
   web_search: (a) => `Searching the web for ${quote(a.query)}`,
   fetch_page: (a) => `Reading ${new URL(a.url).hostname.replace(/^www\./, "")}`,
   list_repos: (a) => (a.owner ? `Listing ${a.owner}'s repos` : "Listing repos"),
@@ -92,7 +94,8 @@ function agentOrb(agent: string): OrbKind {
   return agent === "web_search_agent" ? "searching" : "working";
 }
 
-function agentName(name: string): string {
+// An agent's friendly name ("GitHub" for github_agent), else its own.
+export function agentName(name: string): string {
   return AGENTS[name as AgentName] ?? name;
 }
 

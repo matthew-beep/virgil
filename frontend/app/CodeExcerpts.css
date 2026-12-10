@@ -9,7 +9,7 @@
 .excerpt {
   margin: 0;
   border-radius: var(--r-well);
-  background: var(--wash);
+  background: var(--wash-soft);
   overflow: hidden;
 }
 

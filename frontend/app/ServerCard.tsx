@@ -37,26 +37,19 @@ export default function ServerCard({ feed }: { feed: MonitorFeed }) {
 
   return (
     <section className="section server-section" aria-labelledby="server">
-      <div className="section-head">
-        <h2 className="section-title" id="server">
-          Server
-        </h2>
-        <span className="status-line">
-          {feed.connected ? (
-            <>
-              <span className="live-dot" aria-hidden="true" />
-              {feed.running.length > 0 && `${feed.running.length} RUNNING · `}
-              LIVE
-            </>
-          ) : (
-            "CONNECTING"
-          )}
-        </span>
-      </div>
       <Rise className="card server-card summary">
+        <div className="card-head compact">
+          <div className="card-head-text">
+            <h2 className="card-title" id="server">
+              Server
+            </h2>
+          </div>
+          {/* Quiet while connected; it only speaks up when it isn't. */}
+          {!feed.connected && <span className="card-sub">Connecting…</span>}
+        </div>
         <dl className="server-counts">
           <div>
-            <dt>Lines / min</dt>
+            <dt>Lines a minute</dt>
             <dd>{counts.perMinute}</dd>
           </div>
           <div>
@@ -74,7 +67,7 @@ export default function ServerCard({ feed }: { feed: MonitorFeed }) {
           </ol>
         )}
         <div className="server-foot">
-          <span className="meta server-since">{counts.since ? `Counted since ${formatWhen(counts.since)}` : feed.connected ? "Nothing logged yet" : "Waiting for the server…"}</span>
+          <span className="meta server-since">{counts.since ? `Since ${formatWhen(counts.since)}` : feed.connected ? "Nothing logged yet" : "Waiting for the server…"}</span>
           <button type="button" className="server-sheet-key" onClick={() => {
             setTab("events");
             setSheetOpen(true);
@@ -82,7 +75,7 @@ export default function ServerCard({ feed }: { feed: MonitorFeed }) {
             Events &amp; turns
           </button>
           <Link className="btn" href="/logs">
-            All server logs
+            All logs
           </Link>
         </div>
       </Rise>

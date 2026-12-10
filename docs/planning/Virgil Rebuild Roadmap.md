@@ -1,42 +1,44 @@
 # Virgil Rebuild Roadmap
 
-Dec 8, 2026 · @Matthew Herradura
+Dec 9, 2026 · @Matthew Herradura
 
 Build-order roadmap for the Virgil rebuild: the agent framework (`agents` repo) as the spine, athena's persistence and RAG migrated in as the data layer. Companion to [Virgil Agentic Architecture — Consolidated Design](Virgil%20Agentic%20Architecture%20%E2%80%94%20Consolidated%20Design.md), which has the full design detail; this doc is the execution order, what's actually built, and the exit criteria. First written Sep 22, 2026; rewritten Dec 1, 2026 to match the code, since a lot was built out of the original order. Reordered Dec 8, 2026: a minimal Pages slice, then RAG, then images and files now come ahead of the deploy and login (see Next).
 
 **Phase numbers are unchanged** from the Sep 22 plan, because specs refer to them ("Phase 6", "Phase 1b"). What changed is the order: Phases 3 and 4 were started before Phase 2, and several tracks that weren't on the plan (the Monitor and Home, the MCP server, Image Chat) were built alongside. Phase 6 is now split into 6a (users and roles, no login) and 6b (login).
 
-## Where Things Stand (Dec 8, 2026)
+## Where Things Stand (Dec 9, 2026)
 
 | Phase / track | State | Spec |
 |---|---|---|
-| 0 — Dev environment | Done for dev. Open: embed server, LAN/UFW checks, llama-server key and config | [Dev Machine Setup](../ops/Dev%20Machine%20Setup.md), [LLM Server Baseline](../ops/LLM%20Server%20Baseline.md) |
+| 0 — Dev environment | Done for dev. Open: embed server, LAN/UFW checks, llama-server Baseline "Change now" config (key enforced Dec 6) | [Dev Machine Setup](../ops/Dev%20Machine%20Setup.md), [LLM Server Baseline](../ops/LLM%20Server%20Baseline.md) |
 | 0 — Deployment | Not started. Virgil runs only on dev machines | [Deployment](../ops/Deployment.md) (stub) |
 | 1a, 1b, 1c — Chat, jobs, decision log | Done (Oct 9 – Nov 4) | [Conversations and Chat](../specs/Conversations%20and%20Chat.md), [Job Execution](../specs/Job%20Execution.md), [Orchestrator](../specs/Orchestrator.md), [Event Log](../specs/Event%20Log.md) |
 | 2 — Ingestion and search (RAG) | Not started. Starts with shared foundations F1–F3; its decisions are still open | [RAG](../specs/RAG.md), [Image Chat](../specs/Image%20Chat.md) §9 |
-| 3 — Live tools and agents | Partly: three agents built; no infrastructure tools on central | [Agent Loop](../specs/Agent%20Loop.md), [agents/](../specs/agents/README.md) |
+| 3 — Live tools and agents | Partly: four agents built (`services`, `github`, `web_search`, `vision`); no infrastructure tools on central | [Agent Loop](../specs/Agent%20Loop.md), [agents/](../specs/agents/README.md) |
 | 4 — Multi-round loop | Partly: the loop runs agents up to 3 decisions; no Blocked states, no approval | [Agent Loop](../specs/Agent%20Loop.md) |
 | 5 — Topology | Not started | — |
 | 6a — Users and roles | Specced, nothing built. Next step 7, ahead of the Library, which needs to know whose files are whose | [Users](../specs/Users.md) |
 | 6b — Login | After the first deploy (Then: Security and Accounts). Not specced | — |
 | 7 — Context compiler | Partly: evidence placement and summarization exist | [Conversations and Chat](../specs/Conversations%20and%20Chat.md) |
-| 8 — Evaluation | A first routing check exists (`decision_test`) | — |
+| 8 — Evaluation | Routing check (`decision_test`) and model-swap eval harness (`evals/model_swap/`) | [Qwen4 Evaluation](../ops/Qwen4%20Evaluation.md) |
 | Monitor, Home, `/logs` | Done (Nov 21 – Dec 1) | [Monitor](../specs/Monitor.md) |
 | MCP Server | Step 1 of 6 | [MCP Server](../specs/MCP%20Server.md) |
-| Image Chat | Steps 1–4 of 5. Step 5 (`vision_agent`) is Next step 2; captions and image search move to Phase 2 | [Image Chat](../specs/Image%20Chat.md) |
-| **Pages (minimal slice)** | **Next step 3.** Stub spec, nothing built | [Pages](../specs/Pages.md) |
+| Image Chat | Done, steps 1–5 (Dec 6). Captions and image search move to Phase 2 | [Image Chat](../specs/Image%20Chat.md) |
+| Playground | Done, v1 & v2 offline previews (Dec 9) | [Playground](../specs/Playground.md) |
+| **Pages (living topics)** | **Next step 3.** Vision + architecture draft (Dec 9); replaces Dec 8 CRUD stub | [Pages](../specs/Pages.md) |
 | Library (images and files) | Next step 8. Design pass not done | [Library Service](../specs/Library%20Service.md) |
 | Connectors, Errands, Observability Agent | Specced; Connectors step 1 only | [Connectors](../specs/Connectors.md), [Errands](../specs/Errands.md), [Observability Agent](../specs/agents/Observability%20Agent.md) |
+| Tasks (productivity) | Concept, Dec 6. Phases A–D; not on the near-term track | [Tasks](../specs/Tasks.md) |
 
 ## Next: Pages, RAG, Images and Files
 
-The near-term order as of Dec 8, 2026. Each step lists what it waits on.
+The near-term order (reordered Dec 8, updated Dec 9, 2026). Each step lists what it waits on.
 
 | # | Step | Waits on | Where |
 |---|---|---|---|
-| 1 | **Fix now, the small part**: the llama-server key (#1) and no `changeme` (#11) | Nothing | [Security Cleanup](../ops/Security%20Cleanup.md), Fix now below |
-| 2 | **Image Chat step 5**: `vision_agent` with `look_at_image` | Nothing | [Image Chat](../specs/Image%20Chat.md), Image Chat track below |
-| 3 | **Pages, minimal slice** (P1–P4): pages as markdown, "Make this a page", "Add to page", Page \| Conversations tabs | Nothing | [Pages](../specs/Pages.md) |
+| 1 | ~~**Fix now, the small part**~~ (done Dec 6): the llama-server key (#1) and no `changeme` (#11) | Done | [Security Cleanup](../ops/Security%20Cleanup.md), Fix now below |
+| 2 | ~~**Image Chat step 5**~~ (done Dec 6): `vision_agent` with `look_at_image` + lightbox notes | Done | [Image Chat](../specs/Image%20Chat.md), Image Chat track below |
+| 3 | **Pages (living topics)** (Slices 1–3): structured topic spine, Topic Field, Working Table with typed View Primitives, World Digest + async tending | Nothing | [Pages](../specs/Pages.md) |
 | 4 | **Phase 2 foundations** F1–F3: background jobs behind a chat-first queue, the embed server and model, Postgres and Qdrant kept in step on delete | The embed server back on central | Phase 2 below |
 | 5 | **`search_docs`** (RAG): documents in, hybrid search as a `docs_agent` | Step 4; Decisions to Lock First | [RAG](../specs/RAG.md), Phase 2 below |
 | 6 | **Chat image captions and image search** | Step 4 (F1, F2) | [Image Chat](../specs/Image%20Chat.md) §9 |
@@ -66,12 +68,12 @@ The rest of the original near-term track, in this order. Fix now #1 and #11 move
 
 ### 1. Fix now
 
-From [Security Cleanup](../ops/Security%20Cleanup.md). Re-tested Dec 1, 2026 against `100.91.166.111:8081`: no key and a wrong key both still get 200 on `/health`, `/v1/models`, `/props` and a chat completion.
+From [Security Cleanup](../ops/Security%20Cleanup.md). Key enforcement (#1) and `changeme`/blank-secret refusal (#11) landed Dec 6, 2026; LAN check, Postgres app role, and the remaining Baseline "Change now" flags remain.
 
-- [ ] **#1 llama-server key.** Generate a real key; `--api-key ${LLM_API_KEY}` on central's llama-server with the value in a mode-600 `.env`; the same value in each dev machine's `.env.local` (still `changeme` today); a wrong key gets 401 and `/api/health` still shows `"llm":"ok"`. Apply with the rest of [LLM Server Baseline](../ops/LLM%20Server%20Baseline.md) "Change now" (`-c 32768`, `-ub 1024`, `-fa on`), keeping mmproj for Image Chat
+- [ ] **#1 llama-server key.** Key part done Dec 6, 2026: `LLAMA_API_KEY` in a mode-600 `.env` on central, the same value in the Mac's `.env.local`, wrong/no key gets 401 on `/props` and chat (see Security Cleanup #1). Still to do: the rest of [LLM Server Baseline](../ops/LLM%20Server%20Baseline.md) "Change now" (`-c 32768`, `-ub 1024`, `-fa on`), keeping mmproj for Image Chat
 - [ ] **#2 / #10 LAN exposure.** The compose port is already bound to the Tailscale IP ([LLM Server Baseline](../ops/LLM%20Server%20Baseline.md) "Initial State"), so `--host 0.0.0.0` inside the container likely isn't reachable from the LAN. Verify rather than change: from a LAN-only device (phone with Tailscale off, on home Wi-Fi), 5432, 6333, 8081, 8083 and 8084 on central's LAN IP all refuse
 - [ ] **#9 Postgres app role.** A `virgil` role owning only the `virgil` database (and `virgil_dev`, step 3), used by `DATABASE_URL`; the superuser kept for admin and, if needed, migrations
-- [ ] **#11 `changeme`.** Templates (`.env.example`, `.env.local.example`) get empty values; the backend refuses to start if a secret equals `changeme`
+- [x] **#11 `changeme`.** Done Dec 6, 2026. Templates (`.env.example`, `.env.local.example`) get empty values; the backend refuses to start if a secret equals `changeme`
 - [x] **#12 Pinned backend dependencies**: done Nov 30, 2026 (`ac26333`, Bugs and Issues B6)
 - [ ] **#13 SSH host key** for central verified and trusted on the Mac, before `deploy.sh` depends on `ssh central`
 
@@ -95,7 +97,7 @@ Decided elsewhere since Sep 22, and no longer open: the orchestrator calls agent
 **State lives only on the server:**
 
 - [x] Postgres + Qdrant via Docker Compose on central, ports bound to the Tailscale IP (`~/homelab/virgil/docker-compose.yml`)
-- [x] `llm` llama-server in its own compose file (`~/homelab/llama-server`), Qwen3.6-35B-A3B Q4\_K\_M, `-ngl 99 --n-cpu-moe 20`, port bound to the Tailscale IP. **`--api-key` is not applied** (Fix now #1)
+- [x] `llm` llama-server in its own compose file (`~/homelab/llama-server`), Qwen3.6-35B-A3B Q4\_K\_M, `-ngl 99 --n-cpu-moe 20`, port bound to the Tailscale IP. API key enforced since Dec 6, 2026 (`LLAMA_API_KEY` in its `.env`; Fix now #1)
 - [ ] `embed` llama-server on 8083 (`--embedding -ngl 0`). It was up once and hasn't come back since central froze on Oct 15 ([Central Idle Freeze](../ops/Central%20Idle%20Freeze.md)); it also needs to start on boot. Needed only for Phase 2
 - [x] SearXNG on 8084, bound to the Tailscale IP (Nov 9, for the web search agent)
 - [ ] UFW and LAN checks for every Virgil port: Fix now #2 / #10
@@ -318,7 +320,7 @@ Design: [MCP Server](../specs/MCP%20Server.md). Lets Claude Code use Virgil's to
 - [ ] Step 6: on central behind Tailscale Serve (with the first deploy)
 - [ ] Stage 2, per-user tokens: after Phase 6b. Stage 3, public: not scheduled; needs all of Security Cleanup plus OAuth
 
-### Image Chat — in progress
+### Image Chat — steps 1–5 done
 
 Design: [Image Chat](../specs/Image%20Chat.md), [Vision Agent](../specs/agents/Vision%20Agent.md). Needs llama-server's vision projector kept loaded ([LLM Server Baseline](../ops/LLM%20Server%20Baseline.md)).
 
@@ -326,11 +328,12 @@ Design: [Image Chat](../specs/Image%20Chat.md), [Vision Agent](../specs/agents/V
 - [x] Step 2 (Dec 1): `attachments` table (`fe624c05a2cc`), `POST` / `GET /api/attachments`, resizing and metadata stripping, startup cleanup
 - [x] Step 3 (Dec 3): `attachment_ids` on `POST /api/chat`, image parts in the prompt, references for older images, exact counting. Two decision-call behaviors left open (Image Chat Q7, Q8)
 - [x] Step 4 (Dec 3): the composer, chips, thumbnails, lightbox. "What's known" in `alt` and the lightbox waits for step 5
-- [ ] Step 5: `vision_agent` with `look_at_image`, answers kept as notes on the attachment
+- [x] Step 5 (Dec 6): `vision_agent` with `look_at_image`, answers kept as notes on the attachment (`7738afabb6bd`); two decision rules for when to look ([Vision Agent](../specs/agents/Vision%20Agent.md) §6.1)
+- [x] "What's known" in the frontend (Dec 6): notes as `alt` text and in the lightbox (Image Chat §6)
 
 - [ ] After step 5: `screenshot_page` for `web_search_agent`, a headless browser behind the homelab guard, reusing `look_at_image` ([Web Search Agent](../specs/agents/Web%20Search%20Agent.md) §11)
 
-Usable once steps 3–5 are done, with nothing from Phase 2. Step 5 is Next step 2. Captions, image search and "save to library" are built on Phase 2's foundations (below; Image Chat §9).
+Steps 1–5 are done (Dec 6), usable with nothing from Phase 2. Captions, image search and "save to library" are built on Phase 2's foundations (below; Image Chat §9).
 
 ### Connectors, Errands, Observability Agent — specced
 
@@ -340,7 +343,7 @@ Usable once steps 3–5 are done, with nothing from Phase 2. Step 5 is Next step
 
 ### Frontend look
 
-[Paper and Key](../specs/Paper%20and%20Key.md) is in force (Nov 4): the reskin, Settings page and chosen backgrounds. It replaces the Virgil Design System and Virgil Hub Style Guide docs (deleted Dec 1, 2026; in git history). [Pages-first — Canvas vs Style Guide](../specs/Pages-first%20%E2%80%94%20Canvas%20vs%20Style%20Guide.md) records the canvas fixes for the pages-first boards; pages themselves aren't built.
+[Paper and Key](../specs/Paper%20and%20Key.md) is in force (Nov 4): the reskin, Settings page and chosen backgrounds. It replaces the Virgil Design System and Virgil Hub Style Guide docs (deleted Dec 1, 2026; in git history). [Pages-first — Canvas vs Style Guide](../archive/Pages-first%20%E2%80%94%20Canvas%20vs%20Style%20Guide.md) (archived Dec 9) recorded the Oct 29 canvas fixes for the older doc-plus-chat-sidebar boards; the current living-topics direction is in [Pages](../specs/Pages.md).
 
 ### Bugs
 
@@ -356,7 +359,7 @@ Don't block the phases on these.
 - **Step away pond**: the step-away view is built (Nov 8, the current background with a summary card); the ASCII pond isn't ([Step Away Pond](../specs/Step%20Away%20Pond.md))
 - **Usage analytics**: `track()`, `POST /api/ui-events`, a `ui_events` table ([Event Log](../specs/Event%20Log.md) §8)
 - **Library extras**: "save to library" on a chat image, opt-in, after the Library itself (Next step 8)
-- **Pages beyond the slice**: a `page_agent` that writes and tends pages, errand results landing on pages (Agent Loop §6, Errands §5), blocks and suggestions ([Pages](../specs/Pages.md) §5)
+- **Pages beyond the initial slices**: full `page_agent` tending and errand findings landing on living topics ([Pages](../specs/Pages.md) Slice 3, Agent Loop §6, Errands §5)
 - **Inference gateway**: an OpenAI-compatible surface for other projects, separate from Virgil's orchestrator
 - **Cross-service observability service**: only once there's more than one producer
 - **Deterministic pre-router** and **distilled routing model**: mined from real `decision_log` and `user_feedback` volume, never built upfront

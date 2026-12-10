@@ -4,7 +4,7 @@ Nov 17, 2026 · @Matthew Herradura
 
 Status: draft, nothing built. The first jobs that aren't chat replies. The examples in §1 are placeholders until real ones replace them (§12); where results go (§5) is the main design choice.
 Depends on: [Users](Users.md) (who an errand runs as, and which agents they may use), [Job Execution](Job%20Execution.md) (jobs, the trigger / job / runner split), the [Agent Loop](Agent%20Loop.md)
-Related: [Connectors](Connectors.md) (the owner's tokens), Agent Loop §6 (`page_agent`) and §9 ("how errands are defined"), Phase 4 in the [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md) (propose → approve → act)
+Related: [Connectors](Connectors.md) (the owner's tokens), [Pages](Pages.md) (living topics and tending), [Agent Loop](Agent%20Loop.md) §6 (`page_agent`) and §9 ("how errands are defined"), Phase 4 in the [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md) (propose → approve → act)
 
 An errand is work Virgil does for one user without a chat open: on a schedule, or when they press Run. It runs as a job, as its owner, with only the agents its owner may use, and leaves its result where the owner will find it.
 
@@ -85,7 +85,7 @@ The main choice. Three options:
 | Option | How | For | Against |
 |---|---|---|---|
 | **A conversation per errand** (proposed) | Each errand owns a conversation. A run appends a short user-side line ("Weekly releases · Mon Nov 23") and the reply | Reuses everything: the chat view, trace, citations, code excerpts, Regenerate. The owner can reply to follow up, with the earlier runs as context | A chat thread isn't the ideal reading view for a report. Summaries will eventually compress old runs |
-| A page per errand | Each run rewrites or appends to a page | What the canvas designs (errand results as pages) | Pages aren't built. `page_agent` doesn't exist |
+| A page / topic per errand | Each run updates a living topic or emits an `unreviewed` ripple ([Pages](Pages.md)) | Matches the living-topics model: findings light up their topic on the Topic Field | Pages aren't built yet ([Pages](Pages.md) Slice 3) |
 | A runs list | Results stored on the run, shown in an Errands view | Simple and separate | A new viewer for content the chat view already renders |
 
 **Proposed: a conversation per errand now, pages later.** It ships with no new viewer, and a follow-up question works for free. When pages exist, `errands` gains an output kind, and the conversation stays as the run log.
@@ -154,7 +154,7 @@ Steps 1–3 are worth doing even before the Users spec's roles exist: with one u
 ## 12. Open questions
 
 - **Real examples.** Two or three errands the owner would actually want, to replace §1's placeholders. They decide whether the conversation view (§5) is good enough.
-- **Pages:** when they exist, does an errand rewrite one page each run (a living report) or add one per run?
+- **Pages:** when [Pages](Pages.md) exist (Slice 3), should an errand update a living topic's view/state directly or land as an `unreviewed` blue surface / ripple?
 - **Context in the errand's conversation:** should a run see earlier runs ("what's new since last week"), or start clean each time? Seeing them is free with a conversation, but grows the prompt until summarizing kicks in.
 - **Timezone:** per errand, or from the user's preferences (Users §11)?
 - **Notifications outside Virgil:** push to a phone, or email, once unread in the sidebar isn't enough.

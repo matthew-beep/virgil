@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 
 import type { DecisionStep, ToolStep, TurnStep } from "@/hooks/useChat";
 
-import { liveLabel, liveOrb } from "./liveLabel";
+import { agentName, liveLabel, liveOrb } from "./liveLabel";
 import Orb from "./Orb";
 import "./TurnTrace.css";
 
@@ -45,7 +45,7 @@ export default function TurnTrace({
   const modelLoop = new Set(
     steps.flatMap((s) => (s.kind === "decision" && s.decision.agent ? [s.decision.agent] : [])),
   );
-  const summary = agents.length ? `Checked ${agents.join(", ")} ·` : "Planned in";
+  const summary = agents.length ? `Checked ${agents.map(agentName).join(", ")} ·` : "Planned in";
 
   return (
     <div className={`trace${open ? " open" : ""}`}>

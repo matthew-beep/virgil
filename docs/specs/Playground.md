@@ -34,7 +34,7 @@ Compile in the page, not the iframe. Serve a fixed set of libraries from Virgil 
 
 - esbuild, ESM, code splitting, minified, into `frontend/public/playground-runtime/`. Splitting puts React in one shared chunk, so `recharts` and the component use the same copy.
 - React is CommonJS, and esbuild can't turn `export *` of a CommonJS module into named exports. The script writes a small entry for each React module that lists its exports by reading `Object.keys(require("react"))` at build time.
-- `lucide-react` and `recharts` ship ESM, so their entries are just `export * from "…"`.
+- `recharts` ships ESM, so its entry is `export * from "recharts"`. `lucide-react` is wrapped by `frontend/scripts/lucide-runtime.mjs`, which restores brand icons removed in v1 (`Github`, `Linkedin`, `Twitter`, etc.) and exports a default Proxy resolving aliases, single-edit typos, or a neutral fallback so a missing icon never breaks ESM linking.
 - It also copies `@tailwindcss/browser` (Tailwind v4's in-browser build, one classic script) into the same folder.
 - The output is generated, so it's gitignored.
 
@@ -50,7 +50,8 @@ Compile in the page, not the iframe. Serve a fixed set of libraries from Virgil 
 
 1. **sucrase** with `transforms: ["typescript", "jsx"]`, `jsxRuntime: "automatic"`, `production: true`. It keeps the ESM imports and adds `react/jsx-runtime`. A syntax error throws with a line and column; it's shown in the preview pane, and the iframe isn't built at all.
 2. **es-module-lexer** parses the output (it parses JS, not JSX, so it runs after sucrase). For each import, by its exact position:
-   - `react`, `react-dom`, `react-dom/client`, `react/jsx-runtime`, `lucide-react`, `recharts`: left alone. The import map resolves them.
+   - `lucide-react` (and `lucide-react/icons/*`): static imports are rewritten to read through `lucide-react`'s default Proxy (`lucide-runtime.mjs`) so missing/renamed/typo'd icon names never fail ESM linking.
+   - `react`, `react-dom`, `react-dom/client`, `react/jsx-runtime`, `recharts`: left alone. The import map resolves them.
    - Ending in `.css`: the whole statement is removed. Tailwind already covers styling.
    - Relative (`./Button`): error "Only one file is supported."
    - Any other package: error "`date-fns` isn't available. Available: react, lucide-react, recharts."
@@ -102,6 +103,7 @@ When the preview shows an error, a **Fix error** button appears next to it. Stil
 | File | Change |
 |---|---|
 | `frontend/scripts/build-playground-runtime.mjs` | New: esbuild bundle and Tailwind copy (§4) |
+| `frontend/scripts/lucide-runtime.mjs` | New: `lucide-react` Proxy wrapper with restored brand icons, aliases, typo matching, and fallback (§4) |
 | `frontend/package.json` | Dependencies; `predev`/`prebuild` scripts |
 | `.gitignore` | `frontend/public/playground-runtime/` |
 | `frontend/next.config.ts` | CORS header for the runtime folder |

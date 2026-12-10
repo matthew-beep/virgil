@@ -35,33 +35,33 @@ export default function HomeTurns({ query, feed }: { query: UseQueryResult<Turn[
   const groups = group(query.data ?? []);
   const shown = groups.slice(0, SHOWN);
   const running = groups.filter((g) => g.turns.some((t) => t.status === "running")).length;
-  const turns = shown.reduce((n, g) => n + g.turns.length, 0);
   // Conversations with a turn that finished since you looked (Monitor §13.1).
   const fresh = groups.filter((g) => g.turns.some((t) => !t.seen)).length;
   const markSeen = useMarkSeen();
   return (
     <section className="section home-turns" aria-labelledby="turns">
-      <div className="section-head">
-        <h2 className="section-title" id="turns">
-          Latest
-        </h2>
-        <span className="home-turns-side">
-          <span className="status-line">
-            {running ? `${running} RUNNING` : shown.length ? `${count(shown.length, "CONVERSATION")} · ${count(turns, "TURN")}` : ""}
-            {fresh ? ` · ${fresh} NEW` : ""}
-          </span>
+      <Rise className="card home-turns-card">
+        <div className="card-head">
+          <div className="card-head-text">
+            <h2 className="card-title" id="turns">
+              Latest
+            </h2>
+            {(running > 0 || fresh > 0) && (
+              <span className="card-sub">
+                {[running && `${running} running`, fresh && `${fresh} new since you looked`].filter(Boolean).join(" · ")}
+              </span>
+            )}
+          </div>
           {fresh > 0 && (
             <button type="button" className="home-turns-seen" onClick={() => markSeen({ all: true })}>
               Mark all seen
             </button>
           )}
-        </span>
-      </div>
-      <Rise className="card home-turns-card">
+        </div>
         {query.isPending ? (
-          <p className="server-empty">Loading turns…</p>
+          <p className="server-empty home-turns-empty">Loading turns…</p>
         ) : query.isError ? (
-          <p className="server-empty">Couldn&apos;t load turns: {query.error.message}</p>
+          <p className="server-empty home-turns-empty">Couldn&apos;t load turns: {query.error.message}</p>
         ) : shown.length ? (
           <ol className="home-turn-list">
             {shown.map((g) => (
@@ -71,7 +71,7 @@ export default function HomeTurns({ query, feed }: { query: UseQueryResult<Turn[
             ))}
           </ol>
         ) : (
-          <p className="server-empty">No turns yet.</p>
+          <p className="server-empty home-turns-empty">No turns yet.</p>
         )}
       </Rise>
     </section>
@@ -214,8 +214,4 @@ function pipTone(t: Turn, conversationId: string | null): string {
   if (t.status === "error" || t.status === "cancelled") return "attention";
   if (turnFailures(t)) return "carried";
   return conversationId ? "done" : "";
-}
-
-function count(n: number, one: string): string {
-  return `${n} ${one}${n === 1 ? "" : "S"}`;
 }

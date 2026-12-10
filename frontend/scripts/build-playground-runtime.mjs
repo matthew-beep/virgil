@@ -36,8 +36,9 @@ const entries = {
   "jsx-runtime": commonJsEntry("react/jsx-runtime"),
   "react-dom": commonJsEntry("react-dom"),
   "react-dom-client": commonJsEntry("react-dom/client"),
-  // These ship ESM.
-  "lucide-react": `export * from "lucide-react";`,
+  // Wrapped so v0 brand icons, typos, and invented names resolve instead of
+  // failing ESM linking (scripts/lucide-runtime.mjs).
+  "lucide-react": `export * from ${JSON.stringify(join(root, "scripts", "lucide-runtime.mjs"))};\nexport { default } from ${JSON.stringify(join(root, "scripts", "lucide-runtime.mjs"))};`,
   recharts: `export * from "recharts";`,
 };
 

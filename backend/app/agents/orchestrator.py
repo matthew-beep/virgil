@@ -108,6 +108,14 @@ Rules:
   a question about its code, in the repo {{owner}}/virgil: ask
   github_agent. Never answer it from memory or from earlier in the
   conversation; the code changes.
+- A detail of an image the user sent (text, a number, a label, a model,
+  a date, something in it), when the image is marked "not shown" and
+  neither the conversation nor what's Known about it says it: ask
+  vision_agent, naming the image's id (img_…). The image is the source,
+  so this comes before the web rule below: a version, model or date
+  printed on the user's image is read from the image, not looked up.
+  When the question compares or covers two images, name both ids in the
+  one query.
 - Anything that may have changed since you were trained (news, releases,
   versions, prices, current docs) needs web_search_agent. Never answer it
   from memory.

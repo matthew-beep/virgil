@@ -28,6 +28,11 @@ job_id: ContextVar[str | None] = ContextVar("job_id", default=None)
 # runs in the middleware's own task, so the middleware sees it afterwards, and a
 # job started from the request copies it. None before auth runs.
 user_id: ContextVar[UUID | None] = ContextVar("user_id", default=None)
+# Set by run_turn (app/turns.py), in the reply job's task, so a tool can tell
+# which conversation it's answering for. Tools that read the conversation's own
+# data (look_at_image) take their scope from here and from user_id, never from
+# their arguments. None outside a turn.
+conversation_id: ContextVar[UUID | None] = ContextVar("conversation_id", default=None)
 # Set by monitor.subscribe, in the task that reads and sends a monitor stream.
 # Lines logged there, such as asyncio's warning for a send to a closed socket,
 # never go back to the live streams: they'd feed the stream that caused them

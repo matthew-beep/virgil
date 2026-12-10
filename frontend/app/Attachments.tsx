@@ -49,7 +49,7 @@ export function MessageImages({ images }: { images: ShownImage[] }) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={image.src}
-              alt=""
+              alt={image.known.join("; ")}
               width={image.width}
               height={image.height}
               style={{ aspectRatio: `${image.width} / ${image.height}` }}
@@ -64,7 +64,8 @@ export function MessageImages({ images }: { images: ShownImage[] }) {
   );
 }
 
-// One image at full size over a dim backdrop. Escape, the backdrop or ✕ closes it.
+// One image at full size over a dim backdrop, with what Virgil has looked at
+// in it underneath: what later turns work from. Escape, the backdrop or ✕ closes it.
 function Lightbox({ image, onClose }: { image: ShownImage | null; onClose: () => void }) {
   return (
     <Dialog.Root open={!!image} onOpenChange={(open) => !open && onClose()}>
@@ -73,8 +74,20 @@ function Lightbox({ image, onClose }: { image: ShownImage | null; onClose: () =>
         <Dialog.Popup className="lightbox">
           <Dialog.Title className="visually-hidden">Image</Dialog.Title>
           {image && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={image.src} alt="" width={image.width} height={image.height} />
+            <figure className="lightbox-figure">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={image.src} alt={image.known.join("; ")} width={image.width} height={image.height} />
+              {image.known.length > 0 && (
+                <figcaption className="lightbox-known">
+                  <span className="status-line">What Virgil has looked at</span>
+                  <ul>
+                    {image.known.map((line, i) => (
+                      <li key={i}>{line}</li>
+                    ))}
+                  </ul>
+                </figcaption>
+              )}
+            </figure>
           )}
           <Dialog.Close className="btn lightbox-close" aria-label="Close">
             ✕

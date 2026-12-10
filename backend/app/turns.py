@@ -22,7 +22,7 @@ import openai
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
-from app import attachments, context, jobs, llm, vision
+from app import attachments, context, jobs, llm, request_context, vision
 from app.api.conversations import get_owned_conversation
 from app.config import get_settings
 from app.context import SYSTEM_PROMPT
@@ -183,6 +183,9 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
     # True once the reply has been dealt with: saved, reported empty, or kept
     # as cut short. Reaching `finally` without it means the reply was cut short.
     settled = False
+    # For tools that read this conversation's own data (look_at_image). The job
+    # runs in its own task, so this stays with this turn.
+    request_context.conversation_id.set(turn.conversation_id)
     try:
         # Pre-request check (§4.4): the exact count decides.
         prompt = await context.load_prompt(turn.conversation_id)

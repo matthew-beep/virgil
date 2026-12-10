@@ -6,12 +6,19 @@ eventually runs on central itself, it'll use .env instead (Docker service names)
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Self
+from urllib.parse import urlsplit
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/config.py -> parents[2] is the repo root. Resolving it this way means
 # `fastapi dev` finds the file no matter which directory it's launched from.
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+# The old template placeholder (docs/ops/"Security Cleanup.md" #11). Refused anywhere
+# in the settings so a half-filled .env.local can't run with a guessable secret.
+PLACEHOLDER = "changeme"
 
 
 class Settings(BaseSettings):
@@ -20,17 +27,19 @@ class Settings(BaseSettings):
         # .env.local also holds DATABASE_URL, QDRANT_URL, etc. for later phases —
         # ignore anything this pass doesn't declare instead of erroring on it.
         extra="ignore",
+        # A config error must never print the values it was given: they include secrets.
+        hide_input_in_errors=True,
     )
 
     # llama-server base URL, without the /v1 suffix (e.g. http://100.91.166.111:8081).
     llm_url: str
-    # Sent as a Bearer token. llama-server ignores it until it's started with --api-key.
+    # Sent as a Bearer token; must match LLAMA_API_KEY on central. Required.
     llm_api_key: str = ""
 
     # postgresql://user:password@host:5432/virgil
     database_url: str
     # Qdrant base URL (e.g. http://100.91.166.111:6333) and the key set on central
-    # via QDRANT__SERVICE__API_KEY.
+    # via QDRANT__SERVICE__API_KEY. Required.
     qdrant_url: str
     qdrant_api_key: str = ""
 
@@ -73,6 +82,41 @@ class Settings(BaseSettings):
     summary_max_tokens: int = 1024
     # On thinking turns, the room the thinking budget leaves for the answer (§4.3).
     thinking_answer_allowance: int = 2048
+
+    @model_validator(mode="after")
+    def _check_secrets(self) -> Self:
+        """Refuse to start with a missing or placeholder secret.
+
+        Without this, a blank or `changeme` LLM key passes /api/health and only
+        fails later, as a 401 on the first chat.
+        """
+        required = {
+            "LLM_API_KEY": self.llm_api_key,
+            "QDRANT_API_KEY": self.qdrant_api_key,
+            "the password in DATABASE_URL": urlsplit(self.database_url).password or "",
+        }
+        problems = [f"{name} is empty" for name, value in required.items() if not value.strip()]
+        problems += [
+            f"{name} is the placeholder '{PLACEHOLDER}'"
+            for name, value in required.items()
+            if value.strip().lower() == PLACEHOLDER
+        ]
+        # Anything else (GITHUB_TOKEN, ...) may be blank, but never the placeholder.
+        problems += [
+            f"{name.upper()} is the placeholder '{PLACEHOLDER}'"
+            for name, value in self.model_dump().items()
+            if name not in {"llm_api_key", "qdrant_api_key", "database_url"}
+            and isinstance(value, str)
+            and value.strip().lower() == PLACEHOLDER
+        ]
+        if problems:
+            raise ValueError(
+                "Fix .env.local before starting: "
+                + "; ".join(problems)
+                + ". Real values live on central (docs/ops/\"Dev Machine Setup.md\", "
+                "\"Where secrets live\")."
+            )
+        return self
 
 
 @lru_cache

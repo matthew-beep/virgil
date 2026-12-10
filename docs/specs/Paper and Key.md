@@ -4,7 +4,7 @@ Nov 4, 2026 · @Matthew Herradura
 
 Status: in force. Replaces the Virgil Hub Style Guide and Virgil Design System docs (deleted Dec 1, 2026; in git history) for how the frontend looks.
 Source design: *Paper & Key, refined* (https://claude.ai/artifact/5QAacec2YCHVDYRAGyyEh5), boards `SystemRefined` for the rules and `PKDark` (row 7a) for exact sizes.
-Related: [Frontend Architecture](Frontend%20Architecture.md)
+Related: [Frontend Architecture](Frontend%20Architecture.md), [Pages](Pages.md)
 
 Warm glass over a background you choose. Calm by default; things move when something changes.
 
@@ -43,11 +43,11 @@ Layers, bottom to top: art, main container (`.stage`), side glass (`.sidebar`), 
 | Theme has a System option; no Your image, Step away or Leaves move in Settings | System already existed. The others aren't built; "Background moves" stands in for Leaves move. |
 | The account menu has Settings and a theme switch only | Switch user, Devices, Step away and Sign out have nothing behind them yet. |
 | Conversation list stays in the sidebar, no Ask Virgil panel | There are no pages for a panel to sit beside yet. |
-| The topic ring shows recent conversations, labelled "Recent" | There's no topics data. Height is recency, and blue marks activity in the last day. |
+| The topic ring shows recent conversations, labelled "Recent" | Placeholder until [Pages](Pages.md) Slice 2 replaces it with the Topic Field. Height is recency, and blue marks activity in the last day. |
 
 ## 4. Not built yet
 
-The design also covers these; they wait for what they depend on: Step away, the ASCII tree and uploads, Workshop, pages, errands, Needs you, Ask Virgil panel and launcher, toast, responsive sidebar.
+The design also covers these; they wait for what they depend on: Step away, the ASCII tree and uploads, Workshop, living pages / Topic Field ([Pages](Pages.md)), errands, Needs you, toast, responsive sidebar.
 
 ## 5. Tokens
 
