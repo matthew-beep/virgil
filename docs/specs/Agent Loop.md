@@ -207,11 +207,13 @@ A proposal for grouping the tools the docs already plan. Nothing here is built, 
 | `github_agent` | Model loop | `list_repos`, `get_repo`, `get_tree`, `get_file`, `search_code`, `list_commits`, `get_commit`, `compare` | Ported from the `agents` repo; spec in [GitHub Agent](agents/GitHub%20Agent.md) |
 | `web_search_agent` | Model loop | `web_search`, `fetch_page` | Spec in [Web Search Agent](agents/Web%20Search%20Agent.md) |
 | `page_agent` | Model loop, on-demand + background tending | `list_topics`, `read_topic`, `propose_update`, `link_topics` | Spec in [Pages](Pages.md) |
+| `coding_agent` | Model loop (or fixed generator with artifact tools) | `create_artifact`, `update_artifact`, `read_artifact` (+ `ui_action` to open on the main stage) | Spec in [Playground](Playground.md) §12 & [Pages](Pages.md) §7 |
 
 - **Only agents that change things get tools that change things.** Keeping `restart_container` off every other list is the main safety rule, and the lists enforce it.
 - **Fetched web text is data, never instructions.** A page can be written to manipulate the model, so `web_search_agent` gets no tools that change anything, and its findings can't make `fix_agent` act without approval.
 - **`page_agent` bridges and tends topics** ([Pages](Pages.md)): on the hot path, the orchestrator calls `read_topic` when the World Digest prefix flags a cross-topic collision; on the cold path, a debounced `tend` job proposes decisions, filing offers and cross-topic impact edges asynchronously, yielding to interactive chat.
-- **Agents can feed each other.** "Make me a page on transformers" could be a research job where `web_search_agent` and `docs_agent` gather sources and `page_agent` writes from their findings.
+- **`coding_agent` turns chat research into saved UI & code artifacts** ([Playground](Playground.md) §12): generates or updates single-file React/HTML/SVG/Markdown widgets and standalone code files in Postgres (`artifacts`), streams live into the split-pane stage via `artifact_*` and `ui_action` SSE events, and returns short findings so chat scrollback and the context window stay clean.
+- **Agents can feed each other.** "Make me a page on transformers" or "look up Qwen4 VRAM numbers and build me an interactive calculator" chains research (`web_search_agent`, `github_agent`, `docs_agent`) on decision 1 into `page_agent` or `coding_agent` on decision 2.
 
 ### 6.1 Several agents in one turn
 

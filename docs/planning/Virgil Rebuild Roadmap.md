@@ -24,8 +24,8 @@ Build-order roadmap for the Virgil rebuild: the agent framework (`agents` repo) 
 | Monitor, Home, `/logs` | Done (Nov 21 – Dec 1) | [Monitor](../specs/Monitor.md) |
 | MCP Server | Step 1 of 6 | [MCP Server](../specs/MCP%20Server.md) |
 | Image Chat | Done, steps 1–5 (Dec 6). Captions and image search move to Phase 2 | [Image Chat](../specs/Image%20Chat.md) |
-| Playground | Done, v1 & v2 offline previews (Dec 9) | [Playground](../specs/Playground.md) |
-| **Pages (living topics)** | **Next step 3.** Vision + architecture draft (Dec 9); replaces Dec 8 CRUD stub | [Pages](../specs/Pages.md) |
+| Playground | Done, v1 & v2 offline previews (Dec 9); v3 planned: saved versioned `artifacts`, `coding_agent` & split-pane stage (Dec 10) | [Playground](../specs/Playground.md) |
+| **Pages (living topics)** | **Next step 3.** Vision + architecture draft (Dec 9–10): persistent side chat widget with `ui_action` steering, hybrid typed primitives + saved artifacts | [Pages](../specs/Pages.md) |
 | Library (images and files) | Next step 8. Design pass not done | [Library Service](../specs/Library%20Service.md) |
 | Connectors, Errands, Observability Agent | Specced; Connectors step 1 only | [Connectors](../specs/Connectors.md), [Errands](../specs/Errands.md), [Observability Agent](../specs/agents/Observability%20Agent.md) |
 | Tasks (productivity) | Concept, Dec 6. Phases A–D; not on the near-term track | [Tasks](../specs/Tasks.md) |
@@ -38,7 +38,7 @@ The near-term order (reordered Dec 8, updated Dec 9, 2026). Each step lists what
 |---|---|---|---|
 | 1 | ~~**Fix now, the small part**~~ (done Dec 6): the llama-server key (#1) and no `changeme` (#11) | Done | [Security Cleanup](../ops/Security%20Cleanup.md), Fix now below |
 | 2 | ~~**Image Chat step 5**~~ (done Dec 6): `vision_agent` with `look_at_image` + lightbox notes | Done | [Image Chat](../specs/Image%20Chat.md), Image Chat track below |
-| 3 | **Pages (living topics)** (Slices 1–3): structured topic spine, Topic Field, Working Table with typed View Primitives, World Digest + async tending | Nothing | [Pages](../specs/Pages.md) |
+| 3 | **Pages (living topics)** (Slices 1–3): structured topic spine, Topic Field, Working Table with hybrid View Primitives + saved Playground artifacts (`coding_agent`), persistent side chat widget (`ui_action` steering), World Digest + async tending | Nothing | [Pages](../specs/Pages.md), [Playground](../specs/Playground.md) §12 |
 | 4 | **Phase 2 foundations** F1–F3: background jobs behind a chat-first queue, the embed server and model, Postgres and Qdrant kept in step on delete | The embed server back on central | Phase 2 below |
 | 5 | **`search_docs`** (RAG): documents in, hybrid search as a `docs_agent` | Step 4; Decisions to Lock First | [RAG](../specs/RAG.md), Phase 2 below |
 | 6 | **Chat image captions and image search** | Step 4 (F1, F2) | [Image Chat](../specs/Image%20Chat.md) §9 |

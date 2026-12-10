@@ -1,9 +1,9 @@
 # Playground
 
-Dec 9, 2026 · @Matthew Herradura
+Dec 9, 2026 (updated Dec 10, 2026) · @Matthew Herradura
 
-Status: v1 (PR #7) and **v2: offline previews** (§3–§10) built. `/playground` is linked from the sidebar and compiles React previews in the page against a local runtime bundled from `node_modules`. Open questions are in §11.
-Related: [Frontend Architecture](Frontend%20Architecture.md), [Paper and Key](Paper%20and%20Key.md)
+Status: v1 (PR #7) and **v2: offline previews** (§3–§10) built. `/playground` is linked from the sidebar and compiles React previews in the page against a local runtime bundled from `node_modules`. **v3: Saved Artifacts, `coding_agent` & Split-Pane Stage** (§12) drafted Dec 10, 2026 — not built. Open questions are in §13.
+Related: [Frontend Architecture](Frontend%20Architecture.md), [Paper and Key](Paper%20and%20Key.md), [Pages](Pages.md), [Agent Loop](Agent%20Loop.md), [Image Chat](Image%20Chat.md)
 
 A test bench for code generation: one prompt in, one file out, rendered next to the raw output. Nothing is saved. It exists to learn how well the local model writes UI code before artifacts come to the main chat.
 
@@ -42,7 +42,7 @@ Compile in the page, not the iframe. Serve a fixed set of libraries from Virgil 
 
 **New dependencies (dev only):** `esbuild`, `lucide-react`, `recharts`, `@tailwindcss/browser`. **App dependencies:** `sucrase` and `es-module-lexer` (§5), loaded only on `/playground` via dynamic `import()`.
 
-**Sizes:** ~2.1 MB for the whole runtime, most of it `lucide-react` (every icon) and `recharts`. It's local and cached after the first preview. If `lucide-react` turns out to be too big, ship it per-icon instead (§11).
+**Sizes:** ~2.1 MB for the whole runtime, most of it `lucide-react` (every icon) and `recharts`. It's local and cached after the first preview. If `lucide-react` turns out to be too big, ship it per-icon instead (§12).
 
 ## 5. Compiling: sucrase + es-module-lexer, in the page
 
@@ -125,9 +125,65 @@ Same headless-Chrome harness as v1 (a parent page holding the sandboxed iframe, 
 - **Fix error** end to end against llama-server with a deliberately broken prompt.
 - `npx tsc --noEmit`, and a backend import check.
 
-## 11. Open questions
+## 11. Adding a library (e.g. `three`)
 
-- **More libraries?** `d3`, `three` and `framer-motion` are the usual next candidates. Each adds size, and each is one line in the build script plus one in the prompt.
+Every library offered to generated React code lives in four places that have to stay in sync:
+
+1. **Install as a devDependency** in `frontend/` (`npm --prefix frontend install -D <pkg>`). Runtime libraries are only needed at build time for esbuild.
+2. **Add an entry** in `frontend/scripts/build-playground-runtime.mjs`: `export * from "<pkg>";` for ESM packages, or `commonJsEntry("<pkg>")` for CommonJS. With `splitting: true`, sub-entries (like addons) share the core chunk automatically.
+3. **Allow and map it** in `frontend/app/playground/previewFrame.ts`: add each import specifier to `LIBRARIES` (pointing at its file in `/playground-runtime/`) and add the package name to `OFFERED`.
+4. **Tell the model** in `backend/app/api/playground.py`: add it to `PLAYGROUND_LIBRARIES` (which feeds `PLAYGROUND_PROMPT`).
+
+Then rebuild `frontend/public/playground-runtime/` with `npm --prefix frontend run prebuild` (or restart `npm run dev`).
+
+### Notes for `three` (Three.js)
+
+- **Addons (`OrbitControls`):** models routinely import `OrbitControls` from either `three/addons/controls/OrbitControls.js` or `three/examples/jsm/controls/OrbitControls.js`. Add one shared entry (`"three-orbit-controls": 'export * from "three/examples/jsm/controls/OrbitControls.js";'`) and map both specifiers in `LIBRARIES` to `three-orbit-controls.js`.
+- **Sandbox & CSP:** WebGL and procedural textures (`CanvasTexture`, `DataTexture`) work under the existing `sandbox="allow-scripts"` and CSP with no changes. External `.glb`, HDRI, and image URLs remain blocked by `connect-src 'none'` and `img-src data: blob:`.
+- **React vs HTML:** only React previews get the `<script type="importmap">` today — components mount `THREE.WebGLRenderer` in `useRef`/`useEffect` and dispose on unmount. If plain `html` previews should also `import * as THREE from "three"`, inject the import map into HTML documents too.
+- **Size:** `three` adds ~650 KB minified to the local, cached runtime folder.
+
+## 12. Next (v3): Saved Artifacts, `coding_agent` & Split-Pane Stage
+
+Drafted Dec 10, 2026; nothing built yet. Evolves the stateless `/playground` test bench into the full **chat → research → code/UI generation → saved artifact** pipeline, integrated with [Pages](Pages.md) and [Agent Loop](Agent%20Loop.md).
+
+### 12.1 End-to-end pipeline
+
+1. **Talk in the persistent chat widget** ([Pages](Pages.md) §6): the user asks for an interactive UI, visualization, or standalone code file (e.g. *"look up Qwen4 vs Qwen3.6 VRAM numbers and build me an interactive calculator"*). Each turn carries lightweight viewport context (`active_route`, `active_topic_id`, `active_artifact_id`).
+2. **Research via existing agents:** the orchestrator runs `web_search_agent`, `github_agent`, `services_agent`, or `vision_agent` as needed so code generation works from real researched facts rather than invented placeholder data.
+3. **Generate via `coding_agent`:** on the next orchestrator decision, `coding_agent` runs with `PLAYGROUND_PROMPT`'s runtime constraints plus the gathered evidence (and the active artifact's latest version when iterating):
+   - Streams code live to the main stage over the existing job SSE stream (`artifact_start` / `artifact_delta` / `artifact_done`).
+   - Emits a `ui_action` SSE event (`open_artifact`) so the split-pane stage opens automatically alongside the chat widget.
+   - Saves a versioned row in Postgres and returns short `Findings` (*"Saved `art_42` v1: VRAM Calculator (jsx)"*) so the chat bubble stays concise instead of dumping hundreds of lines of code into scrollback.
+4. **Render, inspect, and iterate:**
+   - **Renderable kinds** (`jsx`, `html`, `svg`, `markdown`) default to the live **Preview** tab using v2's offline `previewFrame.ts` compiler, local runtime, and CSP, with a **Code** tab toggle.
+   - **Code-only kinds** (`python`, `yaml`, `bash`, `sql`, `dockerfile`, etc.) default to the **Code** tab with syntax highlighting, copy/download, and version diffs.
+   - **Fix error** and follow-up edits in chat (*"make the slider go up to 48 GB"*) feed the current artifact (and any compile/runtime error) back to `coding_agent` to save the next version (`v2`, `v3`, …).
+
+### 12.2 Persistence & context hygiene (`artifacts` table)
+
+Generated code lives in its own Postgres `artifacts` table rather than inside `messages.content`:
+
+| Column (sketch) | Role |
+|---|---|
+| `id`, `user_id` | Owner-scoped UUID (`404` for missing or unowned) |
+| `conversation_id`, `message_id`, `topic_id` (nullable) | Provenance back to the turn and optional Living Topic ([Pages](Pages.md) §4) |
+| `parent_id` (nullable self-FK), `version` | Version chain for iterative edits and **Fix error** repairs |
+| `title`, `kind` | Display title and fence/renderer kind (`jsx \| html \| svg \| markdown \| code` + language) |
+| `code` | Full self-contained source text |
+| `created_at` | Creation timestamp |
+
+- **Context-window protection:** keeping code out of `messages.content` preserves the 16k–32k local context window and KV-cache reuse. Older turns carry only a compact reference (`[artifact art_42: "VRAM Calculator" (jsx, v2)]`), following [Image Chat](Image%20Chat.md)'s reference pattern; full source is injected only when `coding_agent` is actively editing or fixing that artifact.
+- **Topic integration:** a Living Topic's `topic_items` (`view_kind = "artifact"`) stores `{ "artifact_id": "…" }` in `payload` instead of duplicating code, so saved artifacts can be pinned onto a Working Table and reopened directly.
+
+### 12.3 Scope boundary
+
+v3's `coding_agent` is a **single-file UI & code artifact generator** running in Playground's offline browser sandbox (`connect-src 'none'`). A multi-file repository coding agent (containerized shell execution, file-tree edits, git branches/PRs, and Phase 4 mutating approvals) is a separate, later scope.
+
+## 13. Open questions
+
+- **More libraries?** `d3`, `three` and `framer-motion` are the usual next candidates. See §11 for the checklist and `three` notes.
 - **`lucide-react` size.** If the full bundle is too heavy, rewrite `import { X } from "lucide-react"` to per-icon files.
 - **HTML and CDNs.** If useful HTML pages keep wanting Chart.js and the like, either offer the local runtime to HTML too or loosen `script-src` for HTML only.
-- **Bringing this to chat.** Everything here (`compile()`, the runtime, the CSP) is what an artifact panel in the main chat would reuse.
+- **Auto-fix vs. manual Fix error.** Whether a client-side `compile()` error from `coding_agent` should auto-trigger one silent repair pass or wait for the user to click **Fix error**.
+- **Standalone `/playground` after v3.** Keep `/playground` as a fast zero-orchestrator scratchpad, or have it save into `artifacts` too (opt-in "Save" button)?
