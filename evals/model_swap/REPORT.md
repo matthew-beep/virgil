@@ -1,8 +1,95 @@
 # Qwen4-35B-A3B vs Qwen3.6-35B-A3B on Virgil's workload
 
-Run Dec 6, 2026 on central (RTX 5060 Ti 16 GB, 93 GB DDR5). Plan, hardware and window 1 tuning: [docs/ops/Qwen4 Evaluation.md](../../docs/ops/Qwen4%20Evaluation.md). Virgil's `LLM_URL` is unchanged: it still points at Qwen3.6 on :8081.
+Run Dec 6, 2026 on central (RTX 5060 Ti 16 GB, 93 GB DDR5). Plan, hardware and window 1 tuning: [docs/ops/Qwen4 Evaluation.md](../../docs/ops/Qwen4%20Evaluation.md).
 
-## Recommendation: wait
+> **Update Dec 10: switched.** Window 3 (Dec 9–10) tested Qwen4 on the **Basalt** engine (NVFP4 pack). It is 3–6× faster than either llama.cpp model and scores at least as well. Virgil now runs it on :8081, so `LLM_URL` is unchanged, and Qwen3.6 on llama.cpp stays one command away. See [Window 3](#window-3-dec-910-basalt-and-llamacpp-tuning). The Dec 6 sections below are kept as they were.
+
+## Window 3 (Dec 9–10): Basalt and llama.cpp tuning
+
+**Decision: switch Virgil to Qwen4-35B-A3B on Basalt, thinking off.** Done Dec 10, 04:4x UTC. `low` for routing is a follow-up (it needs Virgil to send `reasoning_effort`).
+
+### Setup
+- **Basalt** v0.7.2 ([jesdga95/basalt](https://github.com/jesdga95/basalt), MIT).
+  - Container built on central from tag `v0.7.2` (commit `c696074a`) with `BASALT_MODELS=qwen4exp;qwen35moe`. No system packages.
+  - Pack `jesdga/Qwen4-35B-A3B-Basalt` → `Qwen4-35B-A3B-NVFP4.basalt`, revision `4fb875b2`, SHA-256 checked. It has the Dec 7 MTP weights and a DFlash 2 drafter.
+  - Config: 64k context, `kv int8`, `ple-io ram`, `vision dynamic`, DFlash 2 drafter, alias `default`, `--api-key`.
+- **llama.cpp:** build 13043 (`server-cuda13@sha256:9f64fc94…`, includes PR #33702). The Dec 7 MTP weights were grafted into shard 1 with Unsloth's `graft_mtp.py` (SHA-checked); the original is kept as `….gguf.pre-mtp-1207`.
+- **Decision cap:** both Qwen4 runs used Virgil's current decision cap of **800** tokens (raised from 400 on Dec 6, commit `06e5f07`).
+
+### Quality (single calls, same 212 cases, 3 runs)
+
+| Model | Arm | All ok | Routing | Decision JSON | Tool calls parsed / args valid | Median s, decision / agent step |
+|---|---|---|---|---|---|---|
+| Qwen3.6 (llama.cpp, Dec 6) | off_t02 | 97% | 93% | 99% | 100% / 100% | 3.8 / 2.2 |
+| Qwen4 llama.cpp b13043, cap 800 | off_t02 (decisions only, 300) | 94%\* | 95% | 100% | – | 4.3 / – |
+| **Qwen4 Basalt** | **off_t02** | **98%** | 95% | 100% | 100% / 100% | **1.2 / 0.8** |
+| **Qwen4 Basalt** | **low_t02** | **99%** | **99%** | 100% | 100% / 100% | 2.9 / 0.9 |
+
+\* The 8 failures are network timeouts from the outage below. The 292 completed decisions had **0 cut off** at the 800 cap, so the cap fix works.
+
+**Tool-call gate:** on the 14 hand cases, 5 of 5 expected calls were parsed, including parallel calls. No HTTP errors. The image case quoted the screenshot's error exactly.
+
+### Live agent loops (Virgil's real loop and tools, 5 queries × 2 runs)
+
+| | Web: finished | Web: median s | Crashes |
+|---|---|---|---|
+| Qwen3.6 off | 3 / 10 | 38 | 0 |
+| Qwen4 llama.cpp off / low | 7 / 10 · 7 / 10 | 41 · 47 | 0 |
+| **Qwen4 Basalt off / low** | 7 / 10 · 6 / 10 | **14 · 13** | 0 |
+
+**The GitHub loops don't count.** Virgil's GitHub token was rejected (HTTP 401) during the run, so every GitHub tool call failed. To redo after the token is renewed.
+
+### Speed (same prompts, 256 tokens decoded, median, cold)
+
+| Server | Short decode | 14k TTFT | 14k decode | 30k TTFT | 30k decode | VRAM peak |
+|---|---|---|---|---|---|---|
+| Qwen3.6 llama.cpp (16k ctx) | 67.8 | 5.95 s | 62.9 | – | – | ~15 GB |
+| Qwen4 llama.cpp v1.1.1 (Dec 6) | 57.7 | 9.52 s | 53.6 | 21.1 s | 49.5 | 14.6 GB |
+| Qwen4 llama.cpp b13043, same settings | 58.4 | 9.51 s | 54.2 | 20.8 s | 49.8 | 14.6 GB |
+| … `-ub 4096` | 58.4 | **7.28 s** | 54.0 | **16.0 s** | 49.8 | 15.3 GB |
+| … `-ub 8192` | out of VRAM (2.9 GB compute buffer) | | | | | |
+| … `--n-cpu-moe 21` | 59.1 | 9.11 s | 55.2 | 20.3 s | 50.5 | 15.1 GB |
+| … `--n-cpu-moe 24` + `--moe-cache-mib 1024` | 44.0 | 9.50 s | 40.7 | 21.0 s | 39.1 | 14.7 GB |
+| … MTP, `--n-cpu-moe 25`, n-max 2 | 70.2 | 10.3 s | 66.2 | 22.9 s | 65.8 | 14.7 GB |
+| … MTP, `--n-cpu-moe 25`, n-max 3 | 78.8 | 10.3 s | 64.5 | 23.0 s | 58.5 | 14.7 GB |
+| … MTP, `--n-cpu-moe 22`, `-c 32768`, n-max 3 | **90.0** | 9.69 s | **70.5** | 21.4 s | 61.5 | 15.2 GB |
+| **Qwen4 Basalt, DFlash 2** | **361** | **1.45 s** | 151 | **3.02 s** | 163 | 15.1 GB |
+| Qwen4 Basalt, MTP | 246 | 1.44 s | **245** | 3.05 s | 167 | 15.0 GB |
+
+- **Measurement:** Basalt is measured on the client through `/v1/completions` (TTFT to the first token, decode over the tokens after it). llama.cpp uses its server timings, with TTFT on the client for both.
+- **Drafting on Basalt:** the drafter makes decode vary from run to run (145–400 tok/s on DFlash 2).
+- **llama.cpp MTP:** with the new weights, draft acceptance was 52–56% (mean accepted length ~2.6).
+
+**Stability:** Basalt started 5 of 5 times in 15–19 s (3 deliberate cold starts). No errors in its logs.
+
+### Virgil compatibility (checked against `app/llm.py` itself)
+Basalt serves everything Virgil uses:
+- `/props` (`n_ctx`, model), `/apply-template` and `/tokenize`, so prompt counting and B16's fitting work.
+- `timings` in the stream.
+- `chat_template_kwargs.enable_thinking` and `reasoning_budget_tokens`.
+- `json_schema` (grammar-enforced).
+- Tools, with a second round after the result is sent back.
+
+No code change was needed.
+
+### How it's run (on central)
+- `~/homelab/basalt-qwen4/`: compose file (port `100.91.166.111:8081`, `restart: unless-stopped`), `data/dflash2.json` and `data/mtp.json`, and `.env` (chmod 600) with Virgil's `LLM_API_KEY`.
+- `~/bin/llm-switch basalt|qwen36|status`:
+  - Runs a GPU check first, then stops the other server and the Qwen4 test server.
+  - Starts the target and waits for a real chat reply.
+  - Rolls back if the target doesn't answer in 5 minutes.
+  - The first switch took 16 s.
+- Qwen3.6's compose file and model are untouched. A container stopped by hand stays down after a reboot, so the last server switched to is the one that comes back.
+
+### Risks and follow-ups
+- **Maturity.** Basalt is about 2 months old, mostly one developer, with frequent releases and 339 open issues. Watch it for a few days of real use; `llm-switch qwen36` is the way back.
+- **Renew Virgil's GitHub token** (HTTP 401 since about Dec 9; the GitHub agent is broken on any model). Then rerun `live.py q4b` for the GitHub loops.
+- **Routing at `low`:** 99% vs 95%, at 2.9 s vs 1.2 s per decision. It needs Virgil to send `reasoning_effort`.
+- **Pin and update Basalt deliberately.** Rebuild at a new tag and re-check the pack SHA. Keep `basalt:v0.7.2` until a new build passes the gate.
+- **Model name:** the UI shows `default` (Basalt reports the alias). Cosmetic.
+- **Outage during the window:** the dev Mac slept (lid closed) and the window paused for ~21 h with Qwen4 holding the GPU, so Virgil was down. Move windows to central (docs/ops/Scheduled Evals.md).
+
+## Recommendation (Dec 6): wait
 
 Qwen4 routes at least as well as Qwen3.6, but switching today would make Virgil worse:
 

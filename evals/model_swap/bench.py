@@ -20,7 +20,7 @@ from pathlib import Path
 
 import httpx
 
-from common import DATA, ENDPOINTS
+from common import DATA, ENDPOINTS, NOT_LLAMACPP
 
 CORPUS = Path(__file__).resolve().parents[2] / "docs"
 N_DECODE = 256
@@ -73,11 +73,47 @@ def run_once(h: httpx.Client, url: str, prompt: str) -> dict:
     }
 
 
+def run_once_openai(h: httpx.Client, url: str, prompt: str) -> dict:
+    """The same measurement through /v1/completions, for engines without llama.cpp's
+    /completion. Everything is timed on the client: TTFT to the first token, decode
+    rate over the tokens after it. Prefill = prompt tokens / TTFT (includes the
+    request's overhead, so it slightly understates the engine)."""
+    body = {"model": "default", "prompt": prompt, "max_tokens": N_DECODE, "ignore_eos": True, "stream": True,
+            "stream_options": {"include_usage": True}, "temperature": 0.7, "top_k": 20, "top_p": 0.8}
+    start = time.perf_counter()
+    first = last = None
+    usage = {}
+    with h.stream("POST", f"{url}/v1/completions", json=body) as resp:
+        resp.raise_for_status()
+        for line in resp.iter_lines():
+            if not line.startswith("data: ") or line == "data: [DONE]":
+                continue
+            chunk = json.loads(line[6:])
+            if chunk.get("usage"):
+                usage = chunk["usage"]
+            if any(c.get("text") for c in chunk.get("choices") or []):
+                last = time.perf_counter()
+                first = first or last
+    total = time.perf_counter() - start
+    n_out = usage.get("completion_tokens")
+    n_in = usage.get("prompt_tokens")
+    ttft = (first - start) if first else None
+    cached = ((usage.get("prompt_tokens_details") or {}).get("cached_tokens")) or 0
+    return {
+        "prompt_n": n_in, "cache_n": 0, "cached_reported": cached,
+        "ttft_s": round(ttft, 3) if ttft else None, "total_s": round(total, 2),
+        "prefill_tps": round((n_in - cached) / ttft, 1) if ttft and n_in else 0, "decode_n": n_out,
+        "decode_tps": round((n_out - 1) / (last - first), 1) if n_out and last and last > first else 0,
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("target", choices=["prompts", *ENDPOINTS])
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--long30k", action="store_true", help="also the 30k prompt (Qwen4 only: Qwen3.6 runs 16k)")
+    ap.add_argument("--openai", action="store_true", help="measure through /v1/completions on the client, as for Basalt")
+    ap.add_argument("--label", default="", help="server config under test, e.g. 'ub8192' or 'mtp-n3'")
     a = ap.parse_args()
     if a.target == "prompts":
         freeze_prompts(ENDPOINTS["q36"])
@@ -93,7 +129,9 @@ def main() -> None:
         for rep in range(1, a.reps + 1):
             prompt = f"[run {uuid.uuid4()}]\n{prompts[name]}"
             for state in ("cold", "warm"):
-                r = {"model": a.target, "prompt": name, "state": state, "rep": rep, **run_once(h, url, prompt)}
+                once = run_once_openai if (a.openai or a.target in NOT_LLAMACPP) else run_once
+                r = {"model": a.target, "prompt": name, "state": state, "rep": rep, "label": a.label,
+                     "via": "openai" if once is run_once_openai else "native", **once(h, url, prompt)}
                 rows.append(r)
                 with out.open("a") as f:
                     f.write(json.dumps(r) + "\n")

@@ -1,0 +1,68 @@
+# Qwen4-35B-A3B for evaluation only (virgil docs/ops/"Qwen4 Evaluation.md").
+# Can't share the GPU with ~/homelab/llama-server (Qwen3.6): stop that one first,
+# and start it again after. No restart policy on purpose, so this never comes up
+# by itself after a reboot and takes the GPU.
+#
+# Every tuning knob is a variable, set per run by the window script:
+#   IMAGE N_CPU_MOE CTX UB THREADS SPEC_TYPE DRAFT_N MOE_CACHE_MIB LAZY_MODE
+# Default IMAGE: build 13043 (has PR #33702), pinned by digest. v1.1.1 was
+#   ghcr.io/ggml-org/llama.cpp:server-cuda13-v1.1.1
+services:
+  llama-server-qwen4:
+    image: ${IMAGE:-ghcr.io/ggml-org/llama.cpp@sha256:9f64fc941b0ab89ce3e9a81c18b6ebcf868e08bc476f9a33561ec2dffe00dc0f}
+    container_name: llama-server-qwen4
+    ports:
+      - "100.91.166.111:8085:8085"
+    volumes:
+      - /mnt/data/models/qwen4:/models:ro
+    command:
+      - -m
+      - /models/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf
+      - --mmproj
+      - /models/mmproj-F16.gguf
+      - --no-mmproj-offload
+      - -ot
+      - per_layer_token_embd=CPU
+      - -ngl
+      - "99"
+      - --n-cpu-moe
+      - "${N_CPU_MOE:-22}"
+      - -c
+      - "${CTX:-65536}"
+      - -np
+      - "1"
+      - -fa
+      - "on"
+      - -ctk
+      - q8_0
+      - -ctv
+      - q8_0
+      - -b
+      - "${UB:-2048}"
+      - -ub
+      - "${UB:-2048}"
+      - -t
+      - "${THREADS:-8}"
+      - --jinja
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8085"
+    environment:
+      - LLAMA_ARG_SPEC_TYPE=${SPEC_TYPE:-none}
+      - LLAMA_ARG_SPEC_DRAFT_N_MAX=${DRAFT_N:-3}
+      - LLAMA_ARG_MOE_CACHE_MIB=${MOE_CACHE_MIB:-0}
+      - LLAMA_ARG_LAZY_MODE=${LAZY_MODE:-auto}
+    healthcheck:
+      # The image default checks :8080.
+      test: ["CMD", "curl", "-fs", "http://localhost:8085/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 300s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

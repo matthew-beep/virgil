@@ -24,6 +24,8 @@ def main() -> None:
     ap.add_argument("--kinds", default="all")
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--limit", type=int, default=0, help="first N matching cases only (timing)")
+    ap.add_argument("--decision-cap", type=int, default=0,
+                    help="max_tokens for decision cases (Virgil's MAX_TOKENS: 400 until Dec 6, 800 since)")
     a = ap.parse_args()
 
     arms = MODEL_ARMS[a.model] if a.arms == "all" else a.arms.split(",")
@@ -48,9 +50,10 @@ def main() -> None:
     start = time.time()
     with out.open("a") as f:
         for i, (arm, run, c) in enumerate(todo, 1):
-            rec = chat(http, a.model, arm, c["messages"], max_tokens=c["max_tokens"],
+            cap = a.decision_cap if (a.decision_cap and c["kind"] == "decision") else c["max_tokens"]
+            rec = chat(http, a.model, arm, c["messages"], max_tokens=cap,
                        tools=c.get("tools"), response_format=c.get("response_format"))
-            rec.update(case=c["id"], kind=c["kind"], source=c["source"], run=run, at=time.time())
+            rec.update(case=c["id"], kind=c["kind"], source=c["source"], run=run, at=time.time(), max_tokens=cap)
             f.write(json.dumps(rec) + "\n")
             f.flush()
             if i % 25 == 0 or i == len(todo):

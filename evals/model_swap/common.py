@@ -19,7 +19,11 @@ DATA = HERE / "data"
 ENDPOINTS = {
     "q36": "http://100.91.166.111:8081",  # Qwen3.6-35B-A3B UD-Q4_K_M, Virgil's server
     "q4": "http://100.91.166.111:8085",  # Qwen4-35B-A3B UD-Q4_K_XL, test windows only
+    "q4c": "http://100.91.166.111:8085",  # Qwen4 llama.cpp again, newer build, decisions at the 800 cap
+    "q4b": "http://100.91.166.111:8086",  # Qwen4-35B-A3B NVFP4 on Basalt, test windows only
 }
+# Engines that aren't llama.cpp: no `timings` in replies, no native /completion.
+NOT_LLAMACPP = {"q4b"}
 
 # Card sampling (Qwen model cards, same for both models).
 CARD_OFF = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "presence_penalty": 1.5}
@@ -39,6 +43,8 @@ ARMS: dict[str, dict[str, Any]] = {
 MODEL_ARMS = {
     "q36": ["off_t02", "off_card", "off_card_p0", "think_card"],
     "q4": ["off_t02", "off_card", "off_card_p0", "think_card", "low_t02", "low_card"],
+    "q4c": ["off_t02", "low_t02"],
+    "q4b": ["off_t02", "off_card", "off_card_p0", "think_card", "low_t02", "low_card"],
 }
 
 # Max tokens with thinking: room for the thinking plus the answer's own cap.
@@ -105,9 +111,16 @@ def chat(
             for c in (msg.get("tool_calls") or [])
         ],
         usage=data.get("usage"),
-        timings=data.get("timings"),
+        timings=data.get("timings") or _timings_from_usage(data.get("usage")),
     )
     return rec
+
+
+def _timings_from_usage(usage: dict | None) -> dict | None:
+    """llama.cpp-style token counts from an OpenAI `usage` block (Basalt sends no `timings`)."""
+    if not usage:
+        return None
+    return {"prompt_n": usage.get("prompt_tokens"), "predicted_n": usage.get("completion_tokens"), "from_usage": True}
 
 
 def load_jsonl(path: Path) -> list[dict]:

@@ -58,7 +58,8 @@ def patch_llm(model: str, arm: str, usage: list) -> None:
         data = resp.json()
         choice = data["choices"][0]
         msg = choice["message"]
-        t = data.get("timings") or {}
+        t = data.get("timings") or {"prompt_n": (data.get("usage") or {}).get("prompt_tokens"),
+                                    "predicted_n": (data.get("usage") or {}).get("completion_tokens")}
         usage.append({"prompt_n": t.get("prompt_n"), "cache_n": t.get("cache_n"), "predicted_n": t.get("predicted_n"),
                       "reasoning_chars": len(msg.get("reasoning_content") or "")})
         calls = [llm.ModelCall(id=c["id"], name=c["function"]["name"], arguments=c["function"].get("arguments") or "{}")
