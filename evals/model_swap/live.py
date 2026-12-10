@@ -43,7 +43,8 @@ class MemorySteps(Steps):
 def patch_llm(model: str, arm: str, usage: list) -> None:
     """Point app.llm.complete_with_tools at this endpoint and arm."""
     spec = ARMS[arm]
-    client = httpx.AsyncClient(timeout=httpx.Timeout(connect=5, read=240, write=30, pool=5))
+    # Virgil's own key: the live server (q4p) requires it, the test servers ignore it.
+    client = httpx.AsyncClient(timeout=httpx.Timeout(connect=5, read=240, write=30, pool=5), headers=llm._auth_headers())
 
     async def complete_with_tools(messages, tools, max_tokens, temperature=None):
         body = {
@@ -104,10 +105,11 @@ async def main() -> None:
     ap.add_argument("model", choices=list(MODEL_ARMS))
     ap.add_argument("--arms", default="off_t02")
     ap.add_argument("--runs", type=int, default=2)
+    ap.add_argument("--agents", default="github_agent,web_search_agent")
     a = ap.parse_args()
     cases = load_jsonl(DATA / "cases.jsonl")
     picks = []
-    for agent in ("github_agent", "web_search_agent"):
+    for agent in a.agents.split(","):
         qs = [c for c in cases if c["source"] == "real_query" and c["agent"] == agent and c.get("logged_first_tool")]
         picks += [(agent, c["id"], c["messages"][1]["content"]) for c in qs[:PER_AGENT]]
     out = DATA / f"live-{a.model}.jsonl"

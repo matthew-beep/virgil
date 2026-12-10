@@ -20,7 +20,8 @@ ENDPOINTS = {
     "q36": "http://100.91.166.111:8081",  # Qwen3.6-35B-A3B UD-Q4_K_M, Virgil's server
     "q4": "http://100.91.166.111:8085",  # Qwen4-35B-A3B UD-Q4_K_XL, test windows only
     "q4c": "http://100.91.166.111:8085",  # Qwen4 llama.cpp again, newer build, decisions at the 800 cap
-    "q4b": "http://100.91.166.111:8086",  # Qwen4-35B-A3B NVFP4 on Basalt, test windows only
+    "q4b": "http://100.91.166.111:8086",
+    "q4p": "http://100.91.166.111:8081",  # Qwen4 on Basalt as Virgil's live server (since Dec 10; needs LLM_API_KEY)  # Qwen4-35B-A3B NVFP4 on Basalt, test windows only
 }
 # Engines that aren't llama.cpp: no `timings` in replies, no native /completion.
 NOT_LLAMACPP = {"q4b"}
@@ -44,6 +45,7 @@ MODEL_ARMS = {
     "q36": ["off_t02", "off_card", "off_card_p0", "think_card"],
     "q4": ["off_t02", "off_card", "off_card_p0", "think_card", "low_t02", "low_card"],
     "q4c": ["off_t02", "low_t02"],
+    "q4p": ["off_t02", "low_t02"],
     "q4b": ["off_t02", "off_card", "off_card_p0", "think_card", "low_t02", "low_card"],
 }
 

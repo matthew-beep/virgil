@@ -37,7 +37,15 @@ Run Dec 6, 2026 on central (RTX 5060 Ti 16 GB, 93 GB DDR5). Plan, hardware and w
 | Qwen4 llama.cpp off / low | 7 / 10 · 7 / 10 | 41 · 47 | 0 |
 | **Qwen4 Basalt off / low** | 7 / 10 · 6 / 10 | **14 · 13** | 0 |
 
-**The GitHub loops don't count.** Virgil's GitHub token was rejected (HTTP 401) during the run, so every GitHub tool call failed. To redo after the token is renewed.
+**GitHub loops.** Virgil's GitHub token was rejected (HTTP 401) during the window, so they were rerun on Dec 10 after the token was renewed. The rerun used Basalt as the live server on :8081 with Virgil's API key (`live.py q4p --agents github_agent`):
+
+| | GitHub: finished | answered | median s | Crashes |
+|---|---|---|---|---|
+| Qwen3.6 off (Dec 6) | 8 / 10 | 5 | 9 | 0 |
+| Qwen4 llama.cpp off / low | 6 / 10 · 7 / 10 | 4 · 5 | 15 · 13 | 0 |
+| **Qwen4 Basalt off / low** | **8 / 10 · 8 / 10** | **6 · 6** | **6 · 4** | 0 |
+
+The tool errors that remain also appeared on Dec 6 with the other models: a private repo the token can't see (`homelab-configs`), and a guessed `owner/owner` profile repo that doesn't exist.
 
 ### Speed (same prompts, 256 tokens decoded, median, cold)
 
@@ -83,7 +91,7 @@ No code change was needed.
 
 ### Risks and follow-ups
 - **Maturity.** Basalt is about 2 months old, mostly one developer, with frequent releases and 339 open issues. Watch it for a few days of real use; `llm-switch qwen36` is the way back.
-- **Renew Virgil's GitHub token** (HTTP 401 since about Dec 9; the GitHub agent is broken on any model). Then rerun `live.py q4b` for the GitHub loops.
+- **GitHub token** renewed Dec 10; GitHub loops rerun (above). It still cannot see `homelab-configs`.
 - **Routing at `low`:** 99% vs 95%, at 2.9 s vs 1.2 s per decision. It needs Virgil to send `reasoning_effort`.
 - **Pin and update Basalt deliberately.** Rebuild at a new tag and re-check the pack SHA. Keep `basalt:v0.7.2` until a new build passes the gate.
 - **Model name:** the UI shows `default` (Basalt reports the alias). Cosmetic.
