@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { ISSUES_LIMIT, useIssues } from "@/hooks/useIssues";
+import { useIssues } from "@/hooks/useIssues";
 import type { MonitorFeed } from "@/hooks/useMonitorFeed";
 import type { EventOut, Turn } from "@/lib/api";
 
@@ -60,19 +60,21 @@ export default function HomeIssues({ feed, turns }: { feed: MonitorFeed; turns: 
 
   return (
     <section className="section" aria-labelledby="issues">
-      <div className="section-head">
-        <h2 className="section-title" id="issues">
-          Issues
-        </h2>
-      </div>
       <Rise className="card issues-card">
+        <div className="card-head compact">
+          <div className="card-head-text">
+            <h2 className="card-title" id="issues">
+              Issues
+            </h2>
+            {!query.isPending && !query.isError && <p className="issues-headline">{title}</p>}
+          </div>
+        </div>
         {query.isPending ? (
           <p className="server-empty">Looking…</p>
         ) : query.isError ? (
           <p className="server-empty">Couldn&apos;t load them: {query.error.message}</p>
         ) : (
           <>
-            <p className="issues-headline">{title}</p>
             {issues.look.length > 0 && (
               <ul className="issues-list">
                 {issues.look.slice(0, SHOWN).map((g) => {
@@ -108,7 +110,7 @@ export default function HomeIssues({ feed, turns }: { feed: MonitorFeed; turns: 
               </ul>
             )}
             {hidden > 0 && <p className="issues-sub">and {hidden} more</p>}
-            {query.data?.capped && <p className="issues-sub">Counting the newest {ISSUES_LIMIT} of each level.</p>}
+            {query.data?.capped && <p className="issues-sub">Showing the most recent issues.</p>}
           </>
         )}
       </Rise>

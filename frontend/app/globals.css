@@ -377,14 +377,15 @@ label:has(input:focus-visible) {
   margin-top: 14px;
 }
 
-/* The one raised thing in the chrome. Links sit on top of it, so none has its own fill. */
+/* The one raised thing in the chrome. Links sit on top of it, so none has its own fill.
+   12px radius is concentric with .sidebar (22px radius - 10px horizontal padding). */
 .sb-key,
 .sb-wash {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  border-radius: var(--r-key);
+  border-radius: 12px;
   opacity: 0;
   pointer-events: none;
 }
@@ -729,16 +730,48 @@ label:has(input:focus-visible) {
 
 /* ---- Home ---- */
 
+/* Card-internal headers for Home tiles (HomeTurns, HomeIssues, ServerCard). */
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 18px 13px;
+  border-bottom: 1px solid var(--line);
+}
+
+.card-head.compact {
+  padding: 0 0 10px;
+  border-bottom: 0;
+}
+
+.card-head-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.card-title {
+  margin: 0;
+  font: 500 15px/1.25 var(--font-ui);
+  letter-spacing: -0.005em;
+  color: var(--ink);
+}
+
+.card-sub {
+  font: 400 12.5px/1.4 var(--font-ui);
+  color: var(--muted);
+}
+
 /* The top card (HomeNow.tsx): the turn running now, or one quiet line. */
 .home-now {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 18px 20px;
+  gap: 13px;
+  padding: 20px 22px;
 }
-
-
 
 .home-now.running {
   box-shadow: var(--shadow-card), inset 0 0 0 1px var(--virgil-fill);
@@ -752,19 +785,22 @@ label:has(input:focus-visible) {
 
 .home-now-top .status-line {
   flex: 1;
+  font: 500 12.5px/1.4 var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--virgil-text);
 }
 
 .home-now-clock {
-  font: 400 18px/1 var(--font-mono);
+  font: 400 16px/1 var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
 
 .home-now-title {
   margin: 0;
-  font: 400 28px/1.15 var(--font-serif);
-  letter-spacing: -0.01em;
+  font: 500 22px/1.2 var(--font-ui);
+  letter-spacing: -0.015em;
 }
 
 .home-now-label {
@@ -850,23 +886,52 @@ label:has(input:focus-visible) {
 }
 
 .home-turns-card {
-  padding: 6px;
+  padding: 0;
+}
+
+.home-turns-empty {
+  padding: 16px 18px;
 }
 
 .home-turn-list {
   margin: 0;
-  padding: 0;
+  padding: 6px 8px 8px;
   list-style: none;
 }
 
+.home-turn-list > li + li {
+  position: relative;
+  margin-top: 2px;
+  padding-top: 2px;
+}
+
+.home-turn-list > li + li::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+
+/* 10px radius is concentric with .home-turns-card (18px radius - 8px padding). */
 .home-turn {
   position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   padding-right: 4px;
-  border-radius: var(--r-well);
+  border-radius: 10px;
   transition: background var(--t-hover) var(--ease);
+}
+
+.home-turn .pill.small {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  line-height: 20px;
 }
 
 .home-turn:hover {
@@ -882,7 +947,7 @@ label:has(input:focus-visible) {
   align-items: center;
   min-height: 44px;
   padding: 4px 6px 4px 10px;
-  border-radius: var(--r-well);
+  border-radius: 10px;
   color: inherit;
   text-decoration: none;
 }
@@ -1135,13 +1200,17 @@ label:has(input:focus-visible) {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px;
+  padding: 16px 18px;
+}
+
+.issues-card .card-head.compact {
+  padding-bottom: 2px;
 }
 
 .issues-headline {
   margin: 0;
-  font: 400 17px/1.25 var(--font-serif);
-  color: var(--ink);
+  font: 400 13px/1.4 var(--font-ui);
+  color: var(--muted);
 }
 
 .issues-list {
@@ -1248,8 +1317,8 @@ a.issue-quiet:hover {
   box-shadow: none;
 }
 
-/* Home's titles and captions are sans, sentence case; serif is kept for
-   replies and the wordmark. */
+/* Home's titles and captions are sans, sentence case; Newsreader serif is
+   kept strictly for Virgil's voice (wordmark, replies, Step Away). */
 .home .screen-head-text {
   gap: 4px;
 }
@@ -2694,7 +2763,18 @@ a.issue-quiet:hover {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 20px 14px;
+  padding: 16px 22px 14px;
+}
+
+.chat-head:has(.chat-title:not(:empty)) {
+  border-bottom: 1px solid var(--line);
+}
+
+.chat-head .status-line {
+  font: 400 12.5px/1.4 var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
 }
 
 .chat-title {
@@ -2793,7 +2873,8 @@ a.issue-quiet:hover {
   color: var(--muted);
 }
 
-/* Your message: the bubble, and its toolbar under it on the right. */
+/* Your message: compact, right-aligned, borderless warm fill so it stays calm
+   without stacking another bordered box inside the chat card. */
 .user-msg {
   display: flex;
   flex-direction: column;
@@ -2841,20 +2922,21 @@ a.issue-quiet:hover {
   outline-offset: 2px;
 }
 
-/* What you typed is a cream bubble. */
+/* What you typed: a quiet, borderless warm fill so Virgil's serif prose stays
+   the visual focal point without card-inception borders. */
 .user {
-  padding: 11px 14px;
+  padding: 12px 16px;
   border-radius: 14px 14px 4px 14px;
-  background: var(--ink);
-  color: var(--on-primary);
+  background: var(--wash);
+  color: var(--ink);
   font-size: 14px;
   line-height: 1.55;
   text-shadow: none;
   white-space: pre-wrap;
 }
 
-/* Anything Virgil wrote: Newsreader, and a mono line under it. Virgil's mark
-   sits beside it. */
+/* Anything Virgil wrote: Newsreader with a subtle left margin rule, and a mono
+   line under it (Paper & Key §2). */
 .assistant {
   align-self: stretch;
   display: flex;
@@ -2867,6 +2949,11 @@ a.issue-quiet:hover {
 .assistant-body {
   flex: 1;
   min-width: 0;
+}
+
+.assistant-body > .md {
+  padding-left: 16px;
+  border-left: 1.5px solid var(--rule);
 }
 
 /* Word reveal (app/revealWords.ts): each word of a reply arriving live starts
@@ -2915,7 +3002,8 @@ a.issue-quiet:hover {
 }
 
 .msg-toolbar[data-role="user"] {
-  margin-right: -6px;
+  justify-content: flex-end;
+  margin-right: -4px;
 }
 
 .user-msg:hover .msg-toolbar,
@@ -3072,20 +3160,22 @@ a.issue-quiet:hover {
   margin-bottom: 14px;
 }
 
-/* Collapsed, the whole trace is this one line. */
+/* Collapsed, the whole trace is one quiet inline line. */
 .trace-head {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   height: 28px;
-  padding: 0 12px 0 9px;
+  padding: 0 10px 0 4px;
   border: 0;
-  border-radius: var(--r-pill);
-  background: var(--wash);
+  border-radius: var(--r-key);
+  background: transparent;
   color: var(--muted);
   font: 400 12.5px/1 var(--font-ui);
   cursor: pointer;
-  transition: color var(--t-hover) var(--ease);
+  transition:
+    color var(--t-hover) var(--ease),
+    background var(--t-hover) var(--ease);
 }
 
 .trace-head .trace-time {
@@ -3093,6 +3183,7 @@ a.issue-quiet:hover {
 }
 
 .trace-head:hover:not(:disabled) {
+  background: var(--wash-soft);
   color: var(--ink);
 }
 
@@ -3603,13 +3694,13 @@ a.issue-quiet:hover {
   margin: 0 auto 16px;
   padding: 6px 6px 6px 14px;
   border-radius: 13px;
-  background: var(--wash);
-  box-shadow: inset 0 0 0 1px var(--track);
+  background: var(--wash-soft);
+  box-shadow: var(--sink), inset 0 0 0 1px var(--line-strong);
   transition: box-shadow var(--t-hover) var(--ease);
 }
 
 .composer:focus-within {
-  box-shadow: inset 0 0 0 1px var(--rule);
+  box-shadow: var(--sink), inset 0 0 0 1px var(--rule);
 }
 
 /* Grows with its text (height set from scrollHeight in ChatView). One line plus
@@ -3633,9 +3724,11 @@ a.issue-quiet:hover {
   color: var(--placeholder);
 }
 
-/* Stop swaps in for the send key at the same height, so the composer doesn't jump. */
+/* Stop swaps in for the send key at the same height, so the composer doesn't jump.
+   7px radius is concentric with .composer (13px radius - 6px padding). */
 .composer .btn {
   height: 34px;
+  border-radius: 7px;
 }
 
 /* ---- Images in the composer (Composer.tsx, Attachments.tsx) ----
@@ -4177,36 +4270,40 @@ a.issue-quiet:hover {
 .server-card.summary {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 12px;
+  padding: 16px 18px;
 }
 
+.server-card.summary .card-head.compact {
+  padding-bottom: 0;
+}
+
+/* De-boxed 3-column typographic telemetry row: sits directly on the card
+   without a nested bordered container. */
 .server-counts {
   margin: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--r-well);
-  background: var(--wash-soft);
-  box-shadow: var(--sink);
+  gap: 12px;
+  padding: 4px 0 12px;
+  border-bottom: 1px solid var(--line);
 }
 
 .server-counts > div {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 8px 10px;
+  gap: 4px;
+  padding: 0;
 }
 
 .server-counts dt {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--muted);
 }
 
 .server-counts dd {
   margin: 0;
-  font: 400 17px/1 var(--font-mono);
+  font: 400 20px/1.1 var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 

@@ -37,14 +37,16 @@ export default function ServerCard({ feed }: { feed: MonitorFeed }) {
 
   return (
     <section className="section server-section" aria-labelledby="server">
-      <div className="section-head">
-        <h2 className="section-title" id="server">
-          Server
-        </h2>
-        {/* Quiet while connected; it only speaks up when it isn't. */}
-        {!feed.connected && <span className="section-note">Connecting…</span>}
-      </div>
       <Rise className="card server-card summary">
+        <div className="card-head compact">
+          <div className="card-head-text">
+            <h2 className="card-title" id="server">
+              Server
+            </h2>
+          </div>
+          {/* Quiet while connected; it only speaks up when it isn't. */}
+          {!feed.connected && <span className="card-sub">Connecting…</span>}
+        </div>
         <dl className="server-counts">
           <div>
             <dt>Lines a minute</dt>

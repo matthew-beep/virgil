@@ -42,7 +42,6 @@ export default function SettingsView() {
     <div className="stage scrolls">
       <Rise className="screen-head">
         <div className="screen-head-text">
-          <span className="meta">homelab · this device</span>
           <h1 className="screen-title">Settings</h1>
         </div>
       </Rise>
@@ -57,7 +56,7 @@ export default function SettingsView() {
           </span>
         </div>
         <Rise className="card settings-card">
-          <Row title="Theme" description="Dark is warm near-black; light is the paper version.">
+          <Row title="Theme">
             <div className="seg" role="group" aria-label="Theme">
               <span
                 className="seg-pill"
@@ -79,7 +78,7 @@ export default function SettingsView() {
           </Row>
 
           <div className="settings-row stacked">
-            <RowText title="Background" description="What sits behind your pages." />
+            <RowText title="Background" description="What sits behind the interface." />
             <div className="bg-grid">
               {BACKGROUNDS.map((art) => (
                 <BackgroundOption
@@ -103,13 +102,12 @@ export default function SettingsView() {
           <h2 className="section-title" id="background-art">
             Background art
           </h2>
-          <span className="status-line">Changes apply now</span>
         </div>
         <Rise className="card settings-card">
           <Slider
             id="art-opacity"
             title="Opacity"
-            description={`How strongly the background shows behind your pages. Remembered separately for the ${a.theme} theme.`}
+            description={`How strongly the background shows through. Remembered separately for the ${a.theme} theme.`}
             value={a.artOpacity}
             onChange={a.setArtOpacity}
             presets={opacityPresets}
@@ -153,16 +151,16 @@ export default function SettingsView() {
   );
 }
 
-function RowText({ title, description }: { title: string; description: string }) {
+function RowText({ title, description }: { title: string; description?: string }) {
   return (
     <span className="settings-text">
       <span className="settings-title">{title}</span>
-      <span className="settings-description">{description}</span>
+      {description && <span className="settings-description">{description}</span>}
     </span>
   );
 }
 
-function Row({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+function Row({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
     <div className="settings-row">
       <RowText title={title} description={description} />

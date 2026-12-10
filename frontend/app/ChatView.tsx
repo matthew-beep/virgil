@@ -169,7 +169,7 @@ export default function ChatView() {
       <Rise className={dragging ? "card chat dropping" : "card chat"}>
         <header className="chat-head">
           <span className="chat-title">{title}</span>
-          <span className="status-line">{summary ? `UPDATED ${formatWhen(summary.updated_at)}` : ""}</span>
+          <span className="status-line">{summary ? `Updated ${formatWhen(summary.updated_at)}` : ""}</span>
         </header>
         <ChatViewport ref={viewportRef}>
           {status === "loading" && (
