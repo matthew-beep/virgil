@@ -2,7 +2,7 @@
 
 Nov 4, 2026 · @Matthew Herradura
 
-Status: slices 1–2 built. Slice 1 (§4: the loop, `services_agent`, `get_service_health`) Nov 6, 2026; slice 2, the first model-loop agent, is the [GitHub Agent](agents/GitHub%20Agent.md), Nov 8, 2026; `web_search_agent` followed ([Web Search Agent](agents/Web%20Search%20Agent.md)). Slice 3 (§7, `infra_agent` on central) not built. Updated Nov 5, 2026: the orchestrator calls only agents, and agents call tools (§3). Open items are in §9.
+Status: slices 1–2 built. Slice 1 (§4: the loop, `services_agent`, `get_service_health`) Nov 6, 2026; slice 2, the first model-loop agent, is the [GitHub Agent](agents/GitHub%20Agent.md), Nov 8, 2026; `web_search_agent` ([Web Search Agent](agents/Web%20Search%20Agent.md)) and `vision_agent` ([Vision Agent](agents/Vision%20Agent.md), Dec 6, 2026) followed. Slice 3 (§7, `infra_agent` on central) not built. Updated Nov 5, 2026: the orchestrator calls only agents, and agents call tools (§3). Open items are in §9.
 Roadmap: the loop from Phase 4, built with Phase 3's tools ahead of Phase 2. See [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Depends on: [Orchestrator](Orchestrator.md) (the form, `decision_log`, and the direction in §7), [Job Execution](Job%20Execution.md)
 Related: [RAG](RAG.md), [Library Service](Library%20Service.md), the `agents` repo (`docs/REGISTRY.md`)

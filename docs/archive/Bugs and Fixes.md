@@ -2,7 +2,9 @@
 
 Oct 7, 2026 · @Matthew Herradura
 
-Known bugs and small fixes, grouped by area. Check an item off once the fix is in; larger work belongs in the [Roadmap](Virgil%20Rebuild%20Roadmap.md) instead.
+> **Archived Dec 8, 2026.** Merged into [Bugs and Issues](../specs/Bugs%20and%20Issues.md): the open items below are B18–B23 and F13–F16 there, and the rest were closed. Kept for the full write-ups.
+
+Known bugs and small fixes, grouped by area. Check an item off once the fix is in; larger work belongs in the [Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md) instead.
 
 ## Conversations
 

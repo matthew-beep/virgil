@@ -6,6 +6,8 @@ Status: open list. Started from a read-only review of `backend/` and `frontend/`
 
 This is the one place to track known defects and debt. Each item gets an id that never changes (`B` for backend, `F` for frontend, `X` for items spanning both). When something is fixed, mark it fixed with the date and commit; don't delete it. Items marked **unverified** come from the review and haven't been reproduced yet.
 
+On Dec 8, 2026 the older Bugs and Fixes list (Oct 7, now in [archive](../archive/Bugs%20and%20Fixes.md), with the full write-ups) was merged in: its open items are B18–B23 and F13–F16 below, checked against the code at `c975732`.
+
 Severity: **high** means data is lost or a feature is silently broken. **Medium** means a real failure under plausible conditions. **Low** covers debt, polish or edge cases.
 
 ## Open
@@ -21,18 +23,27 @@ Severity: **high** means data is lost or a feature is silently broken. **Medium*
 | B14 | low | **`mutating` and `provenance` aren't enforced at runtime.** They're only checked in a test. | `app/tools/base.py` |
 | B15 | low | **Large test gaps.** There are no tests for the orchestrator or `run_agent` with a stubbed LLM, jobs (join/watch/cancel/deadline), turns, context summarizing, the SSE format, the API endpoints or the event log. The 51-case decision test from GitHub Agent.md §8 isn't in the repo. | `backend/tests/` |
 | B17 | low | **A decision call can overflow quietly.** The second and third decisions carry the evidence so far; one past `n_ctx` fails, `decide` returns None and the turn stops gathering without saying so. The reply still goes ahead (B16 fits it). | `app/agents/orchestrator.py` (`gather_evidence`, `decide`) |
+| B18 | low | **A stopped or failed reply with no answer text leaves the question unanswered.** A reply cut short with text is saved with `messages.stopped`; one with none (stopped while thinking, model unreachable, empty reply) isn't, so the next turn sends two user messages in a row. Regenerate covers it. From Bugs and Fixes. | `app/turns.py` |
+| B19 | low | **Shutdown and reload wait for watched jobs.** uvicorn waits for open SSE responses before the lifespan shutdown that cancels jobs. Dev: Ctrl+C twice. Deployed: `--timeout-graceful-shutdown 5`, to add with the first deploy. From Bugs and Fixes. | `app/jobs.py`, [Deployment](../ops/Deployment.md) |
+| B20 | medium | **A failed final-status write leaves the conversation stuck at 409.** If `_finish` can't write, `active_job_id` stays set until the next restart's `fail_orphaned_jobs`. Fix: `create_job` takes over a claim whose job isn't in `_registry`. From Bugs and Fixes. | `app/jobs.py` (`create_job`, `_finish`) |
+| B21 | low | **The deadline can expire during title generation.** The reply is saved; only the "job deadline expired" log line misleads. From Bugs and Fixes. | `app/jobs.py`, `app/titles.py` |
+| B22 | low | **Several `/props` fetches per turn.** `get_context_size` and `get_model_name` each fetch `/props` with a new client (context, turns, the done event). One fetch per turn would do. From Bugs and Fixes. | `app/llm.py:305-335` |
+| B23 | low | **`/api/health` 500s when the pool is exhausted.** `check_health` catches `OSError`, the built-in `TimeoutError` and `DBAPIError`, but a full pool raises `sqlalchemy.exc.TimeoutError`, which is none of them. From Bugs and Fixes. | `app/db.py:84-89` |
 
 ### Frontend
 
 | Id | Sev | Issue | Where |
 |---|---|---|---|
-| F4 | low | **The trace timer starts at 0 after a reload.** `useElapsed` counts from mount, not from the job's start, when a running reply is rejoined. See X2. | `app/TurnTrace.tsx:187-199` |
 | F7 | low | **Unchecked casts.** `agent_decision` events, saved decision rows and saved appearance JSON are cast to types without validation. | `hooks/useChat.ts:204,399`, `app/Appearance.tsx:136` |
 | F8 | low | **Screen readers miss streaming changes.** The streaming reply, "Reconnecting…", errors and stopped/truncated notes aren't in a live region, and the "…" placeholder has no accessible text. | `app/ChatViewport.tsx:140`, `app/ChatView.tsx:245-256` |
 | F9 | low | **Keyboard focus is invisible or unavailable in places.** The trace and code excerpts have no `:focus-visible` styles. RecentRing blocks are mouse-only. Check that the composer, which sets `outline: none`, has a replacement focus style. | `TurnTrace.css`, `CodeExcerpts.css`, `app/RecentRing.tsx:159-166`, `globals.css:1763` |
 | F10 | low | **The default background is a heavy video.** It's the largest file (`jdm`, 27.9 MB). `preload` is `metadata` since Nov 30, 2026 (`e6207e4`), so a paused video (reduced motion, hidden tab) no longer fetches it all; a playing one still streams the whole file. Left: a lighter default, or `jdm` re-encoded smaller. | `app/backgrounds.ts:9,21` |
 | F11 | low | **Dead code and duplication.** `think` is always `false`, but the Thinking UI is still rendered. The gear and moon icons are duplicated, and in the light theme Step-away and Dark-theme show the same moon. The status summary is computed twice. `StepAway` calls `clearInterval` inside a state updater. | `app/ChatView.tsx:92,149`, `AccountCard.tsx:11-12,58,62`, `Sidebar.tsx:27`, `HomeHeader.tsx:13-15,40`, `StepAway.tsx:99-101,113` |
 | F12 | low | **No linting or tests.** There's no ESLint and no unit tests. `gen:api` uses typescript@5 against an installed TS 7, and `stripLeadColons.ts` imports `mdast` types that are only a transitive dependency. | `frontend/package.json`, `app/stripLeadColons.ts:1` |
+| F13 | low | **The Thinking panel closes on its own** when the first answer token arrives, even if the user opened it (`open={streaming && !msg.content}`). Track the user's toggle. Moot while `think` is always false (F11). From Bugs and Fixes. | `app/ChatView.tsx:344` |
+| F14 | low | **unverified: can't scroll to the end of a long first reply until refresh.** Seen in a new chat only. Suspects and the logging to do next time are in the archived Bugs and Fixes. | `app/ChatViewport.tsx` |
+| F15 | low | **Delete confirmation should be a centered modal**, not a popover under the sidebar row. Base UI's Dialog is already used by `Attachments.tsx` and `ServerSheet.tsx`. From Bugs and Fixes. | `app/Sidebar.tsx:238` |
+| F16 | low | **Too many open streams stall every tab (dev).** HTTP/1.1 allows 6 connections per host; each tab following a reply holds one. `useJobFeed` closes on `visibilitychange`; `useChat` doesn't yet. Deployed, the HTTP/2 proxy removes the limit. From Bugs and Fixes. | `hooks/useChat.ts` |
 
 ### Across both
 
@@ -61,3 +72,5 @@ Severity: **high** means data is lost or a feature is silently broken. **Medium*
 | F3 | **Abort listeners pile up.** One is added to the caller's signal on every request and never removed, so they accumulate across stream reconnects. | Nov 30, 2026, `e6207e4`: without a timeout the caller's signal goes to fetch directly; with one, its listener is removed once the response arrives |
 | F5 | **Existing chats show a blank title and "NEW".** This happens until the conversation list loads, or if the conversation isn't in it. Use `useConversation` instead. | Nov 30, 2026, `e6207e4`: falls back to `useConversation` when the list doesn't have it |
 | F6 | **GitHub excerpt links break on some paths.** `e.path` isn't URL-encoded, so paths with `#`, `?` or spaces give broken links. | Nov 30, 2026, `e6207e4`: each path segment is encoded |
+| F4 | **The trace timer starts at 0 after a reload.** | Found fixed Dec 8, 2026: `useChat` sets `startedAt` from the question's `created_at` on rejoin, and `useElapsed` counts from it (`hooks/useChat.ts:314`, `app/TurnTrace.tsx:200`). X2 stays open as the cleaner fix (the server sends the job's start) |
+| — | **Closed from Bugs and Fixes on the Dec 8 merge**: long conversations overflowing the context (fixed by summaries, roadmap 1b step 6); auto-scroll fighting the user (the planned `ChatViewport` fix is built, with Jump to latest); the decision dropdown restyle (`DecisionPanel` replaced by the trace) | Dec 8, 2026 |

@@ -15,6 +15,8 @@ This is everything the existing docs say about it:
 - Its pipeline includes image captioning and file indexing, and it doesn't exist yet.
 - Its inference logging is deliberately deferred, and a cross-service observability service only makes sense once there's more than one producer.
 - It may be one consumer of a future inference gateway.
+- Decided outside this repo (the Homelab project's file architecture doc, Sep–Dec 2026), and to confirm in the design pass: Seafile is canonical for documents and Immich for photos and videos, one home per file; both are indexed into Qdrant through one shared `index_document()` that writes an LLM title, description and tags; documents Virgil creates are written to Seafile; the Files view searches both and links out to the native apps. This answers Q4 and Q5 provisionally.
+- Roadmap order (Dec 8, 2026): Next step 8, after Phase 2's foundations, chat image captions and Users (6a).
 
 ## 2. What it needs to answer
 

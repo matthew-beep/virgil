@@ -2,7 +2,8 @@ import { ensureOk, type ApiClient } from "./client";
 import type { DoneEvent } from "./index";
 import { readSse, StreamError } from "./jobs";
 
-export type PlaygroundRequest = { prompt: string; think: boolean };
+// `fix`: the code that failed and its error. The reply is a corrected whole file.
+export type PlaygroundRequest = { prompt: string; think: boolean; fix?: { code: string; error: string } };
 
 export type PlaygroundEvent =
   | { type: "thinking"; content: string }

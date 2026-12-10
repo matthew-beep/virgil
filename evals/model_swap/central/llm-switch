@@ -1,0 +1,67 @@
+#!/bin/bash
+# llm-switch: choose which model server answers Virgil on 100.91.166.111:8081.
+#
+#   llm-switch basalt   Qwen4-35B-A3B on Basalt   (~/homelab/basalt-qwen4)
+#   llm-switch qwen36   Qwen3.6-35B-A3B, llama.cpp (~/homelab/llama-server)
+#   llm-switch status   which one is up, and whether it answers
+#
+# Both use the GPU and port 8081, so exactly one runs. The switch checks the GPU
+# first, stops the other server (and the Qwen4 test server), starts the target,
+# and waits for a real chat reply. If the target doesn't answer within 5 minutes,
+# it rolls back to the server that was running before.
+set -uo pipefail
+URL=http://100.91.166.111:8081
+KEY=$(sed -n 's/^LLM_API_KEY=//p' ~/homelab/basalt-qwen4/.env 2>/dev/null | tr -d '"'"'")
+
+dir_of() { case $1 in basalt) echo ~/homelab/basalt-qwen4 ;; qwen36) echo ~/homelab/llama-server ;; esac; }
+running() {
+  docker ps --format '{{.Names}}' | grep -qx basalt-qwen4 && { echo basalt; return; }
+  docker ps --format '{{.Names}}' | grep -qx llama-server && { echo qwen36; return; }
+  echo none
+}
+answers() {
+  [ "$(curl -s -m 60 -o /dev/null -w '%{http_code}' "$URL/v1/chat/completions" \
+       -H 'Content-Type: application/json' -H "Authorization: Bearer $KEY" \
+       -d '{"model":"default","messages":[{"role":"user","content":"hi"}],"max_tokens":4,"chat_template_kwargs":{"enable_thinking":false}}')" = 200 ]
+}
+stop_all() {
+  (cd ~/homelab/llama-server-qwen4 && docker compose down >/dev/null 2>&1)
+  (cd ~/homelab/basalt-qwen4 && docker compose stop >/dev/null 2>&1)
+  (cd ~/homelab/llama-server && docker compose stop >/dev/null 2>&1)
+}
+start() {
+  # basalt: `up -d` creates the container on first use; qwen36: its container exists.
+  if [ "$1" = basalt ]; then (cd "$(dir_of basalt)" && docker compose up -d 2>&1 | tail -1)
+  else (cd "$(dir_of qwen36)" && docker compose start 2>&1 | tail -1); fi
+  for _ in $(seq 1 60); do answers && return 0; sleep 5; done
+  return 1
+}
+
+case ${1:-status} in
+  status)
+    now=$(running); echo "running: $now"
+    [ "$now" != none ] && { answers && echo "answers on :8081: yes" || echo "answers on :8081: NO"; }
+    exit 0 ;;
+  basalt|qwen36) target=$1 ;;
+  *) echo "usage: llm-switch basalt|qwen36|status" >&2; exit 2 ;;
+esac
+
+prev=$(running)
+if [ "$prev" = "$target" ] && answers; then echo "$target is already running and answering"; exit 0; fi
+nvidia-smi >/dev/null 2>&1 || { echo "GPU check failed (nvidia-smi). Not switching; nothing was stopped." >&2; exit 1; }
+
+echo "switching: $prev -> $target"
+stop_all
+t0=$SECONDS
+if start "$target"; then
+  echo "$target is answering on :8081 ($((SECONDS - t0)) s)"
+  exit 0
+fi
+echo "!! $target did not answer within 5 minutes; last log lines:" >&2
+docker logs --tail 15 "$([ "$target" = basalt ] && echo basalt-qwen4 || echo llama-server)" 2>&1 >&2
+if [ "$prev" != none ] && [ "$prev" != "$target" ]; then
+  echo "rolling back to $prev" >&2
+  stop_all
+  start "$prev" && echo "$prev is answering again" >&2 || echo "!! $prev did not come back either" >&2
+fi
+exit 1

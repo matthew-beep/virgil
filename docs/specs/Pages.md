@@ -2,7 +2,7 @@
 
 Dec 9, 2026 · @Matthew Herradura
 
-Status: vision + architecture draft, nothing built. Replaces the Dec 8 CRUD stub (on `docs/roadmap-cleanup-dec8`) and the older doc-plus-chat-sidebar framing in [Pages-first — Canvas vs Style Guide](../archive/Pages-first%20%E2%80%94%20Canvas%20vs%20Style%20Guide.md) (archived). Open questions are in §11.
+Status: vision + architecture draft, nothing built. Replaces the Dec 8 CRUD stub (PR #6) and the older doc-plus-chat-sidebar framing in [Pages-first — Canvas vs Style Guide](../archive/Pages-first%20%E2%80%94%20Canvas%20vs%20Style%20Guide.md) (archived). Open questions are in §11.
 Roadmap: tracked in [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Related: [Agent Loop](Agent%20Loop.md) §6 (`page_agent`), [Conversations and Chat](Conversations%20and%20Chat.md), [Job Execution](Job%20Execution.md), [Monitor](Monitor.md), [Errands](Errands.md) §5, [Paper and Key](Paper%20and%20Key.md), [Frontend Architecture](Frontend%20Architecture.md), [Playground](Playground.md)
 

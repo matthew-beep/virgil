@@ -8,7 +8,7 @@ import { useApi } from "@/hooks/ApiProvider";
 import { streamPlayground, type DoneEvent } from "@/lib/api";
 
 import Rise from "../Rise";
-import { extract, fileName, frameDocument, type Kind } from "./previewFrame";
+import { extract, fileName, prepare, type Kind, type Prepared } from "./previewFrame";
 import "./Playground.css";
 
 const KIND_LABEL: Record<Kind, string> = {
@@ -38,6 +38,12 @@ export default function PlaygroundView() {
   const [frameKey, setFrameKey] = useState(0);
   const [frameErrors, setFrameErrors] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
+  // The frame's document, or the compile/import error that stopped it.
+  const [frame, setFrame] = useState<Prepared | null>(null);
+  // The run the shown code came from, for Fix error: its prompt and whether it
+  // was itself a fix.
+  const [lastPrompt, setLastPrompt] = useState("");
+  const [wasFix, setWasFix] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
 
@@ -67,8 +73,23 @@ export default function PlaygroundView() {
   // Stop the model if the page goes away mid-reply.
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  async function generate() {
-    const text = prompt.trim();
+  // Build the frame's document when what's shown changes. Compiling is async
+  // (sucrase and the lexer load on first use); a newer shown wins.
+  useEffect(() => {
+    if (!shown || !(shown.kind === "html" || shown.kind === "react" || shown.kind === "svg")) {
+      setFrame(null);
+      return;
+    }
+    let current = true;
+    prepare(shown.kind, shown.code, window.location.origin).then((p) => current && setFrame(p));
+    return () => {
+      current = false;
+    };
+  }, [shown]);
+
+  // `fix`: the code that failed and its error, sent back for a corrected file.
+  async function generate(fix?: { code: string; error: string }) {
+    const text = fix ? lastPrompt : prompt.trim();
     if (!text || running) return;
     const controller = new AbortController();
     abortRef.current = controller;
@@ -80,9 +101,11 @@ export default function PlaygroundView() {
     setShown(null);
     setFrameErrors([]);
     setStartedAt(Date.now());
+    setLastPrompt(text);
+    setWasFix(!!fix);
     let reply = "";
     try {
-      for await (const event of streamPlayground(api, { prompt: text, think }, controller.signal)) {
+      for await (const event of streamPlayground(api, { prompt: text, think, fix }, controller.signal)) {
         if (event.type === "token") {
           reply += event.content;
           setOutput(reply);
@@ -129,7 +152,9 @@ export default function PlaygroundView() {
   }
 
   const framed = shown && (shown.kind === "html" || shown.kind === "react" || shown.kind === "svg");
-  const srcDoc = useMemo(() => (shown && framed ? frameDocument(shown.kind, shown.code) : ""), [shown, framed]);
+  // What went wrong with the shown code: its compile error, else what the frame reported.
+  const problems = frame && "error" in frame ? [frame.error] : frameErrors;
+  const canFix = !running && !!shown && problems.length > 0;
 
   return (
     <div className="stage scrolls playground-page">
@@ -174,7 +199,7 @@ export default function PlaygroundView() {
               Stop
             </button>
           ) : (
-            <button type="button" className="btn primary" onClick={generate} disabled={!prompt.trim()}>
+            <button type="button" className="btn primary" onClick={() => generate()} disabled={!prompt.trim()}>
               Generate
             </button>
           )}
@@ -204,7 +229,7 @@ export default function PlaygroundView() {
             <pre className="playground-output">
               <code>{output || (running ? "…" : "")}</code>
             </pre>
-            <Stats running={running} startedAt={startedAt} stats={stats} chars={output.length} />
+            <Stats running={running} startedAt={startedAt} stats={stats} chars={output.length} fix={wasFix} />
             {error && <div className="playground-error">{error}</div>}
           </section>
 
@@ -231,14 +256,18 @@ export default function PlaygroundView() {
             <div className="playground-preview">
               {!shown ? (
                 <div className="playground-empty meta">{running ? "Waiting for the code block to finish…" : "Nothing to show"}</div>
-              ) : framed ? (
+              ) : framed && !frame ? (
+                <div className="playground-empty meta">Compiling…</div>
+              ) : framed && frame && "error" in frame ? (
+                <div className="playground-empty meta">Couldn't build the preview: see the error below.</div>
+              ) : framed && frame && "doc" in frame ? (
                 <iframe
                   key={frameKey}
                   ref={frameRef}
                   title="Preview"
                   className="playground-frame"
                   sandbox="allow-scripts allow-modals allow-forms"
-                  srcDoc={srcDoc}
+                  srcDoc={frame.doc}
                 />
               ) : shown.kind === "markdown" ? (
                 <div className="md playground-md">
@@ -248,11 +277,22 @@ export default function PlaygroundView() {
                 <div className="playground-empty meta">Not something that renders: see Output.</div>
               )}
             </div>
-            {frameErrors.length > 0 && (
+            {problems.length > 0 && (
               <div className="playground-error">
-                {frameErrors.map((m) => (
-                  <div key={m}>{m}</div>
-                ))}
+                <div className="playground-error-text">
+                  {problems.map((m) => (
+                    <div key={m}>{m}</div>
+                  ))}
+                </div>
+                {canFix && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => generate({ code: shown!.code, error: problems.join("\n") })}
+                  >
+                    Fix error
+                  </button>
+                )}
               </div>
             )}
           </section>
@@ -268,11 +308,13 @@ function Stats({
   startedAt,
   stats,
   chars,
+  fix,
 }: {
   running: boolean;
   startedAt: number | null;
   stats: DoneEvent | null;
   chars: number;
+  fix: boolean;
 }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -281,7 +323,7 @@ function Stats({
     return () => clearInterval(id);
   }, [running]);
   if (!startedAt) return null;
-  const parts: string[] = [];
+  const parts: string[] = fix ? ["fix"] : [];
   if (running) parts.push(`${((now - startedAt) / 1000).toFixed(1)}s`);
   if (stats) {
     if (stats.ttft_ms != null) parts.push(`first token ${(stats.ttft_ms / 1000).toFixed(1)}s`);
