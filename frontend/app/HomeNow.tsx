@@ -40,10 +40,7 @@ export function NowChip({ feed }: { feed: MonitorFeed }) {
           <span className="now-chip-text">{feed.running.length} running</span>
         </>
       ) : (
-        <>
-          <span className="dot done" aria-hidden="true" />
-          <span className="now-chip-text">{feed.connected ? "Nothing running" : "Connecting…"}</span>
-        </>
+        <span className="now-chip-text">{feed.connected ? "Nothing running" : "Connecting…"}</span>
       )}
       <Link className="btn primary now-chip-key" href="/c/new">
         New chat

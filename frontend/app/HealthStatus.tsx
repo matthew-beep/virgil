@@ -65,24 +65,36 @@ function Item({ name, status }: { name: string; status?: string }) {
   );
 }
 
-// The same, as one row of chips (Home's right column, Monitor §13.1): it only
-// needs room when something's down, and then that chip says so.
-export function HealthChips() {
+// What each service being down means, for Home's card.
+const DOWN: Record<string, { name: string; means: string }> = {
+  backend: { name: "The backend", means: "Nothing on this page can update until it’s back" },
+  llm: { name: "The model", means: "Replies are paused until it’s back" },
+  postgres: { name: "Postgres", means: "Conversations can’t load or save until it’s back" },
+  qdrant: { name: "Qdrant", means: "Search over your files is off until it’s back" },
+};
+
+// Home's word on the services (canvas "Virgil — Smell cleanup", Home —
+// proposed): nothing while they're all up; one card when any is down.
+export function ServiceDown() {
   const services = useServiceStatuses();
+  const { refetch, isFetching } = useHealth();
+  const down = services.filter((s) => s.status !== undefined && s.status !== "ok");
+  if (!down.length) return null;
+  const one = down.length === 1 ? DOWN[down[0].name] : undefined;
+  const title = one
+    ? `${one.name} isn’t answering`
+    : `${down.length} services aren’t answering`;
+  const sub = one ? one.means : down.map((s) => DOWN[s.name]?.name ?? s.name).join(", ");
   return (
-    <Rise className="card health-chips" aria-label="Services">
-      <ul className="health-chip-list" aria-live="polite">
-        {services.map((s) => {
-          const tone = s.status === undefined ? "" : s.status === "ok" ? "done" : "attention";
-          return (
-            <li key={s.name} className={`health-chip ${tone}`} title={s.status ?? "checking"}>
-              <span className={`dot ${tone}`} aria-hidden="true" />
-              {s.name}
-              {s.status !== undefined && s.status !== "ok" && <span className="health-chip-status">{s.status}</span>}
-            </li>
-          );
-        })}
-      </ul>
+    <Rise className="card service-down" role="status" aria-label="Service down">
+      <span className="dot attention" aria-hidden="true" />
+      <span className="service-down-text">
+        <span className="service-down-title">{title}</span>
+        <span className="service-down-sub">{sub}</span>
+      </span>
+      <button type="button" className="btn" onClick={() => void refetch()} disabled={isFetching}>
+        {isFetching ? "Checking…" : "Check again"}
+      </button>
     </Rise>
   );
 }

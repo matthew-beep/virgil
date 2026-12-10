@@ -1241,6 +1241,49 @@ a.issue-quiet:hover {
   container-type: inline-size;
 }
 
+/* Home sits on the art with no container panel: the cards are the surfaces
+   (canvas "Virgil — Smell cleanup"). The text glow stays for the headings. */
+.stage.home {
+  background: none;
+  box-shadow: none;
+}
+
+/* Home's titles and captions are sans, sentence case; serif is kept for
+   replies and the wordmark. */
+.home .screen-head-text {
+  gap: 4px;
+}
+
+.home .screen-title {
+  font: 500 30px/1.15 var(--font-ui);
+  letter-spacing: -0.02em;
+}
+
+.home-date {
+  font: 400 13px/1.4 var(--font-ui);
+  color: var(--muted);
+}
+
+.home .section-title {
+  font: 600 15px/1.3 var(--font-ui);
+  letter-spacing: 0;
+  color: var(--ink);
+}
+
+.home .section-note,
+.home .status-line,
+.home .meta {
+  font: 400 12.5px/1.4 var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+}
+
+.home .now-chip-text {
+  font: 400 13px/1 var(--font-ui);
+  color: var(--muted);
+}
+
 .home-grid {
   flex: none;
   display: grid;
@@ -2877,7 +2920,8 @@ a.issue-quiet:hover {
 
 .user-msg:hover .msg-toolbar,
 .assistant:hover .msg-toolbar,
-.msg-toolbar:focus-within {
+.msg-toolbar:focus-within,
+.msg-toolbar.pinned {
   opacity: 1;
 }
 
@@ -2912,6 +2956,111 @@ a.issue-quiet:hover {
   outline-offset: 1px;
 }
 
+/* A reply's details (app/ReplyDetails.tsx): where the time went, then speeds
+   and context. Stage colours are the job view's. */
+.popover.reply-details {
+  width: 312px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  font: 400 12.5px/1.4 var(--font-ui);
+  color: var(--body);
+}
+
+.reply-details-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.reply-details-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.reply-details-num,
+.reply-details-stats dd {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.reply-details-bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+}
+
+.reply-details-bar .stage-bar-seg {
+  position: static;
+  flex-basis: 0;
+  border-radius: 3px;
+}
+
+.reply-details-key {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.reply-details-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.reply-details-key .stage-bar-seg {
+  position: static;
+  width: 7px;
+  height: 7px;
+  min-width: 0;
+}
+
+.reply-details-stats {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+}
+
+.reply-details-stats dt {
+  color: var(--muted);
+}
+
+.reply-details-stats dd {
+  margin: 0;
+  text-align: right;
+}
+
+.reply-details-stats dd span {
+  color: var(--muted);
+}
+
+.reply-details-ctx {
+  display: block;
+  height: 4px;
+  margin-top: -4px;
+  border-radius: 4px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.reply-details-ctx > span {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--body);
+}
+
 /* Only a reply filed to a page keeps the margin rule. */
 .assistant.filed {
   padding: 2px 0 2px 20px;
@@ -2934,9 +3083,13 @@ a.issue-quiet:hover {
   border-radius: var(--r-pill);
   background: var(--wash);
   color: var(--muted);
-  font: 400 11px/1 var(--font-mono);
+  font: 400 12.5px/1 var(--font-ui);
   cursor: pointer;
   transition: color var(--t-hover) var(--ease);
+}
+
+.trace-head .trace-time {
+  font: inherit;
 }
 
 .trace-head:hover:not(:disabled) {
@@ -4094,39 +4247,38 @@ a.issue-quiet:hover {
   text-decoration: none;
 }
 
-/* Services as chips (HealthStatus.tsx). */
-.health-chips {
-  padding: 10px 12px;
-}
-
-.health-chip-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* A service is down (HealthStatus.tsx, ServiceDown): the only time Home
+   mentions the services. */
+.card.service-down {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.health-chip {
-  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 9px;
-  border-radius: 8px;
-  background: var(--wash);
-  font: 400 11.5px/1 var(--font-mono);
-  color: var(--body);
-}
-
-.health-chip.attention {
+  gap: 12px;
+  padding: 14px 16px;
   background: var(--attention-wash);
-  color: var(--attention);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--attention) 30%, transparent);
 }
 
-.health-chip-status {
-  font-size: 10.5px;
+.service-down .dot {
+  width: 8px;
+  height: 8px;
+}
+
+.service-down-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.service-down-title {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.service-down-sub {
+  font-size: 12.5px;
+  color: var(--body);
 }
 
 /* The header's corner key to /logs (LogsKey.tsx). */

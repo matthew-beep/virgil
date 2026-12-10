@@ -94,7 +94,8 @@ function agentOrb(agent: string): OrbKind {
   return agent === "web_search_agent" ? "searching" : "working";
 }
 
-function agentName(name: string): string {
+// An agent's friendly name ("GitHub" for github_agent), else its own.
+export function agentName(name: string): string {
   return AGENTS[name as AgentName] ?? name;
 }
 

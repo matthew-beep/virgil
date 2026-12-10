@@ -35,7 +35,6 @@ export default function HomeTurns({ query, feed }: { query: UseQueryResult<Turn[
   const groups = group(query.data ?? []);
   const shown = groups.slice(0, SHOWN);
   const running = groups.filter((g) => g.turns.some((t) => t.status === "running")).length;
-  const turns = shown.reduce((n, g) => n + g.turns.length, 0);
   // Conversations with a turn that finished since you looked (Monitor §13.1).
   const fresh = groups.filter((g) => g.turns.some((t) => !t.seen)).length;
   const markSeen = useMarkSeen();
@@ -46,10 +45,11 @@ export default function HomeTurns({ query, feed }: { query: UseQueryResult<Turn[
           Latest
         </h2>
         <span className="home-turns-side">
-          <span className="status-line">
-            {running ? `${running} RUNNING` : shown.length ? `${count(shown.length, "CONVERSATION")} · ${count(turns, "TURN")}` : ""}
-            {fresh ? ` · ${fresh} NEW` : ""}
-          </span>
+          {(running > 0 || fresh > 0) && (
+            <span className="section-note">
+              {[running && `${running} running`, fresh && `${fresh} new since you looked`].filter(Boolean).join(" · ")}
+            </span>
+          )}
           {fresh > 0 && (
             <button type="button" className="home-turns-seen" onClick={() => markSeen({ all: true })}>
               Mark all seen
@@ -214,8 +214,4 @@ function pipTone(t: Turn, conversationId: string | null): string {
   if (t.status === "error" || t.status === "cancelled") return "attention";
   if (turnFailures(t)) return "carried";
   return conversationId ? "done" : "";
-}
-
-function count(n: number, one: string): string {
-  return `${n} ${one}${n === 1 ? "" : "S"}`;
 }

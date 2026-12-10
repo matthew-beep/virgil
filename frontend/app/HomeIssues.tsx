@@ -64,7 +64,6 @@ export default function HomeIssues({ feed, turns }: { feed: MonitorFeed; turns: 
         <h2 className="section-title" id="issues">
           Issues
         </h2>
-        <span className="status-line">{DAYS} DAYS</span>
       </div>
       <Rise className="card issues-card">
         {query.isPending ? (

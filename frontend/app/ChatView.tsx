@@ -13,7 +13,6 @@ import { useChat, type ChatMessage, type DecisionStep } from "@/hooks/useChat";
 import { useConversation } from "@/hooks/useConversation";
 import { useConversations } from "@/hooks/useConversations";
 import { useSeeWhileOpen } from "@/hooks/useTurns";
-import type { DoneEvent } from "@/lib/api";
 
 import { MessageImages } from "./Attachments";
 import ChatViewport, { type ChatViewportHandle } from "./ChatViewport";
@@ -100,8 +99,11 @@ export default function ChatView() {
   }
 
   // Follow-ups come from what the latest reply's last decision still didn't know.
+  // Hidden for now (SHOW_FOLLOW_UPS): `unknown` reads as the model's open
+  // questions, not as prompts the user would send.
   const last = messages[messages.length - 1];
-  const followUps = !streaming && last?.role === "assistant" && !last.error ? openQuestions(last.steps) : [];
+  const followUps =
+    SHOW_FOLLOW_UPS && !streaming && last?.role === "assistant" && !last.error ? openQuestions(last.steps) : [];
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -373,8 +375,7 @@ function AssistantMessage({
           </div>
         )}
         {msg.error && <div className="error">{msg.error}</div>}
-        {msg.stats && <StatsLine stats={msg.stats} />}
-        {msg.content && !streaming && <MessageToolbar role="assistant" text={msg.content} />}
+        {msg.content && !streaming && <MessageToolbar role="assistant" text={msg.content} stats={msg.stats} steps={msg.steps} />}
         {followUps.length > 0 && (
           <div className="follow-ups">
             {followUps.map((text, i) => (
@@ -392,23 +393,13 @@ function AssistantMessage({
 // The orchestrator's open questions, but only from a decision that saw every
 // result: when no decision followed an agent (it answered; Agent Loop's
 // formality decision skipped), the earlier decision's list is stale.
+// Off until follow-ups are written as prompts for the user (see ChatView).
+const SHOW_FOLLOW_UPS = false;
+
 function openQuestions(steps: ChatMessage["steps"]): string[] {
   if (!steps) return [];
   let i = steps.length - 1;
   while (i >= 0 && !(steps[i].kind === "decision" && !(steps[i] as DecisionStep).decision.agent)) i--;
   if (i < 0 || steps.slice(i + 1).some((s) => s.kind === "tool")) return [];
   return (steps[i] as DecisionStep).decision.unknown ?? [];
-}
-
-function StatsLine({ stats }: { stats: DoneEvent }) {
-  const parts = [
-    stats.decision_ms != null && `decision ${(stats.decision_ms / 1000).toFixed(1)}s`,
-    stats.ctx_used != null &&
-      `ctx ${stats.ctx_used.toLocaleString()}${stats.ctx_max ? ` / ${stats.ctx_max.toLocaleString()}` : ""}`,
-    `ttft ${Math.round(stats.ttft_ms ?? 0)}ms`,
-    stats.gen_tokens != null && `${stats.gen_tokens} tok @ ${stats.gen_per_sec?.toFixed(1)} tok/s`,
-    stats.prompt_tokens != null && `prompt ${stats.prompt_tokens} tok @ ${stats.prompt_per_sec?.toFixed(0)} tok/s`,
-    `total ${((stats.total_ms ?? 0) / 1000).toFixed(1)}s`,
-  ].filter(Boolean);
-  return <div className="stats">{parts.join(" · ")}</div>;
 }

@@ -2,10 +2,28 @@
 
 import { useEffect, useState } from "react";
 
-// Actions under one message. Copy for now; `role` sets the side it sits on and,
-// later, which actions it offers (edit for yours, regenerate for Virgil's).
-export default function MessageToolbar({ role, text }: { role: "user" | "assistant"; text: string }) {
+import type { TurnStep } from "@/hooks/useChat";
+import type { DoneEvent } from "@/lib/api";
+
+import ReplyDetails from "./ReplyDetails";
+
+// Actions under one message: Copy, and for a reply with stats the details key
+// beside it. `role` sets the side it sits on and, later, which actions it
+// offers (edit for yours, regenerate for Virgil's).
+export default function MessageToolbar({
+  role,
+  text,
+  stats,
+  steps,
+}: {
+  role: "user" | "assistant";
+  text: string;
+  stats?: DoneEvent;
+  steps?: TurnStep[];
+}) {
   const [copied, setCopied] = useState(false);
+  // Kept in view while the details are open: focus has moved into the popover.
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   useEffect(() => {
     if (!copied) return;
@@ -15,7 +33,7 @@ export default function MessageToolbar({ role, text }: { role: "user" | "assista
 
   return (
     // data-role, not a class: `.user` and `.assistant` already style the messages.
-    <div className="msg-toolbar" data-role={role}>
+    <div className={`msg-toolbar${detailsOpen ? " pinned" : ""}`} data-role={role}>
       <button
         type="button"
         className="msg-action"
@@ -44,6 +62,7 @@ export default function MessageToolbar({ role, text }: { role: "user" | "assista
           )}
         </svg>
       </button>
+      {stats && <ReplyDetails stats={stats} steps={steps ?? []} open={detailsOpen} onOpenChange={setDetailsOpen} />}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { Suspense, useEffect, useRef } from "react";
 import { useMonitorFeed } from "@/hooks/useMonitorFeed";
 import { useTurns } from "@/hooks/useTurns";
 
-import { HealthChips } from "./HealthStatus";
+import { ServiceDown } from "./HealthStatus";
 import HomeHeader from "./HomeHeader";
 import HomeIssues from "./HomeIssues";
 import HomeNow, { NowChip } from "./HomeNow";
@@ -44,11 +44,12 @@ export default function HomeView() {
       <HomeNow feed={feed} turns={turns.data ?? []} />
       <div className="home-grid">
         <HomeTurns query={turns} feed={feed} />
-        {/* The right column: quiet, secondary (Monitor §13.1). RecentRing left Home. */}
+        {/* The right column: quiet, secondary (Monitor §13.1). Services only
+            show when one is down. */}
         <div className="home-rail">
+          <ServiceDown />
           <HomeIssues feed={feed} turns={turns.data ?? []} />
           <ServerCard feed={feed} />
-          <HealthChips />
         </div>
       </div>
       {/* Details for ?turn={id}, over Home (docs/specs/Monitor.md §13.1). */}
