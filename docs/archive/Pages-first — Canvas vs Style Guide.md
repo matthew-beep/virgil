@@ -2,11 +2,13 @@
 
 ### Oct 29, 2026
 
+> **Status (Dec 9, 2026): archived.** Historical reconciliation record between the Oct 29 `"Virgil — pages first"` canvas boards (`Pf*.dc.html`) and the pre-Paper & Key style guides (Hub Style Guide / Pages-first guide). Superseded visually by [Paper and Key](../specs/Paper%20and%20Key.md) and architecturally by [Pages](../specs/Pages.md) (living topics + Working Table, replacing the `720px doc + 380px chat panel` split).
+
 Where the **"Virgil — pages first"** rows of the Virgil Console canvas (boards 1–12, the `Pf*.dc.html` files) and the **Pages-first style guide** (not in the repo yet) disagree, and what was done about each.
 
 Canvas: https://claude.ai/artifact/DbroXP1L5JA6qtwmhKz1kf (version 78 has the fixes below). All 14 `Pf*` boards are copies of one app that open on a different screen (`screen`, `user`, `mode` props), so every fix is made in all 14 files.
 
-Related: [Paper and Key](Paper%20and%20Key.md), which replaced the Virgil Hub Style Guide these fixes were made against.
+Related: [Paper and Key](../specs/Paper%20and%20Key.md), which replaced the Virgil Hub Style Guide these fixes were made against.
 
 ---
 

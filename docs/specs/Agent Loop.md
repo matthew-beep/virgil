@@ -206,11 +206,11 @@ A proposal for grouping the tools the docs already plan. Nothing here is built, 
 | `library_agent` | Model loop, or fixed | `search_library` | [Library Service](Library%20Service.md) |
 | `github_agent` | Model loop | `list_repos`, `get_repo`, `get_tree`, `get_file`, `search_code`, `list_commits`, `get_commit`, `compare` | Ported from the `agents` repo; spec in [GitHub Agent](agents/GitHub%20Agent.md) |
 | `web_search_agent` | Model loop | `web_search`, `fetch_page` | Spec in [Web Search Agent](agents/Web%20Search%20Agent.md) |
-| `page_agent` | Model loop, long-running | `list_pages`, `read_page`, `create_page`, `update_page` | New; the design's pages and errands |
+| `page_agent` | Model loop, on-demand + background tending | `list_topics`, `read_topic`, `propose_update`, `link_topics` | Spec in [Pages](Pages.md) |
 
 - **Only agents that change things get tools that change things.** Keeping `restart_container` off every other list is the main safety rule, and the lists enforce it.
 - **Fetched web text is data, never instructions.** A page can be written to manipulate the model, so `web_search_agent` gets no tools that change anything, and its findings can't make `fix_agent` act without approval.
-- **`page_agent` produces something** rather than gathering evidence, changes only Virgil's own data, and is too slow for a chat turn. It would run as a background job, which is presumably what the design's errands are.
+- **`page_agent` bridges and tends topics** ([Pages](Pages.md)): on the hot path, the orchestrator calls `read_topic` when the World Digest prefix flags a cross-topic collision; on the cold path, a debounced `tend` job proposes decisions, filing offers and cross-topic impact edges asynchronously, yielding to interactive chat.
 - **Agents can feed each other.** "Make me a page on transformers" could be a research job where `web_search_agent` and `docs_agent` gather sources and `page_agent` writes from their findings.
 
 ### 6.1 Several agents in one turn
@@ -264,4 +264,4 @@ With a tool that takes arguments, such as `get_container_stats(service)`, test n
 - **History:** a tool agents call, or context the orchestrator gets before its first decision? Phase 7's context compiler suggests the second.
 - **Memory:** durable facts and preferences are in the architecture doc's taxonomy, but no phase plans them as tools.
 - **Web search:** which provider (self-hosted SearXNG or an API that sends queries off the homelab), and a `web` provenance tag, since none of the existing tags fit.
-- **Pages and errands:** whether a page needs approval or just a draft state. Errands are drafted in [Errands](Errands.md) (Nov 17, 2026), with who they run as in [Users](Users.md).
+- **Pages and errands:** [Pages](Pages.md) §7 defines the three-tier trust contract (silent digest refresh, soft blue surface for offers/impacts, explicit commit for canonical decisions). Errands are drafted in [Errands](Errands.md) (Nov 17, 2026), with who they run as in [Users](Users.md).

@@ -25,6 +25,7 @@ Build-order roadmap for the Virgil rebuild: the agent framework (`agents` repo) 
 | MCP Server | Step 1 of 6 | [MCP Server](../specs/MCP%20Server.md) |
 | Image Chat | Done, steps 1–5 (Dec 6). Finishes before 6a; captions and image search move to Phase 2 | [Image Chat](../specs/Image%20Chat.md) |
 | Connectors, Errands, Observability Agent | Specced; Connectors step 1 only | [Connectors](../specs/Connectors.md), [Errands](../specs/Errands.md), [Observability Agent](../specs/agents/Observability%20Agent.md) |
+| Pages (living topics) | Vision + architecture draft (Dec 9); replaces CRUD stub | [Pages](../specs/Pages.md) |
 | Tasks (productivity) | Concept, Dec 6. Phases A–D; not on the near-term track | [Tasks](../specs/Tasks.md) |
 
 ## Next: Security and Accounts
@@ -318,7 +319,7 @@ Usable once steps 3–5 are done, with nothing from Phase 2. Planned Dec 2, 2026
 
 ### Frontend look
 
-[Paper and Key](../specs/Paper%20and%20Key.md) is in force (Nov 4): the reskin, Settings page and chosen backgrounds. It replaces the Virgil Design System and Virgil Hub Style Guide docs (deleted Dec 1, 2026; in git history). [Pages-first — Canvas vs Style Guide](../specs/Pages-first%20%E2%80%94%20Canvas%20vs%20Style%20Guide.md) records the canvas fixes for the pages-first boards; pages themselves aren't built.
+[Paper and Key](../specs/Paper%20and%20Key.md) is in force (Nov 4): the reskin, Settings page and chosen backgrounds. It replaces the Virgil Design System and Virgil Hub Style Guide docs (deleted Dec 1, 2026; in git history). [Pages-first — Canvas vs Style Guide](../archive/Pages-first%20%E2%80%94%20Canvas%20vs%20Style%20Guide.md) (archived Dec 9) recorded the Oct 29 canvas fixes for the older doc-plus-chat-sidebar boards; the current living-topics direction is in [Pages](../specs/Pages.md).
 
 ### Bugs
 
@@ -334,7 +335,7 @@ Don't block the phases on these.
 - **Step away pond**: the step-away view is built (Nov 8, the current background with a summary card); the ASCII pond isn't ([Step Away Pond](../specs/Step%20Away%20Pond.md))
 - **Usage analytics**: `track()`, `POST /api/ui-events`, a `ui_events` table ([Event Log](../specs/Event%20Log.md) §8)
 - **Library service**: its own database, `library_ambient` in the shared Qdrant, `search_library`; reuses `look_at_image` for "search, then look". Starts once its design pass happens, and needs Phase 2's foundations F1–F3, 6a (whose library it is) and Immich's own auth ([Library Service](../specs/Library%20Service.md), [Image Chat](../specs/Image%20Chat.md) §9). "Save to library" on a chat image comes after it, opt-in
-- **Pages and `page_agent`**: on the canvas, and where errand results may go later (Agent Loop §6, Errands §5)
+- **Pages (living topics) and `page_agent`**: Topic Field, Working Table with typed View Primitives, World Digest prefix, async tending pass, and where errand findings land ([Pages](../specs/Pages.md), Agent Loop §6, Errands §5)
 - **Inference gateway**: an OpenAI-compatible surface for other projects, separate from Virgil's orchestrator
 - **Cross-service observability service**: only once there's more than one producer
 - **Deterministic pre-router** and **distilled routing model**: mined from real `decision_log` and `user_feedback` volume, never built upfront
