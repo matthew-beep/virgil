@@ -8,10 +8,10 @@ import { useConversations } from "@/hooks/useConversations";
 import type { MonitorFeed, RunningJob } from "@/hooks/useMonitorFeed";
 import type { Turn } from "@/lib/api";
 
-import StageBar, { stagesTotal } from "./jobs/StageBar";
-import { liveLabel } from "./liveLabel";
-import Rise from "./Rise";
-import { seconds } from "./serverFormat";
+import Rise from "@/components/ui/Rise";
+import { liveLabel } from "@/lib/format/liveLabel";
+import { seconds } from "@/lib/format/serverFormat";
+import StageBar, { stagesTotal } from "../jobs/StageBar";
 
 // What's running (canvas "Virgil — Events log refinement", board G2): while
 // a turn runs, a card above Home's rows; otherwise a chip in the header.

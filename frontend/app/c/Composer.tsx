@@ -5,8 +5,8 @@ import { useRef, type RefObject } from "react";
 
 import { IMAGE_TYPES, type useAttachments } from "@/hooks/useAttachments";
 
+import Orb from "@/components/ui/Orb";
 import { AttachmentChips, PaperclipIcon } from "./Attachments";
-import Orb from "./Orb";
 
 // One composer, used twice by ChatView: the blank chat's opening ("ask") and the
 // one under a conversation ("thread"). Text, images (the paperclip, a paste;

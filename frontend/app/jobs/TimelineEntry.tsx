@@ -2,7 +2,7 @@
 
 import type { TimelineEntry } from "@/lib/api";
 
-import { levelTone, seconds, summarize } from "../serverFormat";
+import { levelTone, seconds, summarize } from "@/lib/format/serverFormat";
 
 // One timeline row, used by the job page's Raw timeline and Logs tabs.
 export function Entry({ entry, offset }: { entry: TimelineEntry; offset: number }) {

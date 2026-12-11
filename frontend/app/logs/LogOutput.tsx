@@ -4,7 +4,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 
 import { MAX_LINES, type FeedLine, type MonitorFeed } from "@/hooks/useMonitorFeed";
 
-import { clock, dashed, levelTone, type Highlight } from "../serverFormat";
+import { clock, dashed, levelTone, type Highlight } from "@/lib/format/serverFormat";
 
 // Which loggers each source chip covers. `virgil.events` repeats each event as
 // a line, so it gets its own chip; everything that isn't ours is "libraries".

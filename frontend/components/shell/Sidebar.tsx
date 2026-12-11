@@ -13,11 +13,11 @@ import { useDeleteConversation } from "@/hooks/useDeleteConversation";
 import { useJobFeed } from "@/hooks/useJobFeed";
 import { ApiError, type ConversationSummary } from "@/lib/api";
 
+import { formatWhen } from "@/lib/format/formatWhen";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "../ui/Menu";
+import { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle } from "../ui/Popover";
 import AccountCard from "./AccountCard";
 import { useAppearance } from "./Appearance";
-import { formatWhen } from "./formatWhen";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "./Menu";
-import { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle } from "./Popover";
 
 const CONVERSATION_ICON = "M4 5h16v11H9l-5 4z";
 

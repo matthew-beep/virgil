@@ -9,13 +9,13 @@ import { useMarkSeen } from "@/hooks/useTurns";
 import type { MonitorFeed } from "@/hooks/useMonitorFeed";
 import type { Turn } from "@/lib/api";
 
-import { formatWhen } from "./formatWhen";
-import KindIcon, { agentIcon, type Icon } from "./jobs/KindIcon";
-import { askedYou } from "./jobs/StageBar";
-import { detailsHref } from "./jobs/TurnDetailsHost";
-import { turnDid, turnFailures } from "./jobs/whatItDid";
-import { liveLabel } from "./liveLabel";
-import Rise from "./Rise";
+import Rise from "@/components/ui/Rise";
+import { formatWhen } from "@/lib/format/formatWhen";
+import { liveLabel } from "@/lib/format/liveLabel";
+import KindIcon, { agentIcon, type Icon } from "../jobs/KindIcon";
+import { askedYou } from "../jobs/StageBar";
+import { detailsHref } from "../jobs/TurnDetailsHost";
+import { turnDid, turnFailures } from "../jobs/whatItDid";
 
 // Conversations shown; the Server sheet's Turns tab has every turn.
 const SHOWN = 6;

@@ -5,12 +5,12 @@ import { Suspense, useEffect, useRef } from "react";
 import { useMonitorFeed } from "@/hooks/useMonitorFeed";
 import { useTurns } from "@/hooks/useTurns";
 
-import { ServiceDown } from "./HealthStatus";
+import { ServiceDown } from "@/components/shell/HealthStatus";
+import TurnDetailsHost from "../jobs/TurnDetailsHost";
 import HomeHeader from "./HomeHeader";
 import HomeIssues from "./HomeIssues";
 import HomeNow, { NowChip } from "./HomeNow";
 import HomeTurns from "./HomeTurns";
-import TurnDetailsHost from "./jobs/TurnDetailsHost";
 import LogsKey from "./LogsKey";
 
 // Wait this long after the feed's last step before refetching the turns, so a

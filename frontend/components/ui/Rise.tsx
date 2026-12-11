@@ -2,7 +2,7 @@
 
 import { motion, type HTMLMotionProps } from "motion/react";
 
-import { useStepAway } from "./StepAway";
+import { useStepAway } from "../shell/StepAway";
 
 // The same curve as --ease in tokens.css, for Motion components.
 export const EASE = [0.32, 0.72, 0, 1] as const;

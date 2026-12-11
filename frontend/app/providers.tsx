@@ -7,8 +7,8 @@ import { useState } from "react";
 import { ApiProvider } from "@/hooks/ApiProvider";
 import { createApiClient } from "@/lib/api";
 
-import { AppearanceProvider } from "./Appearance";
-import { StepAwayProvider } from "./StepAway";
+import { AppearanceProvider } from "@/components/shell/Appearance";
+import { StepAwayProvider } from "@/components/shell/StepAway";
 
 // The one place the backend URL is read. Everything below gets the client from
 // context (hooks/ApiProvider.tsx).

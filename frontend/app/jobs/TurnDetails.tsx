@@ -9,8 +9,8 @@ import { useConversations } from "@/hooks/useConversations";
 import { useConversationTurns, useTimeline } from "@/hooks/useTurns";
 import { ApiError, type Stage, type StageItem, type Timeline, type Turn } from "@/lib/api";
 
-import { formatWhen } from "../formatWhen";
-import { copyText } from "../MessageToolbar";
+import { copyText } from "@/lib/format/clipboard";
+import { formatWhen } from "@/lib/format/formatWhen";
 import KindIcon, { agentIcon, type Icon } from "./KindIcon";
 import { agentLabel, isSlow, itemDetail, itemFields, itemSummary, stageLine, stageTitle } from "./jobStory";
 import { turnDid, turnFailures, whatItDid } from "./whatItDid";

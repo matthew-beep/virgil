@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { Geist, JetBrains_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
-import Background from "./Background";
+import Background from "@/components/shell/Background";
+import Sidebar from "@/components/shell/Sidebar";
+import { AwayCard, Shell } from "@/components/shell/StepAway";
+import { themeScript } from "@/components/shell/themes";
 import Providers from "./providers";
-import Sidebar from "./Sidebar";
-import { AwayCard, Shell } from "./StepAway";
-import { themeScript } from "./themes";
 
 // next/font self-hosts these, so no runtime CDN request. tokens.css reads the variables.
 const newsreader = Newsreader({ subsets: ["latin"], axes: ["opsz"], variable: "--font-newsreader" });

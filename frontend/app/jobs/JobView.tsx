@@ -8,8 +8,8 @@ import { useConversations } from "@/hooks/useConversations";
 import { useTimeline } from "@/hooks/useTurns";
 import { ApiError, type Stage, type StageItem, type Timeline } from "@/lib/api";
 
-import Rise from "../Rise";
-import { seconds, when } from "../serverFormat";
+import Rise from "@/components/ui/Rise";
+import { seconds, when } from "@/lib/format/serverFormat";
 import { Entry } from "./TimelineEntry";
 import {
   ending,

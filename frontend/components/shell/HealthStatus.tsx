@@ -3,7 +3,7 @@
 import { useHealth } from "@/hooks/useHealth";
 import { NetworkError } from "@/lib/api";
 
-import Rise from "./Rise";
+import Rise from "../ui/Rise";
 
 // Order shown in the list; matches the fields GET /api/health returns.
 const SERVICES = ["llm", "postgres", "qdrant"] as const;

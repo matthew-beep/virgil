@@ -2,8 +2,8 @@ import { useEffect, useId, useState } from "react";
 
 import type { DecisionStep, ToolStep, TurnStep } from "@/hooks/useChat";
 
-import { agentName, liveLabel, liveOrb } from "./liveLabel";
-import Orb from "./Orb";
+import Orb from "@/components/ui/Orb";
+import { agentName, liveLabel, liveOrb } from "@/lib/format/liveLabel";
 import "./TurnTrace.css";
 
 // The work behind one reply, as one block above it: who decided what, which

@@ -3,8 +3,8 @@
 import type { TurnStep } from "@/hooks/useChat";
 import type { DoneEvent } from "@/lib/api";
 
-import { agentName } from "./liveLabel";
-import { Popover, PopoverContent, PopoverTrigger } from "./Popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
+import { agentName } from "@/lib/format/liveLabel";
 
 // One stretch of the turn, for the bar: its stage colour is the job view's
 // (StageBar): deciding, an agent, writing the reply.

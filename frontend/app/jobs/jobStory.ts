@@ -3,7 +3,7 @@
 
 import type { Stage, StageItem, Timeline } from "@/lib/api";
 
-import { seconds } from "../serverFormat";
+import { seconds } from "@/lib/format/serverFormat";
 
 // A model call this long is marked slow. A guess at "worth a look", not a limit.
 export const SLOW_MS = 15_000;

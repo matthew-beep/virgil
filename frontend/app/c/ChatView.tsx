@@ -14,17 +14,17 @@ import { useConversation } from "@/hooks/useConversation";
 import { useConversations } from "@/hooks/useConversations";
 import { useSeeWhileOpen } from "@/hooks/useTurns";
 
+import Orb from "@/components/ui/Orb";
+import Rise, { riseFrom, riseTo, riseTransition } from "@/components/ui/Rise";
+import { formatWhen } from "@/lib/format/formatWhen";
 import { MessageImages } from "./Attachments";
 import ChatViewport, { type ChatViewportHandle } from "./ChatViewport";
 import Citations, { citationsOf } from "./Citations";
 import CodeExcerpts from "./CodeExcerpts";
 import Composer from "./Composer";
 import linkCitations from "./linkCitations";
-import { formatWhen } from "./formatWhen";
 import MessageToolbar from "./MessageToolbar";
-import Orb from "./Orb";
 import revealWords from "./revealWords";
-import Rise, { riseFrom, riseTo, riseTransition } from "./Rise";
 import TurnTrace from "./TurnTrace";
 import stripLeadColons from "./stripLeadColons";
 

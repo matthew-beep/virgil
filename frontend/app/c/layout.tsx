@@ -1,4 +1,4 @@
-import ChatView from "../ChatView";
+import ChatView from "./ChatView";
 
 // Every /c/... URL shares this layout, and Next keeps a layout mounted while
 // navigating between its pages. ChatView lives here rather than in the page so

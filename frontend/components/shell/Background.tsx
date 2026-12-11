@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 
 import { useAppearance } from "./Appearance";
 import type { Art } from "./backgrounds";
-import { EASE } from "./Rise";
+import { EASE } from "../ui/Rise";
 
 // Bottom layer of the shell, at --art-opacity. Changing the art crossfades.
 export default function Background() {

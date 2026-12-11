@@ -3,11 +3,11 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
 
-import { DEFAULT_ART_OPACITY, DEFAULT_CARD_FILL, DEFAULT_SIDEBAR_FILL, useAppearance } from "../Appearance";
-import { BACKGROUNDS } from "../backgrounds";
-import Rise from "../Rise";
-import { useStepAway } from "../StepAway";
-import type { ThemeChoice } from "../themes";
+import { DEFAULT_ART_OPACITY, DEFAULT_CARD_FILL, DEFAULT_SIDEBAR_FILL, useAppearance } from "@/components/shell/Appearance";
+import { BACKGROUNDS } from "@/components/shell/backgrounds";
+import { useStepAway } from "@/components/shell/StepAway";
+import type { ThemeChoice } from "@/components/shell/themes";
+import Rise from "@/components/ui/Rise";
 
 const THEMES: { value: ThemeChoice; label: string }[] = [
   { value: "dark", label: "Dark" },

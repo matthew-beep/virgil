@@ -6,7 +6,7 @@ import { useModel } from "@/hooks/useModel";
 
 import { useAppearance } from "./Appearance";
 import { useStepAway } from "./StepAway";
-import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "./Menu";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "../ui/Menu";
 
 const GEAR = "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z";
 const MOON = "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z";

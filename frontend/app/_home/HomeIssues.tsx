@@ -7,9 +7,9 @@ import { useIssues } from "@/hooks/useIssues";
 import type { MonitorFeed } from "@/hooks/useMonitorFeed";
 import type { EventOut, Turn } from "@/lib/api";
 
-import { formatWhen } from "./formatWhen";
+import Rise from "@/components/ui/Rise";
+import { formatWhen } from "@/lib/format/formatWhen";
 import { carriedOnLine, describeIssue, groupIssues, headline } from "./issues";
-import Rise from "./Rise";
 
 const DAYS = 7;
 // Rows of each kind shown; the rest are counted under them.

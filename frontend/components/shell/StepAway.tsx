@@ -12,7 +12,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useConversations } from "@/hooks/useConversations";
 
 import { useServiceStatuses } from "./HealthStatus";
-import { EASE } from "./Rise";
+import { EASE } from "../ui/Rise";
 
 type StepAway = { away: boolean; stepAway: () => void; comeBack: () => void };
 

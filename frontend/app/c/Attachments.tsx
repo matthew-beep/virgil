@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { ShownImage } from "@/hooks/useChat";
 import type { PendingImage } from "@/hooks/useAttachments";
 
-import Orb from "./Orb";
+import Orb from "@/components/ui/Orb";
 
 // Images in chat (docs/specs/"Image Chat.md" §6): the composer's chips, a sent
 // message's thumbnails, and the full-size view.

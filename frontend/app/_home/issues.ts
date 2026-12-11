@@ -4,7 +4,7 @@
 
 import type { EventOut, Turn } from "@/lib/api";
 
-import { summarize } from "./serverFormat";
+import { summarize } from "@/lib/format/serverFormat";
 
 type Data = Record<string, unknown>;
 

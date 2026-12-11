@@ -2,8 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 
-import Rise from "./Rise";
-import { useStepAway } from "./StepAway";
+import { useStepAway } from "@/components/shell/StepAway";
+import Rise from "@/components/ui/Rise";
 
 // Home's title and today's date. `now` is what's running (HomeNow's chip),
 // beside it; `end` sits in the corner (the logs icon). Healthy services say

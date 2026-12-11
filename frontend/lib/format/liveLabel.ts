@@ -1,7 +1,7 @@
 import type { AgentName, ToolArgs } from "@/lib/api";
 import type { TurnStep } from "@/hooks/useChat";
 
-import type { OrbKind } from "./orbs";
+import type { OrbKind } from "@/components/ui/orbs";
 
 // What a turn is doing right now, for the trace's folded head while it works.
 // Each step lands just before the next piece of work starts, so the last one

@@ -8,9 +8,9 @@ import { useConversations } from "@/hooks/useConversations";
 import { useMonitorFeed, type FeedLine } from "@/hooks/useMonitorFeed";
 import { useTimeline } from "@/hooks/useTurns";
 
-import { formatWhen } from "../formatWhen";
-import Rise from "../Rise";
-import { highlightOf } from "../serverFormat";
+import Rise from "@/components/ui/Rise";
+import { formatWhen } from "@/lib/format/formatWhen";
+import { highlightOf } from "@/lib/format/serverFormat";
 import LogOutput from "./LogOutput";
 
 // Every server line, live: what the system said while Virgil worked (Monitor

@@ -6,7 +6,7 @@ import remarkGfm from "remark-gfm";
 
 import { usePlayground } from "@/hooks/usePlayground";
 
-import Rise from "../Rise";
+import Rise from "@/components/ui/Rise";
 import { detectWorkspaceEntry, prepareWorkspace, type Prepared } from "./previewFrame";
 import "./Playground.css";
 
