@@ -64,21 +64,191 @@ function detect(lang: string, code: string): Kind {
 }
 
 // A frame's document, or why there isn't one (a compile or import error).
-export type Prepared = { doc: string } | { error: string };
+export type Prepared = { doc: string; kind: Kind; entry: string; bundleMs?: number } | { error: string; kind?: Kind; entry?: string };
+
+function normalizePath(p: string): string {
+  return p.replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "");
+}
+
+function joinVirtualPath(fromFile: string, rel: string): string | null {
+  const baseParts = normalizePath(fromFile).split("/").slice(0, -1);
+  for (const part of rel.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      if (baseParts.length === 0) return null;
+      baseParts.pop();
+    } else {
+      baseParts.push(part);
+    }
+  }
+  return baseParts.join("/");
+}
+
+function resolveVirtualImport(files: Record<string, string>, fromFile: string, spec: string): string | null {
+  const joined = joinVirtualPath(fromFile, spec);
+  if (!joined) return null;
+  const candidates = [
+    joined,
+    `${joined}.tsx`,
+    `${joined}.ts`,
+    `${joined}.jsx`,
+    `${joined}.js`,
+    `${joined}/index.tsx`,
+    `${joined}/index.ts`,
+    `${joined}/index.jsx`,
+    `${joined}/index.js`,
+  ];
+  for (const c of candidates) {
+    if (c in files) return c;
+  }
+  return null;
+}
+
+export function detectWorkspaceEntry(files: Record<string, string>): { kind: Kind; entry: string | null } {
+  const names = Object.keys(files);
+  if (names.length === 0) return { kind: "code", entry: null };
+  for (const candidate of ["App.tsx", "App.jsx", "src/App.tsx", "src/App.jsx", "App.ts", "App.js"]) {
+    if (candidate in files) return { kind: "react", entry: candidate };
+  }
+  for (const candidate of ["index.html", "app.html"]) {
+    if (candidate in files) return { kind: "html", entry: candidate };
+  }
+  const html = names.find((n) => /\.(html|htm)$/i.test(n));
+  if (html) return { kind: "html", entry: html };
+  const svg = names.find((n) => /\.svg$/i.test(n));
+  if (svg) return { kind: "svg", entry: svg };
+  const md = names.find((n) => /\.(md|markdown)$/i.test(n));
+  if (md) return { kind: "markdown", entry: md };
+  const react = names.find((n) => /\.(tsx|jsx)$/i.test(n));
+  if (react) return { kind: "react", entry: react };
+  return { kind: "code", entry: names[0] };
+}
+
+// Compile and bundle a virtual multi-file workspace (`Record<string, string>`)
+// into a single offline, CSP-locked iframe document.
+export async function prepareWorkspace(rawFiles: Record<string, string>, origin: string): Promise<Prepared> {
+  const t0 = performance.now();
+  const files: Record<string, string> = {};
+  for (const [k, v] of Object.entries(rawFiles)) files[normalizePath(k)] = v;
+
+  const { kind, entry } = detectWorkspaceEntry(files);
+  if (!entry) return { error: "Workspace has no files." };
+
+  if (kind === "html") {
+    return { doc: withHead(files[entry], head(origin)), kind, entry, bundleMs: Math.round(performance.now() - t0) };
+  }
+  if (kind === "svg") {
+    return {
+      doc: `<!DOCTYPE html><html><head>${head(origin)}<style>html,body{margin:0;height:100%}body{display:grid;place-items:center;background:#fff}svg{max-width:100%;max-height:100%}</style></head><body>${files[entry]}</body></html>`,
+      kind,
+      entry,
+      bundleMs: Math.round(performance.now() - t0),
+    };
+  }
+  if (kind === "markdown") {
+    return { error: "Markdown renders directly without a frame.", kind, entry };
+  }
+  if (kind !== "react") {
+    return { error: "Nothing to render in a frame.", kind, entry };
+  }
+
+  const compiled = await compileWorkspace(files);
+  if ("error" in compiled) return { error: compiled.error, kind, entry };
+  return {
+    doc: reactWorkspaceDocument(compiled.modules, entry, origin),
+    kind,
+    entry,
+    bundleMs: Math.round(performance.now() - t0),
+  };
+}
 
 // `origin` is Virgil's (window.location.origin): where the runtime is served from.
 export async function prepare(kind: Kind, code: string, origin: string): Promise<Prepared> {
-  if (kind === "html") return { doc: withHead(code, head(origin)) };
+  if (kind === "html") return { doc: withHead(code, head(origin)), kind, entry: "index.html" };
   if (kind === "svg") {
     return {
       doc: `<!DOCTYPE html><html><head>${head(origin)}<style>html,body{margin:0;height:100%}body{display:grid;place-items:center;background:#fff}svg{max-width:100%;max-height:100%}</style></head><body>${code}</body></html>`,
+      kind,
+      entry: "graphic.svg",
     };
   }
   if (kind === "react") {
     const compiled = await compile(code);
-    return "error" in compiled ? compiled : { doc: reactDocument(compiled.js, origin) };
+    return "error" in compiled ? compiled : { doc: reactDocument(compiled.js, origin), kind, entry: "App.tsx" };
   }
   return { error: "Nothing to render in a frame." };
+}
+
+export async function compileWorkspace(
+  files: Record<string, string>,
+): Promise<{ modules: Record<string, string> } | { error: string }> {
+  const [{ transform }, lexer] = await Promise.all([import("sucrase"), import("es-module-lexer")]);
+  await lexer.init();
+  const modules: Record<string, string> = {};
+
+  for (const [path, source] of Object.entries(files)) {
+    if (!/\.(tsx|ts|jsx|js|mjs)$/i.test(path)) continue;
+    let js: string;
+    try {
+      js = transform(source, {
+        transforms: ["typescript", "jsx"],
+        jsxRuntime: "automatic",
+        production: true,
+        filePath: path,
+      }).code;
+    } catch (err) {
+      return { error: `Doesn't compile (${path}): ${err instanceof Error ? err.message : String(err)}` };
+    }
+
+    let imports;
+    try {
+      [imports] = lexer.parse(js);
+    } catch (err) {
+      return { error: `Doesn't compile (${path}): ${err instanceof Error ? err.message : String(err)}` };
+    }
+
+    const edits: [number, number, string][] = [];
+    let lucideIdx = 0;
+    for (const imp of imports) {
+      const spec = imp.specifier;
+      if (imp.type === "import-meta" || spec == null) continue;
+      if (spec === "lucide-react" || (spec.startsWith("lucide-react/icons/") && imp.type !== "dynamic")) {
+        if (imp.type !== "dynamic") {
+          const rewritten = rewriteLucideImport(js.slice(imp.importStart, imp.importEnd), spec, lucideIdx++);
+          if (rewritten != null) {
+            edits.push([imp.importStart, imp.importEnd, rewritten]);
+            continue;
+          }
+        }
+        if (spec === "lucide-react") continue;
+      }
+      if (spec in LIBRARIES) continue;
+      if (/\.css(\?.*)?$/.test(spec)) {
+        if (imp.type !== "dynamic") edits.push([imp.importStart, imp.importEnd, ""]);
+        continue;
+      }
+      if (spec.startsWith("./") || spec.startsWith("../")) {
+        const resolved = resolveVirtualImport(files, path, spec);
+        if (!resolved) {
+          return { error: `${path} imports "${spec}", which doesn't exist in the workspace.` };
+        }
+        // Rewrite specifier to canonical virtual importmap key.
+        const rep = imp.type === "dynamic" ? JSON.stringify(`__vfs__/${resolved}`) : `__vfs__/${resolved}`;
+        edits.push([imp.start, imp.end, rep]);
+        continue;
+      }
+      if (spec.startsWith("/")) return { error: `${path} imports "${spec}": use relative paths like "./data".` };
+      if (/^[a-z]+:/i.test(spec)) return { error: `${path} imports "${spec}": URLs can't be loaded here.` };
+      return { error: `${path} imports "${spec}", which isn't available. Available: ${OFFERED}.` };
+    }
+
+    for (const [s, e, rep] of edits.sort((a, b) => b[0] - a[0])) {
+      js = js.slice(0, s) + rep + (rep === "" ? js.slice(e).replace(/^;/, "") : js.slice(e));
+    }
+    modules[path] = js;
+  }
+
+  return { modules };
 }
 
 // JSX/TSX to plain ESM (sucrase), then every import checked against LIBRARIES
@@ -249,6 +419,58 @@ function withHead(html: string, inject: string): string {
   const doctype = /^\s*<!doctype[^>]*>/i.exec(html);
   if (doctype) return doctype[0] + "<head>" + inject + "</head>" + html.slice(doctype[0].length);
   return "<head>" + inject + "</head>" + html;
+}
+
+// React multi-file workspace: creates a blob URL for each compiled virtual module
+// synchronously in <head>, registers them alongside /playground-runtime/ in a
+// dynamic importmap before the module bootstrap runs, and mounts `entry`.
+function reactWorkspaceDocument(modules: Record<string, string>, entry: string, origin: string): string {
+  const base = `${origin}/playground-runtime/`;
+  const baseImports = Object.fromEntries(Object.entries(LIBRARIES).map(([spec, file]) => [spec, base + file]));
+  const safeModules = JSON.stringify(modules).replace(/</g, "\\u003c");
+  const safeBase = JSON.stringify(baseImports).replace(/</g, "\\u003c");
+  const entrySpec = JSON.stringify(`__vfs__/${entry}`);
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+${head(origin)}
+<script>
+(function () {
+  var modules = ${safeModules};
+  var imports = ${safeBase};
+  for (var path in modules) {
+    if (Object.prototype.hasOwnProperty.call(modules, path)) {
+      imports["__vfs__/" + path] = URL.createObjectURL(new Blob([modules[path]], { type: "text/javascript" }));
+    }
+  }
+  var im = document.createElement("script");
+  im.type = "importmap";
+  im.textContent = JSON.stringify({ imports: imports });
+  document.head.appendChild(im);
+})();
+</script>
+<script src="${base}tailwind.js"></script>
+<style>html,body{margin:0}body{font-family:system-ui,sans-serif}</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+try {
+  const mod = await import(${entrySpec});
+  const App = mod.default ?? mod.App ?? Object.values(mod).find((v) => typeof v === "function");
+  if (!App) throw new Error("No component to render: export default a component.");
+  const { createElement } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  createRoot(document.getElementById("root"), {
+    onUncaughtError: (e) => window.__report(e && e.message ? e.message : e),
+  }).render(createElement(App));
+} catch (e) {
+  window.__report(e && e.message ? e.message : e);
+}
+</script>
+</body>
+</html>`;
 }
 
 // React: the compiled module is imported from a blob URL; its imports resolve

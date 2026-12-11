@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { useApi } from "@/hooks/ApiProvider";
+import { useIconUrl } from "@/hooks/useIconUrl";
 import type { Citation, DecisionStep, TurnStep } from "@/hooks/useChat";
 
 import "./Citations.css";
@@ -49,14 +49,14 @@ export default function Citations({ citations }: { citations: Citation[] }) {
 // this user has cited. The site's first letter shows until it loads, and stays
 // if there's none. Lazy: an old reply far up the page asks only once it's near.
 function SiteIcon({ host }: { host: string }) {
-  const api = useApi();
+  const src = useIconUrl(host);
   const [state, setState] = useState<"loading" | "loaded" | "none">("loading");
   return (
     <span className="site-icon" aria-hidden>
       {state !== "loaded" && host[0]}
       {state !== "none" && (
         <img
-          src={api.url(`/api/icons/${encodeURIComponent(host)}`)}
+          src={src}
           alt=""
           width={16}
           height={16}

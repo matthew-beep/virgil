@@ -2,6 +2,7 @@
 
 export { ApiError, NetworkError, createApiClient, type ApiClient } from "./client";
 export { attachmentUrl, uploadAttachment } from "./attachments";
+export { iconUrl } from "./icons";
 export { sendMessage } from "./chat";
 export { deleteConversation, getConversation, listConversations } from "./conversations";
 export { StreamError, cancelJob, streamJob, type StreamJobOptions } from "./jobs";
@@ -17,7 +18,14 @@ export {
   type StreamMonitorOptions,
 } from "./monitor";
 export { getTimeline, listAgents, listEvents, listTurns, markSeen, type EventFilters } from "./observability";
-export { streamPlayground, type PlaygroundEvent, type PlaygroundRequest } from "./playground";
+export {
+  streamPlayground,
+  type PlaygroundBuildError,
+  type PlaygroundDoneEvent,
+  type PlaygroundEvent,
+  type PlaygroundRequest,
+  type PlaygroundStepEvent,
+} from "./playground";
 export { getHealth, getModel } from "./system";
 
 import type { components } from "./types";

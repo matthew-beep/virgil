@@ -61,20 +61,6 @@
   --stage-decision: #CFC8BA;
   --stage-reply: var(--done);
 
-  /* The ring's blocks */
-  --ring-fill: rgba(255, 255, 255, 0.04);
-  --ring-line: rgba(255, 255, 255, 0.1);
-  --block-top: #46423D;
-  --block-left: #3A3733;
-  --block-right: #2E2B28;
-  --block-line: #6E6A62;
-  --block-fresh-top: #3A4470;
-  --block-fresh-left: #2C3458;
-  --block-fresh-right: #232A48;
-  --block-hot-top: #D6D1C6;
-  --block-hot-left: #EEEAE2;
-  --block-hot-right: #E0DBD0;
-
   /* Main container */
   --container-0: rgba(20, 19, 17, 0);
   --container-1: rgba(20, 19, 17, 0.1);
@@ -176,19 +162,6 @@
 
   --stage-agent: #4A6C9E;
   --stage-decision: #8E8676;
-
-  --ring-fill: rgba(40, 32, 20, 0.054);
-  --ring-line: rgba(40, 32, 20, 0.135);
-  --block-top: #FFFFFF;
-  --block-left: #E3DED4;
-  --block-right: #D6D0C4;
-  --block-line: #A39C8D;
-  --block-fresh-top: #E6EAF8;
-  --block-fresh-left: #C3CCEE;
-  --block-fresh-right: #AEB9E6;
-  --block-hot-top: #3E3B35;
-  --block-hot-left: #1C1B19;
-  --block-hot-right: #2A2825;
 
   --container-0: rgba(232, 229, 221, 0);
   --container-1: rgba(232, 229, 221, 0.1);

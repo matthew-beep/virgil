@@ -8,6 +8,11 @@ import { getTimeline, listTurns, markSeen, type MarkSeen } from "@/lib/api";
 import { useApi } from "./ApiProvider";
 import { queryKeys } from "./queryKeys";
 
+// Polling cadence while a turn is running (Monitor.md §4): the server's merge
+// stays the only one, and TanStack Query pauses polling in background tabs.
+const TIMELINE_POLL_MS = 1_000;
+const CONVERSATION_TURNS_POLL_MS = 2_000;
+
 // Recent turns, newest first (GET /api/jobs). The Turns tab refetches it as
 // jobs start and end on the Monitor feed.
 export function useTurns() {
@@ -21,13 +26,19 @@ export function useTurns() {
 
 // One conversation's turns, newest first (GET /api/jobs?conversation_id=):
 // the Details panel lists them all, not only those in Home's recent 50.
-export function useConversationTurns(conversationId: string | null) {
+export function useConversationTurns(
+  conversationId: string | null,
+  { poll = false }: { poll?: boolean } = {},
+) {
   const api = useApi();
   return useQuery({
     queryKey: queryKeys.conversationTurns(conversationId ?? ""),
     queryFn: ({ signal }) => listTurns(api, { conversation_id: conversationId!, limit: 50 }, signal),
     enabled: conversationId !== null,
     staleTime: 0,
+    refetchInterval: poll
+      ? (q) => (q.state.data?.some((t) => t.status === "running") ? CONVERSATION_TURNS_POLL_MS : false)
+      : false,
   });
 }
 
@@ -70,8 +81,11 @@ export function useSeeWhileOpen(target: { conversationId: string } | { jobId: st
 }
 
 // One turn start to finish (GET /api/jobs/{id}/timeline): its events, steps and
-// server lines. The turn view refetches it while the turn runs.
-export function useTimeline(jobId: string | null) {
+// server lines. Pass { poll: true } to keep refetching while it runs.
+export function useTimeline(
+  jobId: string | null,
+  { poll = false }: { poll?: boolean } = {},
+) {
   const api = useApi();
   return useQuery({
     queryKey: queryKeys.timeline(jobId ?? ""),
@@ -79,5 +93,8 @@ export function useTimeline(jobId: string | null) {
     enabled: jobId !== null,
     staleTime: 0,
     retry: false,
+    refetchInterval: poll
+      ? (q) => (q.state.data?.status === "running" ? TIMELINE_POLL_MS : false)
+      : false,
   });
 }

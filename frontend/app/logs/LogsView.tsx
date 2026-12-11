@@ -11,7 +11,7 @@ import { useTimeline } from "@/hooks/useTurns";
 import { formatWhen } from "../formatWhen";
 import Rise from "../Rise";
 import { highlightOf } from "../serverFormat";
-import { Output } from "../ServerSheet";
+import LogOutput from "./LogOutput";
 
 // Every server line, live: what the system said while Virgil worked (Monitor
 // §13.1). ?turn={id} marks that turn's lines without hiding the rest, and brings
@@ -88,7 +88,7 @@ export default function LogsView() {
       )}
 
       <Rise className="card logs-card">
-        <Output
+        <LogOutput
           key={turn ?? "all"}
           feed={feed}
           highlight={highlight}

@@ -4,10 +4,10 @@ import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import { useApi } from "@/hooks/ApiProvider";
+import { useCancelJob } from "@/hooks/useCancelJob";
 import { useConversations } from "@/hooks/useConversations";
 import { useConversationTurns, useTimeline } from "@/hooks/useTurns";
-import { ApiError, cancelJob, type Stage, type StageItem, type Timeline, type Turn } from "@/lib/api";
+import { ApiError, type Stage, type StageItem, type Timeline, type Turn } from "@/lib/api";
 
 import { formatWhen } from "../formatWhen";
 import { copyText } from "../MessageToolbar";
@@ -15,9 +15,6 @@ import KindIcon, { agentIcon, type Icon } from "./KindIcon";
 import { agentLabel, isSlow, itemDetail, itemFields, itemSummary, stageLine, stageTitle } from "./jobStory";
 import { turnDid, turnFailures, whatItDid } from "./whatItDid";
 import "./TurnDetails.css";
-
-// While a turn runs, refetch it this often (as the job page does).
-const POLL_MS = 1_000;
 
 // Details (canvas board G11, docs/specs/Monitor.md §13.1): a conversation's
 // turns in a panel over Home, newest first. Each folds open into its timeline:
@@ -97,19 +94,12 @@ function Empty({ children, onClose }: { children: ReactNode; onClose: () => void
 // A conversation: its header, then its turns. The newest is open, and so is
 // the one the URL named, and any running.
 function Conversation({ conversationId, openJob, onClose }: { conversationId: string; openJob: string | null; onClose: () => void }) {
-  const query = useConversationTurns(conversationId);
+  const query = useConversationTurns(conversationId, { poll: true });
   const title = useConversations().data?.find((c) => c.id === conversationId)?.title;
   const turns = query.data ?? [];
   const [showModel, setShowModel] = useState(false);
 
-  // A turn running here: refetch the list so its row ends when it does.
   const running = turns.some((t) => t.status === "running");
-  const { refetch } = query;
-  useEffect(() => {
-    if (!running) return;
-    const t = setInterval(() => void refetch(), POLL_MS * 2);
-    return () => clearInterval(t);
-  }, [running, refetch]);
 
   const failed = turns.reduce((n, t) => n + turnFailures(t), 0);
   const latest = turns[0];
@@ -220,16 +210,9 @@ function TurnBlock({
   showModel: boolean;
 }) {
   const [open, setOpen] = useState(startOpen);
-  const query = useTimeline(open ? jobId : null);
+  const query = useTimeline(open ? jobId : null, { poll: true });
   const timeline = query.data;
   const running = (timeline?.status ?? summary?.status) === "running";
-
-  const { refetch } = query;
-  useEffect(() => {
-    if (!open || !running) return;
-    const t = setInterval(() => void refetch(), POLL_MS);
-    return () => clearInterval(t);
-  }, [open, running, refetch]);
 
   // The running clock, between refetches.
   const [now, setNow] = useState(() => Date.now());
@@ -463,8 +446,8 @@ function TurnTimeline({ timeline, total, showModel }: { timeline: Timeline; tota
 
 // The open turn's own keys: its full page, its logs, Stop while it runs.
 function TurnActions({ timeline }: { timeline: Timeline }) {
-  const api = useApi();
-  const [stopping, setStopping] = useState(false);
+  const cancel = useCancelJob();
+  const stopping = (cancel.isPending || cancel.isSuccess) && cancel.variables === timeline.job_id;
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -487,10 +470,7 @@ function TurnActions({ timeline }: { timeline: Timeline }) {
           type="button"
           className="btn details-stop"
           disabled={stopping}
-          onClick={() => {
-            setStopping(true);
-            cancelJob(api, timeline.job_id).catch(() => setStopping(false));
-          }}
+          onClick={() => cancel.mutate(timeline.job_id)}
         >
           {stopping ? "Stopping…" : "Stop"}
         </button>

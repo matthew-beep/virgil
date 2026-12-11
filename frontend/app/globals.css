@@ -1567,9 +1567,7 @@ a.issue-quiet:hover {
   padding: 4px 0 8px;
 }
 
-/* ---- The Server sheet (ServerSheet.tsx) ----
-   A Base UI Dialog sliding in from the right over Home. Opaque, like a
-   popover: it's for reading lines, not for seeing the art through. */
+/* ---- Dialog backdrop (used by Attachments.tsx lightbox) ---- */
 
 .sheet-backdrop {
   position: fixed;
@@ -1582,31 +1580,6 @@ a.issue-quiet:hover {
 .sheet-backdrop[data-starting-style],
 .sheet-backdrop[data-ending-style] {
   opacity: 0;
-}
-
-.sheet {
-  position: fixed;
-  top: 12px;
-  right: 12px;
-  bottom: 12px;
-  z-index: 61;
-  width: min(1120px, calc(100vw - 24px));
-  display: flex;
-  flex-direction: column;
-  border-radius: var(--r-card);
-  background: var(--bubble);
-  box-shadow: var(--shadow-float);
-  outline: none;
-  overflow: hidden;
-  transition:
-    opacity 300ms var(--ease),
-    transform 360ms var(--ease);
-}
-
-.sheet[data-starting-style],
-.sheet[data-ending-style] {
-  opacity: 0;
-  transform: translateX(32px);
 }
 
 /* ---- Lightbox: one image at full size (Attachments.tsx) ---- */
@@ -1914,47 +1887,7 @@ a.issue-quiet:hover {
   cursor: pointer;
 }
 
-/* Events (ServerEvents.tsx): each row opens to its data. */
-.sheet-toolbar.kinds {
-  padding-top: 8px;
-  padding-bottom: 8px;
-}
-
-.chip.clear {
-  border-style: dashed;
-}
-
-.server-empty.pad {
-  padding: 14px 16px;
-}
-
-.ev-row summary {
-  cursor: pointer;
-  list-style: none;
-}
-
-.ev-row summary::-webkit-details-marker {
-  display: none;
-}
-
-.ev-row details[open] > summary {
-  background: var(--wash-soft);
-}
-
-.ev-kind {
-  flex: none;
-  color: var(--ink);
-}
-
-.ev-summary {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-}
-
+/* Expandable JSON payload inside timeline entries (jobs/TimelineEntry.tsx). */
 .ev-data {
   margin: 2px 16px 8px 92px;
   padding: 10px 12px;
@@ -1967,29 +1900,7 @@ a.issue-quiet:hover {
   overflow-wrap: anywhere;
 }
 
-.sheet-more {
-  display: flex;
-  justify-content: center;
-  padding: 12px 0 16px;
-}
-
-/* Turns (ServerTurns.tsx) and the turn view (TurnView.tsx). A picked turn
-   splits the sheet: the tab on the left, the turn on the right, and lines and
-   events of other turns dimmed. */
-.sheet-body {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
-
-.sheet-body > .sheet-panel {
-  flex: 1;
-  min-width: 0;
-}
-
-.out-line.dim,
-.ev-row.dim {
+.out-line.dim {
   opacity: 0.32;
 }
 
@@ -2095,149 +2006,6 @@ a.issue-quiet:hover {
 
 .out-id.pick:hover {
   color: var(--ink);
-}
-
-.turns {
-  margin: 0;
-  padding: 4px 0;
-  list-style: none;
-}
-
-.turn-row {
-  width: 100%;
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 10px 16px;
-  border: 0;
-  background: none;
-  font: inherit;
-  text-align: left;
-  color: var(--body);
-  cursor: pointer;
-}
-
-.turn-row:hover {
-  background: var(--wash-soft);
-}
-
-.turn-row.picked {
-  background: var(--wash);
-}
-
-.turn-status {
-  flex: none;
-  width: 10px;
-  padding-top: 6px;
-}
-
-.turn-status .trace-pulse {
-  display: block;
-}
-
-.turn-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.turn-question {
-  overflow: hidden;
-  font-size: 13.5px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ink);
-}
-
-.turn-ran {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-}
-
-.turn-ran .trace-chip {
-  font-size: 10.5px;
-}
-
-.turn-now,
-.turn-plain {
-  color: var(--muted);
-}
-
-.turn-tool {
-  padding: 0 6px;
-  border-radius: 5px;
-  background: var(--wash);
-  font: 400 10.5px/1.6 var(--font-mono);
-}
-
-.turn-tool.failed {
-  background: var(--attention-wash);
-  color: var(--attention);
-}
-
-.turn-numbers {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  font: 400 12px/1.4 var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.turn-when {
-  flex: none;
-  width: 92px;
-  text-align: right;
-}
-
-.turn-view {
-  flex: none;
-  width: 48%;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  border-left: 1px solid var(--line);
-  background: var(--bubble);
-}
-
-.turn-view-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px 10px 16px;
-  border-bottom: 1px solid var(--line);
-}
-
-.turn-view-title {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.turn-view-link {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.turn-view-error {
-  margin: 0;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--attention-wash);
-  font: 400 12px/1.5 var(--font-mono);
-  color: var(--attention);
-  white-space: pre-wrap;
 }
 
 .tl {
@@ -2394,105 +2162,6 @@ a.issue-quiet:hover {
 
 .health-item .pill {
   margin-left: auto;
-}
-
-/* The ring. Blocks and rows light up together (RecentRing.tsx). */
-.ring-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px;
-}
-
-.ring-wrap {
-  position: relative;
-  margin-bottom: 6px;
-}
-
-.ring {
-  display: block;
-  width: 100%;
-  max-width: 460px;
-  margin: 0 auto;
-  overflow: visible;
-}
-
-.ring-empty {
-  position: absolute;
-  inset: auto 0 2px;
-  margin: 0;
-  font-size: 12.5px;
-  text-align: center;
-  color: var(--muted);
-}
-
-.block {
-  cursor: pointer;
-}
-
-.block polygon {
-  stroke: var(--block-line);
-  stroke-width: 0.7;
-  transition:
-    fill var(--t-hover) var(--ease),
-    stroke var(--t-hover) var(--ease);
-}
-
-.block .top { fill: var(--block-top); }
-.block .left { fill: var(--block-left); }
-.block .right { fill: var(--block-right); }
-
-.block.fresh polygon { stroke: var(--virgil); }
-.block.fresh .top { fill: var(--block-fresh-top); }
-.block.fresh .left { fill: var(--block-fresh-left); }
-.block.fresh .right { fill: var(--block-fresh-right); }
-
-.block.hot polygon { stroke: var(--ink); }
-.block.hot .top { fill: var(--block-hot-top); }
-.block.hot .left { fill: var(--block-hot-left); }
-.block.hot .right { fill: var(--block-hot-right); }
-
-.ring-call {
-  pointer-events: none;
-}
-
-.ring-call-title {
-  font: 500 10px var(--font-mono);
-  fill: var(--ink);
-}
-
-.ring-call-when {
-  font: 400 9.5px var(--font-mono);
-  fill: var(--muted);
-}
-
-.ring-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 34px;
-  padding: 0 8px;
-  border-radius: 8px;
-  text-decoration: none;
-  transition: background var(--t-hover) var(--ease);
-}
-
-.ring-row-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 12.5px;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ring-row.hot {
-  background: var(--wash);
-}
-
-.ring-row.hot .bar span {
-  background: var(--ink);
 }
 
 /* ---- Settings ---- */
@@ -4264,84 +3933,6 @@ a.issue-quiet:hover {
 .away-hint {
   font: 400 11px/1.4 var(--font-mono);
   color: var(--muted);
-}
-
-/* The Server card as a summary (ServerCard.tsx). */
-.server-card.summary {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px 18px;
-}
-
-.server-card.summary .card-head.compact {
-  padding-bottom: 0;
-}
-
-/* De-boxed 3-column typographic telemetry row: sits directly on the card
-   without a nested bordered container. */
-.server-counts {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  padding: 4px 0 12px;
-  border-bottom: 1px solid var(--line);
-}
-
-.server-counts > div {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 0;
-}
-
-.server-counts dt {
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.server-counts dd {
-  margin: 0;
-  font: 400 20px/1.1 var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.server-counts dd.warning {
-  color: var(--slow);
-}
-
-.server-counts dd.attention {
-  color: var(--attention);
-}
-
-.server-card.summary .server-foot {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 0;
-}
-
-.server-since {
-  flex: 1;
-  min-width: 120px;
-}
-
-.server-sheet-key {
-  padding: 0;
-  border: 0;
-  background: none;
-  font-size: 12px;
-  color: var(--muted);
-  text-decoration: underline;
-  text-decoration-color: var(--line-strong);
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.server-card.summary .btn {
-  text-decoration: none;
 }
 
 /* A service is down (HealthStatus.tsx, ServiceDown): the only time Home

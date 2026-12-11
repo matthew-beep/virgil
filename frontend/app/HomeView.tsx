@@ -12,7 +12,6 @@ import HomeNow, { NowChip } from "./HomeNow";
 import HomeTurns from "./HomeTurns";
 import TurnDetailsHost from "./jobs/TurnDetailsHost";
 import LogsKey from "./LogsKey";
-import ServerCard from "./ServerCard";
 
 // Wait this long after the feed's last step before refetching the turns, so a
 // burst of steps is one request (as the turn view does).
@@ -49,7 +48,6 @@ export default function HomeView() {
         <div className="home-rail">
           <ServiceDown />
           <HomeIssues feed={feed} turns={turns.data ?? []} />
-          <ServerCard feed={feed} />
         </div>
       </div>
       {/* Details for ?turn={id}, over Home (docs/specs/Monitor.md §13.1). */}

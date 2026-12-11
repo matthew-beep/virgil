@@ -1,0 +1,1339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1600, initial-scale=1.0" />
+<title>Virgil — Playground v2.5: Virtual File Space &amp; Coding Agent Concept</title>
+<style>
+  @font-face {
+    font-family: 'GeistLocal';
+    src: url('../../../frontend/node_modules/next/dist/esm/next-devtools/server/font/geist-latin.woff2') format('woff2');
+    font-weight: 100 900;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'GeistMonoLocal';
+    src: url('../../../frontend/node_modules/next/dist/esm/next-devtools/server/font/geist-mono-latin.woff2') format('woff2');
+    font-weight: 100 900;
+    font-style: normal;
+  }
+
+  :root {
+    --ground: #141311;
+    --ink: #EEEAE2;
+    --ink-soft: #E0DBD0;
+    --body: #D6D1C6;
+    --muted: #A29D92;
+    --placeholder: #8A857B;
+    --off: #6E6A62;
+
+    --card-glass: rgba(28, 26, 23, 0.86);
+    --card-inner: rgba(21, 19, 17, 0.82);
+    --raised-key: #2E2C28;
+    --bubble: #262420;
+    --on-primary: #1C1B19;
+
+    --wash: rgba(255, 255, 255, 0.055);
+    --wash-soft: rgba(255, 255, 255, 0.032);
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.13);
+    --highlight: rgba(255, 255, 255, 0.065);
+
+    --virgil: #8FA8FF;
+    --virgil-text: #B8C6FF;
+    --virgil-fill: rgba(143, 168, 255, 0.12);
+
+    --done: #5BC48A;
+    --done-wash: rgba(91, 196, 138, 0.13);
+    --attention: #F07A6E;
+    --attention-wash: rgba(240, 122, 110, 0.13);
+    --slow: #E0B566;
+    --slow-wash: rgba(224, 181, 102, 0.13);
+    --stage-agent: #7FA0CF;
+
+    --font-serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    --font-ui: "GeistLocal", -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+    --font-mono: "GeistMonoLocal", "SF Mono", Menlo, monospace;
+
+    --shadow-card: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.45), 0 18px 42px -18px rgba(0, 0, 0, 0.85);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 1600px;
+    height: 960px;
+    overflow: hidden;
+    background: var(--ground);
+    color: var(--body);
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .canvas {
+    position: relative;
+    width: 1600px;
+    height: 960px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .bg-art {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 80% 70% at 18% 16%, rgba(143, 168, 255, 0.075), transparent 60%),
+      radial-gradient(ellipse 70% 60% at 84% 82%, rgba(91, 196, 138, 0.04), transparent 60%),
+      url('../../../frontend/public/background/forest-poster.jpg') center/cover no-repeat;
+    opacity: 0.22;
+    filter: blur(18px) saturate(70%) brightness(0.65);
+    transform: scale(1.06);
+  }
+
+  .bg-vignette {
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 100% 100% at 50% 45%, rgba(20, 19, 17, 0.45) 0%, rgba(20, 19, 17, 0.9) 85%),
+      linear-gradient(180deg, rgba(20, 19, 17, 0.72) 0%, rgba(20, 19, 17, 0.42) 50%, rgba(20, 19, 17, 0.78) 100%);
+  }
+
+  /* Topbar */
+  .topbar {
+    position: relative;
+    z-index: 2;
+    height: 52px;
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--line);
+    background: rgba(20, 19, 17, 0.58);
+    backdrop-filter: blur(16px);
+    flex: none;
+  }
+
+  .crumbs {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .crumbs .brand {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    color: var(--ink);
+    letter-spacing: 0.01em;
+  }
+
+  .crumbs .sep { color: var(--off); }
+  .crumbs .current { color: var(--ink-soft); font-weight: 500; }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 500;
+    border: 1px solid var(--line);
+    background: var(--wash);
+    color: var(--muted);
+  }
+
+  .pill.virgil {
+    border-color: rgba(143, 168, 255, 0.28);
+    background: var(--virgil-fill);
+    color: var(--virgil-text);
+  }
+
+  .pill.done {
+    border-color: rgba(91, 196, 138, 0.28);
+    background: var(--done-wash);
+    color: var(--done);
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex: none;
+  }
+  .dot.done { background: var(--done); }
+  .dot.virgil { background: var(--virgil); }
+  .dot.slow { background: var(--slow); }
+  .dot.attention { background: var(--attention); }
+  .dot.agent { background: var(--stage-agent); }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Main body */
+  .workspace {
+    position: relative;
+    z-index: 2;
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 396px minmax(0, 1fr);
+    gap: 14px;
+    padding: 14px 20px 18px;
+  }
+
+  .card {
+    background: var(--card-glass);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: var(--shadow-card);
+    backdrop-filter: blur(16px);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  /* Left rail: Agent trace & iterative composer */
+  .rail-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line);
+    flex: none;
+  }
+
+  .rail-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-soft);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--line-strong);
+    background: var(--raised-key);
+    color: var(--ink-soft);
+    font: 500 11.5px var(--font-ui);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .btn.ghost {
+    background: transparent;
+    border-color: var(--line);
+    color: var(--muted);
+  }
+
+  .btn.primary {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--on-primary);
+    font-weight: 600;
+  }
+
+  .turns {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .turn {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .user-msg {
+    align-self: flex-end;
+    max-width: 92%;
+    padding: 9px 12px;
+    border-radius: 11px 11px 3px 11px;
+    background: var(--bubble);
+    border: 1px solid var(--line);
+    font-size: 12.5px;
+    line-height: 1.48;
+    color: var(--ink);
+  }
+
+  .turn-label {
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--off);
+    margin-bottom: -4px;
+  }
+
+  .trace {
+    border-left: 2px solid rgba(143, 168, 255, 0.35);
+    padding-left: 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .trace-think {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 2px 0;
+  }
+
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: var(--wash-soft);
+    border: 1px solid transparent;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+
+  .step:hover {
+    background: var(--wash);
+    border-color: var(--line);
+  }
+
+  .step.highlight-fix {
+    background: rgba(143, 168, 255, 0.08);
+    border-color: rgba(143, 168, 255, 0.22);
+  }
+
+  .step.warn {
+    background: var(--attention-wash);
+    border-color: rgba(240, 122, 110, 0.22);
+  }
+
+  .step-op {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    min-width: 72px;
+  }
+
+  .step-target {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-soft);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .step-meta {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .step-meta.add { color: var(--done); }
+  .step-meta.err { color: var(--attention); }
+  .step-meta.blue { color: var(--virgil-text); }
+
+  .trace-summary {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--off);
+    padding-top: 2px;
+  }
+
+  .trace-summary strong {
+    color: var(--muted);
+    font-weight: 500;
+  }
+
+  /* Iterative composer */
+  .composer {
+    flex: none;
+    border-top: 1px solid var(--line);
+    padding: 12px;
+    background: var(--card-inner);
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .composer textarea {
+    width: 100%;
+    height: 58px;
+    resize: none;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--line-strong);
+    background: var(--wash);
+    color: var(--ink);
+    font: 400 12.5px/1.45 var(--font-ui);
+    outline: none;
+  }
+
+  .composer textarea::placeholder { color: var(--placeholder); }
+
+  .composer-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .think-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .switch {
+    width: 28px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--raised-key);
+    border: 1px solid var(--line-strong);
+    position: relative;
+    transition: background 150ms ease;
+  }
+
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: transform 150ms ease, background 150ms ease;
+  }
+
+  .think-toggle[data-on="true"] .switch {
+    background: var(--virgil-fill);
+    border-color: rgba(143, 168, 255, 0.45);
+  }
+  .think-toggle[data-on="true"] .switch::after {
+    transform: translateX(12px);
+    background: var(--virgil);
+  }
+
+  .hint {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--off);
+    font-family: var(--font-mono);
+  }
+
+  /* Main Stage */
+  .stage-bar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .segmented {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 8px;
+    background: var(--card-inner);
+    border: 1px solid var(--line);
+  }
+
+  .seg-btn {
+    height: 24px;
+    padding: 0 11px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font: 500 11.5px var(--font-ui);
+    cursor: pointer;
+  }
+
+  .seg-btn.active {
+    background: var(--raised-key);
+    color: var(--ink);
+    box-shadow: inset 0 1px 0 var(--highlight);
+  }
+
+  .file-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 4px;
+  }
+
+  .file-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font: 400 11.5px var(--font-mono);
+    cursor: pointer;
+  }
+
+  .file-tab:hover {
+    background: var(--wash-soft);
+    color: var(--ink-soft);
+  }
+
+  .file-tab.active {
+    background: var(--wash);
+    border-color: var(--line-strong);
+    color: var(--ink);
+  }
+
+  .file-tab .lines {
+    font-size: 10px;
+    color: var(--off);
+  }
+
+  .stage-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* Stage content modes */
+  .stage-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1.52fr) minmax(0, 1fr);
+    background: var(--card-inner);
+  }
+
+  .stage-body[data-mode="preview"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stage-body[data-mode="preview"] .code-pane { display: none; }
+
+  .stage-body[data-mode="code"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stage-body[data-mode="code"] .preview-pane { display: none; }
+
+  /* Preview Pane (fresh light browser page inside sandboxed iframe) */
+  .preview-pane {
+    min-width: 0;
+    min-height: 0;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .iframe-shell {
+    flex: 1;
+    min-height: 0;
+    background: #FBFBF9;
+    color: #18181B;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 8px 28px -12px rgba(0, 0, 0, 0.7);
+  }
+
+  /* Inside the rendered preview app */
+  .app-inner {
+    flex: 1;
+    padding: 22px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    overflow: hidden;
+    font-family: var(--font-ui);
+  }
+
+  .app-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .app-head h2 {
+    font-size: 18px;
+    font-weight: 650;
+    color: #111113;
+    letter-spacing: -0.02em;
+  }
+
+  .app-head p {
+    font-size: 12px;
+    color: #6B7280;
+    margin-top: 2px;
+  }
+
+  .ctx-pills {
+    display: inline-flex;
+    gap: 4px;
+    background: #F1F1EE;
+    padding: 3px;
+    border-radius: 8px;
+  }
+
+  .ctx-btn {
+    border: 0;
+    background: transparent;
+    padding: 4px 9px;
+    border-radius: 6px;
+    font: 500 11.5px var(--font-mono);
+    color: #52525B;
+    cursor: pointer;
+  }
+
+  .ctx-btn.active {
+    background: #FFFFFF;
+    color: #111113;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .kpi {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 10px;
+    padding: 11px 13px;
+  }
+
+  .kpi-label {
+    font-size: 11px;
+    color: #6B7280;
+    font-weight: 500;
+  }
+
+  .kpi-val {
+    font-size: 20px;
+    font-weight: 650;
+    color: #111113;
+    margin-top: 3px;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .kpi-sub {
+    font-size: 11px;
+    margin-top: 2px;
+    color: #059669;
+    font-weight: 500;
+  }
+
+  .kpi-sub.warn { color: #DC2626; }
+  .kpi-sub.neutral { color: #6B7280; }
+
+  .chart-card {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 10px;
+    padding: 14px 16px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+  }
+
+  .chart-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .chart-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #18181B;
+  }
+
+  .legend {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 11px;
+    color: #52525B;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .swatch {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+  }
+
+  .controls-card {
+    background: #FFFFFF;
+    border: 1px solid #E5E7EB;
+    border-radius: 10px;
+    padding: 12px 16px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .slider-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .slider-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #3F3F46;
+    font-weight: 500;
+  }
+
+  .slider-head code {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    background: #F4F4F5;
+    padding: 1px 6px;
+    border-radius: 4px;
+    color: #18181B;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: #3B5BDB;
+  }
+
+  .status-badge-light {
+    padding: 6px 11px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: #ECFDF5;
+    color: #047857;
+    border: 1px solid #A7F3D0;
+    white-space: nowrap;
+  }
+
+  .status-badge-light.over {
+    background: #FEF2F2;
+    color: #B91C1C;
+    border-color: #FECACA;
+  }
+
+  /* Code Pane */
+  .code-pane {
+    min-width: 0;
+    min-height: 0;
+    border-left: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    background: rgba(16, 15, 13, 0.72);
+  }
+
+  .code-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--line);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .diff-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    background: rgba(143, 168, 255, 0.11);
+    color: var(--virgil-text);
+    font-size: 10.5px;
+  }
+
+  .code-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 10px 0;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.62;
+  }
+
+  .code-line {
+    display: grid;
+    grid-template-columns: 38px 14px minmax(0, 1fr);
+    padding: 0 12px 0 6px;
+    white-space: pre;
+  }
+
+  .code-line.added {
+    background: rgba(91, 196, 138, 0.10);
+  }
+
+  .code-line.added .ln { color: var(--done); }
+  .code-line.added .gutter { color: var(--done); font-weight: 600; }
+
+  .ln {
+    text-align: right;
+    padding-right: 10px;
+    color: var(--off);
+    user-select: none;
+  }
+
+  .gutter {
+    color: transparent;
+    user-select: none;
+  }
+
+  .code-text {
+    color: var(--body);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .kw { color: #B8C6FF; }
+  .str { color: #A6D9A8; }
+  .num { color: #E0B566; }
+  .cm { color: #7C776E; font-style: italic; }
+  .fn { color: #E8C589; }
+  .tag { color: #8FA8FF; }
+
+  /* Footer strip under stage */
+  .stage-foot {
+    flex: none;
+    height: 34px;
+    padding: 0 14px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--off);
+    background: rgba(20, 19, 17, 0.55);
+  }
+
+  .stage-foot .ok { color: var(--done); }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <div class="bg-art"></div>
+  <div class="bg-vignette"></div>
+
+  <!-- Topbar -->
+  <header class="topbar">
+    <div class="crumbs">
+      <span class="brand">Virgil</span>
+      <span class="sep">/</span>
+      <span class="current">Playground</span>
+      <span class="pill virgil">v2.5 · coding_agent</span>
+    </div>
+    <div class="topbar-right">
+      <span class="pill"><span class="dot agent"></span>Virtual workspace · 3 files · 11.4 KB</span>
+      <span class="pill"><span class="dot done"></span>Offline CSP · react, lucide-react, recharts</span>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+    <!-- Left Rail: Compact Agent Step Trace + Iterative Follow-up -->
+    <section class="card">
+      <header class="rail-head">
+        <div class="rail-title">
+          <span class="dot virgil"></span>
+          Agent trace &amp; follow-ups
+        </div>
+        <button class="btn ghost" type="button">New</button>
+      </header>
+
+      <div class="turns">
+        <!-- Turn 1 -->
+        <div class="turn">
+          <div class="turn-label">Turn 1 · Initial build</div>
+          <div class="user-msg">
+            Build an interactive VRAM calculator comparing Qwen3.6-35B and Qwen4-35B on a 16 GB RTX 5060 Ti with CPU MoE offload sliders.
+          </div>
+          <div class="trace">
+            <div class="trace-think">▸ Thinking · 1.4s</div>
+            <div class="step" data-open-file="data.ts">
+              <span class="dot done"></span>
+              <span class="step-op">write_file</span>
+              <span class="step-target">data.ts</span>
+              <span class="step-meta">68 lines</span>
+            </div>
+            <div class="step" data-open-file="VramChart.tsx">
+              <span class="dot done"></span>
+              <span class="step-op">write_file</span>
+              <span class="step-target">VramChart.tsx</span>
+              <span class="step-meta">118 lines</span>
+            </div>
+            <div class="step" data-open-file="App.tsx">
+              <span class="dot done"></span>
+              <span class="step-op">write_file</span>
+              <span class="step-target">App.tsx</span>
+              <span class="step-meta">142 lines</span>
+            </div>
+            <div class="step warn" data-open-file="VramChart.tsx">
+              <span class="dot attention"></span>
+              <span class="step-op">check_build</span>
+              <span class="step-target">VramChart.tsx:84</span>
+              <span class="step-meta err">1 error</span>
+            </div>
+            <div class="step highlight-fix" data-open-file="VramChart.tsx">
+              <span class="dot virgil"></span>
+              <span class="step-op">edit_file</span>
+              <span class="step-target">VramChart.tsx</span>
+              <span class="step-meta blue">+2 / -1 · 94 tok</span>
+            </div>
+            <div class="step">
+              <span class="dot done"></span>
+              <span class="step-op">check_build</span>
+              <span class="step-target">3 files compiled</span>
+              <span class="step-meta add">ok</span>
+            </div>
+            <div class="trace-summary"><strong>6 steps</strong> · 4.8s · 1,620 tok · 1 auto-fix</div>
+          </div>
+        </div>
+
+        <!-- Turn 2 -->
+        <div class="turn">
+          <div class="turn-label">Turn 2 · Follow-up edit</div>
+          <div class="user-msg">
+            Add a 64k context preset and draw a dashed 16 GB VRAM ceiling line on the chart.
+          </div>
+          <div class="trace">
+            <div class="step" data-open-file="data.ts">
+              <span class="dot agent"></span>
+              <span class="step-op">read_file</span>
+              <span class="step-target">data.ts</span>
+              <span class="step-meta">L1–42</span>
+            </div>
+            <div class="step highlight-fix" data-open-file="data.ts">
+              <span class="dot virgil"></span>
+              <span class="step-op">edit_file</span>
+              <span class="step-target">data.ts</span>
+              <span class="step-meta blue">+6 / -1 · 118 tok</span>
+            </div>
+            <div class="step highlight-fix" data-open-file="VramChart.tsx">
+              <span class="dot virgil"></span>
+              <span class="step-op">edit_file</span>
+              <span class="step-target">VramChart.tsx</span>
+              <span class="step-meta blue">+9 / -0 · 146 tok</span>
+            </div>
+            <div class="step">
+              <span class="dot done"></span>
+              <span class="step-op">check_build</span>
+              <span class="step-target">3 files compiled</span>
+              <span class="step-meta add">ok</span>
+            </div>
+            <div class="trace-summary"><strong>4 steps</strong> · 1.9s · 312 tok · surgical edit</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Iterative Follow-up Composer -->
+      <div class="composer">
+        <textarea placeholder="Ask for a change to these 3 files… (e.g. add an MTP toggle or Q6 quant preset)"></textarea>
+        <div class="composer-bar">
+          <div class="think-toggle" id="thinkToggle" data-on="false">
+            <div class="switch"></div>
+            <span>Think</span>
+          </div>
+          <span class="hint">⌘↵ to edit</span>
+          <button class="btn primary" type="button">Send</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Stage: Preview-first with Mode Toggle & Virtual File Tabs -->
+    <section class="card">
+      <header class="stage-bar">
+        <div class="segmented" role="tablist" aria-label="View mode">
+          <button class="seg-btn" data-mode-btn="preview" type="button">Preview</button>
+          <button class="seg-btn" data-mode-btn="code" type="button">Code</button>
+          <button class="seg-btn active" data-mode-btn="split" type="button">Split</button>
+        </div>
+
+        <div class="file-tabs" role="tablist" aria-label="Workspace files">
+          <button class="file-tab" data-file-tab="App.tsx" type="button">
+            App.tsx <span class="lines">142</span>
+          </button>
+          <button class="file-tab" data-file-tab="data.ts" type="button">
+            <span class="dot virgil"></span> data.ts <span class="lines">73</span>
+          </button>
+          <button class="file-tab active" data-file-tab="VramChart.tsx" type="button">
+            <span class="dot virgil"></span> VramChart.tsx <span class="lines">128</span>
+          </button>
+        </div>
+
+        <div class="stage-actions">
+          <span class="pill done"><span class="dot done"></span>0 errors</span>
+          <button class="btn ghost" type="button">Re-render</button>
+          <button class="btn ghost" type="button">Copy</button>
+          <button class="btn ghost" type="button">Download</button>
+        </div>
+      </header>
+
+      <div class="stage-body" id="stageBody" data-mode="split">
+        <!-- Live Preview Pane -->
+        <div class="preview-pane">
+          <div class="iframe-shell">
+            <div class="app-inner">
+              <div class="app-head">
+                <div>
+                  <h2>Local LLM VRAM Calculator</h2>
+                  <p>RTX 5060 Ti 16 GB · UD-Q4_K_XL · 1 slot (q8_0 KV)</p>
+                </div>
+                <div class="ctx-pills" id="ctxPills">
+                  <button class="ctx-btn" data-ctx="16" type="button">16k</button>
+                  <button class="ctx-btn" data-ctx="32" type="button">32k</button>
+                  <button class="ctx-btn active" data-ctx="64" type="button">64k</button>
+                  <button class="ctx-btn" data-ctx="128" type="button">128k</button>
+                </div>
+              </div>
+
+              <div class="kpi-row">
+                <div class="kpi">
+                  <div class="kpi-label">Qwen4 Peak VRAM</div>
+                  <div class="kpi-val" id="kpiVram">14.6 GB</div>
+                  <div class="kpi-sub" id="kpiHeadroom">1.4 GB headroom</div>
+                </div>
+                <div class="kpi">
+                  <div class="kpi-label">Est. Decode Speed</div>
+                  <div class="kpi-val" id="kpiSpeed">58.9 tok/s</div>
+                  <div class="kpi-sub neutral">vs 67.8 tok/s (Qwen3.6)</div>
+                </div>
+                <div class="kpi">
+                  <div class="kpi-label">KV Cache (64k)</div>
+                  <div class="kpi-val" id="kpiKv">0.70 GB</div>
+                  <div class="kpi-sub neutral">Sparse attn · 10 / 40 layers</div>
+                </div>
+              </div>
+
+              <div class="chart-card">
+                <div class="chart-top">
+                  <span class="chart-title">VRAM Breakdown vs. 16 GB Ceiling</span>
+                  <div class="legend">
+                    <span class="legend-item"><span class="swatch" style="background:#3B5BDB"></span>GPU Experts</span>
+                    <span class="legend-item"><span class="swatch" style="background:#6366F1"></span>Backbone</span>
+                    <span class="legend-item"><span class="swatch" style="background:#10B981"></span>KV Cache</span>
+                    <span class="legend-item"><span class="swatch" style="background:#F59E0B"></span>Compute</span>
+                  </div>
+                </div>
+
+                <!-- Clean SVG Bar Chart with 16 GB dashed ReferenceLine -->
+                <svg viewBox="0 0 600 280" width="100%" height="100%" style="flex:1; min-height:0;">
+                  <!-- Horizontal grid lines -->
+                  <g stroke="#E5E7EB" stroke-width="1">
+                    <line x1="48" y1="235" x2="576" y2="235" />
+                    <line x1="48" y1="185" x2="576" y2="185" />
+                    <line x1="48" y1="135" x2="576" y2="135" />
+                    <line x1="48" y1="85"  x2="576" y2="85" />
+                    <line x1="48" y1="35"  x2="576" y2="35" />
+                  </g>
+                  <!-- Y axis labels (0 to 20 GB, 10px per GB) -->
+                  <g fill="#71717A" font-size="11" font-family="GeistMonoLocal, monospace" text-anchor="end">
+                    <text x="40" y="239">0 GB</text>
+                    <text x="40" y="189">5 GB</text>
+                    <text x="40" y="139">10 GB</text>
+                    <text x="40" y="89">15 GB</text>
+                    <text x="40" y="39">20 GB</text>
+                  </g>
+
+                  <!-- 16 GB VRAM Ceiling Line (added in Turn 2!) -->
+                  <line x1="48" y1="75" x2="576" y2="75" stroke="#EF4444" stroke-width="1.6" stroke-dasharray="6 4" />
+                  <rect x="448" y="54" width="126" height="19" rx="4" fill="#FEF2F2" stroke="#FECACA" />
+                  <text x="511" y="67" fill="#DC2626" font-size="10.5" font-weight="600" font-family="GeistMonoLocal, monospace" text-anchor="middle">16 GB VRAM cap</text>
+
+                  <!-- Qwen3.6-35B Bar (fixed baseline: 15.3 GB total) -->
+                  <g transform="translate(142, 0)">
+                    <rect x="0" y="139" width="96" height="96" rx="3" fill="#3B5BDB" />
+                    <rect x="0" y="111" width="96" height="28" fill="#6366F1" />
+                    <rect x="0" y="96"  width="96" height="15" fill="#10B981" />
+                    <rect x="0" y="82"  width="96" height="14" rx="3" fill="#F59E0B" />
+                    <text x="48" y="76" fill="#18181B" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" font-size="11.5" font-weight="600" font-family="GeistMonoLocal, monospace" text-anchor="middle">15.3 GB</text>
+                    <text x="48" y="256" fill="#18181B" font-size="12" font-weight="600" text-anchor="middle">Qwen3.6-35B</text>
+                    <text x="48" y="271" fill="#71717A" font-size="10.5" font-family="GeistMonoLocal, monospace" text-anchor="middle">ncmoe 20 · 16k</text>
+                  </g>
+
+                  <!-- Qwen4-35B Bar (interactive via JS) -->
+                  <g transform="translate(338, 0)" id="q4BarGroup">
+                    <rect id="barExperts" x="0" y="136" width="96" height="99" rx="3" fill="#3B5BDB" />
+                    <rect id="barBackbone" x="0" y="109" width="96" height="27" fill="#6366F1" />
+                    <rect id="barKv" x="0" y="102" width="96" height="7" fill="#10B981" />
+                    <rect id="barCompute" x="0" y="89" width="96" height="13" rx="3" fill="#F59E0B" />
+                    <text id="barTotalLabel" x="48" y="81" fill="#18181B" stroke="#FFFFFF" stroke-width="4" paint-order="stroke" font-size="11.5" font-weight="600" font-family="GeistMonoLocal, monospace" text-anchor="middle">14.6 GB</text>
+                    <text x="48" y="256" fill="#18181B" font-size="12" font-weight="600" text-anchor="middle">Qwen4-35B</text>
+                    <text id="barSubLabel" x="48" y="271" fill="#71717A" font-size="10.5" font-family="GeistMonoLocal, monospace" text-anchor="middle">ncmoe 22 · 64k</text>
+                  </g>
+                </svg>
+              </div>
+
+              <div class="controls-card">
+                <div class="slider-wrap">
+                  <div class="slider-head">
+                    <span>CPU MoE Offload Layers</span>
+                    <code id="moeReadout">--n-cpu-moe 22</code>
+                  </div>
+                  <input id="moeSlider" type="range" min="16" max="30" value="22" />
+                </div>
+                <div class="status-badge-light" id="fitBadge">Fits in 16 GB</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Code Pane (Virtual File Viewer with surgical diff highlight) -->
+        <div class="code-pane">
+          <div class="code-head">
+            <span id="codeFilename">VramChart.tsx · 128 lines</span>
+            <span class="diff-badge" id="codeDiffBadge">Turn 2 edit · +9 / -0</span>
+          </div>
+          <div class="code-scroll" id="codeContent"></div>
+        </div>
+      </div>
+
+      <footer class="stage-foot">
+        <span><span class="ok">●</span> Bundled 3 virtual files in 14ms · sandbox="allow-scripts" · connect-src 'none'</span>
+        <span>Total session: 1,932 tok (vs ~33k full-file rewrite)</span>
+      </footer>
+    </section>
+  </main>
+</div>
+
+<script>
+  const FILES = {
+    "VramChart.tsx": {
+      meta: "VramChart.tsx · 128 lines",
+      badge: "Turn 2 edit · +9 / -0",
+      lines: [
+        [72, false, `<span class="kw">export function</span> <span class="fn">VramChart</span>({ rows }: Props) {`],
+        [73, false, `  <span class="kw">return</span> (`],
+        [74, false, `    <span class="tag">&lt;ResponsiveContainer</span> width=<span class="str">"100%"</span> height={<span class="num">280</span>}<span class="tag">&gt;</span>`],
+        [75, false, `      <span class="tag">&lt;BarChart</span> data={rows} margin={{ top: <span class="num">16</span>, right: <span class="num">16</span> }}<span class="tag">&gt;</span>`],
+        [76, false, `        <span class="tag">&lt;CartesianGrid</span> strokeDasharray=<span class="str">"3 3"</span> stroke=<span class="str">"#E5E7EB"</span> /&gt;`],
+        [77, false, `        <span class="tag">&lt;XAxis</span> dataKey=<span class="str">"label"</span> /&gt;`],
+        [78, false, `        <span class="tag">&lt;YAxis</span> domain={[<span class="num">0</span>, <span class="num">20</span>]} unit=<span class="str">" GB"</span> /&gt;`],
+        [79, false, `        <span class="tag">&lt;Tooltip</span> formatter={(v: number) =&gt; \`\${v.toFixed(1)} GB\`} /&gt;`],
+        [80, true,  `        <span class="cm">// Added in Turn 2 via edit_file (+9 / -0)</span>`],
+        [81, true,  `        <span class="tag">&lt;ReferenceLine</span>`],
+        [82, true,  `          y={<span class="num">16</span>}`],
+        [83, true,  `          stroke=<span class="str">"#EF4444"</span>`],
+        [84, true,  `          strokeDasharray=<span class="str">"6 4"</span>`],
+        [85, true,  `          label={{ value: <span class="str">"16 GB VRAM cap"</span>, position: <span class="str">"top"</span> }}`],
+        [86, true,  `        <span class="tag">/&gt;</span>`],
+        [87, false, `        <span class="tag">&lt;Bar</span> dataKey=<span class="str">"experts"</span> stackId=<span class="str">"a"</span> fill=<span class="str">"#3B5BDB"</span> /&gt;`],
+        [88, false, `        <span class="tag">&lt;Bar</span> dataKey=<span class="str">"backbone"</span> stackId=<span class="str">"a"</span> fill=<span class="str">"#6366F1"</span> /&gt;`],
+        [89, false, `        <span class="tag">&lt;Bar</span> dataKey=<span class="str">"kv"</span> stackId=<span class="str">"a"</span> fill=<span class="str">"#10B981"</span> /&gt;`],
+        [90, false, `        <span class="tag">&lt;Bar</span> dataKey=<span class="str">"compute"</span> stackId=<span class="str">"a"</span> fill=<span class="str">"#F59E0B"</span> /&gt;`],
+        [91, false, `      <span class="tag">&lt;/BarChart&gt;</span>`],
+        [92, false, `    <span class="tag">&lt;/ResponsiveContainer&gt;</span>`],
+        [93, false, `  );`],
+        [94, false, `}`],
+      ],
+    },
+    "data.ts": {
+      meta: "data.ts · 73 lines",
+      badge: "Turn 2 edit · +6 / -1",
+      lines: [
+        [1, false, `<span class="kw">export type</span> ContextPreset = <span class="num">16</span> | <span class="num">32</span> | <span class="num">64</span> | <span class="num">128</span>;`],
+        [2, false, ``],
+        [3, true,  `<span class="kw">export const</span> CONTEXT_PRESETS: ContextPreset[] = [`],
+        [4, true,  `  <span class="num">16</span>, <span class="num">32</span>, <span class="num">64</span>, <span class="num">128</span>, <span class="cm">// 64k added as default</span>`],
+        [5, true,  `];`],
+        [6, false, ``],
+        [7, false, `<span class="kw">export const</span> GPU_CEILING_GB = <span class="num">16.0</span>;`],
+        [8, false, ``],
+        [9, false, `<span class="kw">export function</span> <span class="fn">estimateQwen4</span>(cpuMoe: number, ctxK: ContextPreset) {`],
+        [10, false, `  <span class="kw">const</span> gpuLayers = <span class="num">40</span> - cpuMoe;`],
+        [11, false, `  <span class="kw">const</span> experts = gpuLayers * <span class="num">0.55</span>;`],
+        [12, false, `  <span class="kw">const</span> backbone = <span class="num">2.7</span>;`],
+        [13, false, `  <span class="kw">const</span> kv = (ctxK * <span class="num">11</span>) / <span class="num">1000</span>;`],
+        [14, false, `  <span class="kw">const</span> compute = <span class="num">1.3</span>;`],
+        [15, false, `  <span class="kw">const</span> total = experts + backbone + kv + compute;`],
+        [16, false, `  <span class="kw">const</span> tokPerSec = Math.max(<span class="num">38</span>, <span class="num">71</span> - cpuMoe * <span class="num">0.55</span>);`],
+        [17, false, `  <span class="kw">return</span> { experts, backbone, kv, compute, total, tokPerSec };`],
+        [18, false, `}`],
+      ],
+    },
+    "App.tsx": {
+      meta: "App.tsx · 142 lines",
+      badge: "Turn 1 · unchanged",
+      lines: [
+        [1, false, `<span class="kw">import</span> { useState } <span class="kw">from</span> <span class="str">"react"</span>;`],
+        [2, false, `<span class="kw">import</span> { CONTEXT_PRESETS, estimateQwen4, type ContextPreset } <span class="kw">from</span> <span class="str">"./data"</span>;`],
+        [3, false, `<span class="kw">import</span> { VramChart } <span class="kw">from</span> <span class="str">"./VramChart"</span>;`],
+        [4, false, ``],
+        [5, false, `<span class="kw">export default function</span> <span class="fn">App</span>() {`],
+        [6, false, `  <span class="kw">const</span> [cpuMoe, setCpuMoe] = useState(<span class="num">22</span>);`],
+        [7, false, `  <span class="kw">const</span> [ctxK, setCtxK] = useState&lt;ContextPreset&gt;(<span class="num">64</span>);`],
+        [8, false, `  <span class="kw">const</span> q4 = estimateQwen4(cpuMoe, ctxK);`],
+        [9, false, `  <span class="kw">const</span> headroom = <span class="num">16.0</span> - q4.total;`],
+        [10, false, ``],
+        [11, false, `  <span class="kw">return</span> (`],
+        [12, false, `    <span class="tag">&lt;div</span> className=<span class="str">"p-6 space-y-4 bg-stone-50 min-h-screen"</span><span class="tag">&gt;</span>`],
+        [13, false, `      <span class="tag">&lt;VramChart</span> rows={[QWEN36_BASELINE, q4]} /&gt;`],
+        [14, false, `      <span class="cm">{/* Controls &amp; preset pills */}</span>`],
+        [15, false, `    <span class="tag">&lt;/div&gt;</span>`],
+        [16, false, `  );`],
+        [17, false, `}`],
+      ],
+    },
+  };
+
+  function renderFile(name) {
+    const file = FILES[name];
+    if (!file) return;
+    document.getElementById("codeFilename").textContent = file.meta;
+    document.getElementById("codeDiffBadge").textContent = file.badge;
+    document.getElementById("codeContent").innerHTML = file.lines
+      .map(([n, added, html]) =>
+        `<div class="code-line${added ? " added" : ""}"><span class="ln">${n}</span><span class="gutter">${added ? "+" : ""}</span><span class="code-text">${html || " "}</span></div>`
+      )
+      .join("");
+    document.querySelectorAll("[data-file-tab]").forEach((el) => {
+      el.classList.toggle("active", el.dataset.fileTab === name);
+    });
+  }
+
+  function setMode(mode) {
+    document.getElementById("stageBody").dataset.mode = mode;
+    document.querySelectorAll("[data-mode-btn]").forEach((el) => {
+      el.classList.toggle("active", el.dataset.modeBtn === mode);
+    });
+  }
+
+  document.querySelectorAll("[data-mode-btn]").forEach((btn) => {
+    btn.addEventListener("click", () => setMode(btn.dataset.modeBtn));
+  });
+
+  document.querySelectorAll("[data-file-tab]").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      renderFile(tab.dataset.fileTab);
+      if (document.getElementById("stageBody").dataset.mode === "preview") setMode("split");
+    });
+  });
+
+  document.querySelectorAll("[data-open-file]").forEach((step) => {
+    step.addEventListener("click", () => {
+      renderFile(step.dataset.openFile);
+      if (document.getElementById("stageBody").dataset.mode === "preview") setMode("split");
+    });
+  });
+
+  document.getElementById("thinkToggle").addEventListener("click", function () {
+    this.dataset.on = this.dataset.on === "true" ? "false" : "true";
+  });
+
+  // Interactive preview calculator
+  let ctxK = 64;
+  let cpuMoe = 22;
+
+  function updateCalc() {
+    const experts = (40 - cpuMoe) * 0.55;
+    const backbone = 2.7;
+    const kv = (ctxK * 11) / 1000;
+    const compute = 1.3;
+    const total = experts + backbone + kv + compute;
+    const headroom = 16.0 - total;
+    const speed = Math.max(38, 71 - cpuMoe * 0.55);
+
+    document.getElementById("kpiVram").textContent = `${total.toFixed(1)} GB`;
+    const hrEl = document.getElementById("kpiHeadroom");
+    hrEl.textContent = headroom >= 0 ? `${headroom.toFixed(1)} GB headroom` : `${Math.abs(headroom).toFixed(1)} GB over 16 GB`;
+    hrEl.className = `kpi-sub${headroom < 0 ? " warn" : ""}`;
+    document.getElementById("kpiSpeed").textContent = `${speed.toFixed(1)} tok/s`;
+    document.getElementById("kpiKv").textContent = `${kv.toFixed(2)} GB`;
+    document.getElementById("moeReadout").textContent = `--n-cpu-moe ${cpuMoe}`;
+
+    const badge = document.getElementById("fitBadge");
+    badge.textContent = headroom >= 0 ? "Fits in 16 GB" : "Exceeds 16 GB VRAM";
+    badge.className = `status-badge-light${headroom < 0 ? " over" : ""}`;
+
+    // Scale: 10px per GB, baseline y = 235
+    const hExp = experts * 10;
+    const hBack = backbone * 10;
+    const hKv = Math.max(3, kv * 10);
+    const hComp = compute * 10;
+    const yExp = 235 - hExp;
+    const yBack = yExp - hBack;
+    const yKv = yBack - hKv;
+    const yComp = yKv - hComp;
+
+    document.getElementById("barExperts").setAttribute("y", yExp.toFixed(1));
+    document.getElementById("barExperts").setAttribute("height", hExp.toFixed(1));
+    document.getElementById("barBackbone").setAttribute("y", yBack.toFixed(1));
+    document.getElementById("barBackbone").setAttribute("height", hBack.toFixed(1));
+    document.getElementById("barKv").setAttribute("y", yKv.toFixed(1));
+    document.getElementById("barKv").setAttribute("height", hKv.toFixed(1));
+    document.getElementById("barCompute").setAttribute("y", yComp.toFixed(1));
+    document.getElementById("barCompute").setAttribute("height", hComp.toFixed(1));
+    document.getElementById("barTotalLabel").setAttribute("y", (yComp - 8).toFixed(1));
+    document.getElementById("barTotalLabel").textContent = `${total.toFixed(1)} GB`;
+    document.getElementById("barSubLabel").textContent = `ncmoe ${cpuMoe} · ${ctxK}k`;
+  }
+
+  document.getElementById("moeSlider").addEventListener("input", (e) => {
+    cpuMoe = Number(e.target.value);
+    updateCalc();
+  });
+
+  document.querySelectorAll("[data-ctx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      ctxK = Number(btn.dataset.ctx);
+      document.querySelectorAll("[data-ctx]").forEach((b) => b.classList.toggle("active", b === btn));
+      updateCalc();
+    });
+  });
+
+  renderFile("VramChart.tsx");
+  updateCalc();
+</script>
+</body>
+</html>

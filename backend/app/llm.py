@@ -171,14 +171,20 @@ class ToolTurn:
     # Cut off by max_tokens: the text or a call may be incomplete.
     truncated: bool
     timings: dict | None
+    thinking: str = ""
 
 
 async def complete_with_tools(
-    messages: list[dict], tools: list[dict], max_tokens: int, temperature: float | None = None
+    messages: list[dict],
+    tools: list[dict],
+    max_tokens: int,
+    temperature: float | None = None,
+    think: bool = False,
 ) -> ToolTurn:
     """One non-streaming step for a model-loop agent: the model sees the
     conversation so far and the tools it may use (OpenAI `tools` format), and
-    either asks for some or answers in text. Thinking off, like complete_json.
+    either asks for some or answers in text. Thinking defaults to off; pass
+    `think=True` to enable it (e.g. coding_agent when Think is toggled on).
     An empty `tools` list asks for text only. `temperature` None keeps the
     server's default (1.0 on central).
 
@@ -190,10 +196,11 @@ async def complete_with_tools(
         tools=tools or None,
         max_tokens=max_tokens,
         temperature=temperature,
-        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
+        extra_body={"chat_template_kwargs": {"enable_thinking": think}},
     )
     choice = resp.choices[0]
     text = choice.message.content or ""
+    thinking = getattr(choice.message, "reasoning_content", None) or ""
     calls = [
         ModelCall(id=c.id, name=c.function.name, arguments=c.function.arguments or "{}")
         for c in (choice.message.tool_calls or [])
@@ -209,6 +216,7 @@ async def complete_with_tools(
         message=message,
         truncated=choice.finish_reason == "length",
         timings=getattr(resp, "timings", None),
+        thinking=thinking,
     )
 
 

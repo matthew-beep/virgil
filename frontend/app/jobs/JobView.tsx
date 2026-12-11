@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { useApi } from "@/hooks/ApiProvider";
+import { useCancelJob } from "@/hooks/useCancelJob";
 import { useConversations } from "@/hooks/useConversations";
 import { useTimeline } from "@/hooks/useTurns";
-import { ApiError, cancelJob, type Stage, type StageItem, type Timeline } from "@/lib/api";
+import { ApiError, type Stage, type StageItem, type Timeline } from "@/lib/api";
 
 import Rise from "../Rise";
 import { seconds, when } from "../serverFormat";
-import { Entry } from "../TurnView";
+import { Entry } from "./TimelineEntry";
 import {
   ending,
   isSlow,
@@ -24,9 +24,6 @@ import {
 } from "./jobStory";
 import "./JobView.css";
 
-// While the turn runs, refetch its timeline this often. One small request; the
-// server's merge stays the only one (Monitor.md §4).
-const POLL_MS = 1_000;
 // A stage with more calls than this starts folded, unless something in it failed.
 const OPEN_UP_TO = 8;
 
@@ -41,15 +38,9 @@ const TABS: { value: Tab; label: string }[] = [
 export type Pick = { stage: number; index: number };
 
 export default function JobView({ jobId }: { jobId: string }) {
-  const query = useTimeline(jobId);
+  const query = useTimeline(jobId, { poll: true });
   const timeline = query.data;
   const running = timeline?.status === "running";
-  const { refetch } = query;
-  useEffect(() => {
-    if (!running) return;
-    const t = setInterval(() => void refetch(), POLL_MS);
-    return () => clearInterval(t);
-  }, [running, refetch]);
 
   // The clock for a running turn's elapsed time, between refetches.
   const [now, setNow] = useState(() => Date.now());
@@ -88,7 +79,7 @@ export default function JobView({ jobId }: { jobId: string }) {
           {query.error instanceof ApiError && query.error.status === 404 ? "No such turn." : `Couldn't load it: ${query.error.message}`}
         </p>
       ) : (
-        <Loaded timeline={timeline!} now={now} tab={tab} onTab={setTab} onRefetch={() => void refetch()} />
+        <Loaded timeline={timeline!} now={now} tab={tab} onTab={setTab} />
       )}
     </div>
   );
@@ -99,28 +90,18 @@ function Loaded({
   now,
   tab,
   onTab,
-  onRefetch,
 }: {
   timeline: Timeline;
   now: number;
   tab: Tab;
   onTab: (tab: Tab) => void;
-  onRefetch: () => void;
 }) {
-  const api = useApi();
+  const cancelJob = useCancelJob();
   const title = useConversations().data?.find((c) => c.id === timeline.conversation_id)?.title;
   const running = timeline.status === "running";
   const total = Math.max(1, (timeline.finished_at ? Date.parse(timeline.finished_at) : now) - Date.parse(timeline.created_at));
-  const [cancelling, setCancelling] = useState(false);
-  const cancel = () => {
-    setCancelling(true);
-    cancelJob(api, timeline.job_id)
-      .catch(() => {})
-      .finally(() => {
-        setCancelling(false);
-        onRefetch();
-      });
-  };
+  const cancelling = (cancelJob.isPending || cancelJob.isSuccess) && cancelJob.variables === timeline.job_id;
+  const cancel = () => cancelJob.mutate(timeline.job_id);
 
   // The default pick: the first failure, else the slowest model call.
   const fallback = useMemo(() => defaultPick(timeline.stages), [timeline.stages]);

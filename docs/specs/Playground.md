@@ -2,8 +2,8 @@
 
 Dec 9, 2026 (updated Dec 10, 2026) · @Matthew Herradura
 
-Status: v1 (PR #7) and **v2: offline previews** (§3–§10) built. `/playground` is linked from the sidebar and compiles React previews in the page against a local runtime bundled from `node_modules`. **v3: Saved Artifacts, `coding_agent` & Split-Pane Stage** (§12) drafted Dec 10, 2026 — not built. Open questions are in §13.
-Related: [Frontend Architecture](Frontend%20Architecture.md), [Paper and Key](Paper%20and%20Key.md), [Pages](Pages.md), [Agent Loop](Agent%20Loop.md), [Image Chat](Image%20Chat.md)
+Status: v1 (PR #7) and **v2: offline previews** (§3–§10) built. `/playground` is linked from the sidebar and compiles React previews in the page against a local runtime bundled from `node_modules`. **v2.5: Virtual File Space, `coding_agent` Loop & Refined UI** (§12, concept mockup) and **v3: Saved Artifacts & Split-Pane Stage** (§13) drafted Dec 10, 2026 — not built. Open questions are in §14.
+Related: [Frontend Architecture](Frontend%20Architecture.md), [Paper and Key](Paper%20and%20Key.md), [Pages](Pages.md), [Agent Loop](Agent%20Loop.md), [Coding Agent](agents/Coding%20Agent.md), [Image Chat](Image%20Chat.md)
 
 A test bench for code generation: one prompt in, one file out, rendered next to the raw output. Nothing is saved. It exists to learn how well the local model writes UI code before artifacts come to the main chat.
 
@@ -143,11 +143,39 @@ Then rebuild `frontend/public/playground-runtime/` with `npm --prefix frontend r
 - **React vs HTML:** only React previews get the `<script type="importmap">` today — components mount `THREE.WebGLRenderer` in `useRef`/`useEffect` and dispose on unmount. If plain `html` previews should also `import * as THREE from "three"`, inject the import map into HTML documents too.
 - **Size:** `three` adds ~650 KB minified to the local, cached runtime folder.
 
-## 12. Next (v3): Saved Artifacts, `coding_agent` & Split-Pane Stage
+## 12. Next (v2.5): Virtual File Space, `coding_agent` Loop & Refined UI
+
+Drafted Dec 10, 2026; nothing built yet. Concept mockup below.
+
+![Refined Playground concept](mockups/playground-agent-concept.png)
+
+*Concept: Preview-first stage with Preview / Code / Split toggle and virtual file tabs, a compact agent step trace on the left (showing multi-file creation and a surgical auto-fix), and an iterative follow-up composer. Source: `mockups/playground-agent-concept.html` (interactive in a browser; rendered with headless Chrome at 1600×960, scale 2).*
+
+### 12.1 Why v2.5 before v3
+
+Testing v2 on larger interactive UIs surfaced two recurring failure modes:
+- **Length truncation (`CUT OFF (length)`):** one-shot generation of a 1,500+ line `App.tsx` hits context/output caps mid-file and fails `sucrase` compilation.
+- **Expensive, fragile fixes:** `FIX_PROMPT` asks the model to *"Return the whole corrected file"*, which doubles context use and often truncates again on the repair pass.
+
+Moving `/playground` onto [Coding Agent](agents/Coding%20Agent.md) (virtual multi-file workspace + `write_file` / `edit_file` / `read_file` / `check_build`) fixes both without introducing Docker or shell execution.
+
+### 12.2 UI refinements
+
+1. **Preview-first stage (`Preview | Code | Split` + file tabs):**
+   - Instead of a fixed 50/50 split giving half the screen to raw streaming tokens, the main stage defaults to **Preview** once the build passes.
+   - Switching to **Code** or **Split** reveals the virtual workspace's file tabs (`App.tsx`, `data.ts`, `VramChart.tsx`) with line counts, syntax highlighting, and markers for recently edited lines.
+2. **Compact agent step trace (replacing the raw output dump):**
+   - The left rail (~380px) shows each turn as a concise timeline of tool actions (`write_file data.ts · 68 lines`, `check_build · 1 error`, `edit_file VramChart.tsx · +2 / -1`, `check_build · ok`) with timings and token counts, plus collapsible thinking.
+   - Clicking a file step opens that file in the Code/Split view.
+3. **Iterative follow-up composer:**
+   - Anchored at the bottom of the left rail so follow-ups (*"add a 64k context preset"*, *"make the chart taller"*) edit the existing virtual file space in place via `edit_file` instead of starting over.
+   - A **New** action clears the workspace for a fresh prompt; **Fix error** feeds iframe runtime errors back into the same workspace as a targeted repair turn.
+
+## 13. Later (v3): Saved Artifacts & Split-Pane Stage
 
 Drafted Dec 10, 2026; nothing built yet. Evolves the stateless `/playground` test bench into the full **chat → research → code/UI generation → saved artifact** pipeline, integrated with [Pages](Pages.md) and [Agent Loop](Agent%20Loop.md).
 
-### 12.1 End-to-end pipeline
+### 13.1 End-to-end pipeline
 
 1. **Talk in the persistent chat widget** ([Pages](Pages.md) §6): the user asks for an interactive UI, visualization, or standalone code file (e.g. *"look up Qwen4 vs Qwen3.6 VRAM numbers and build me an interactive calculator"*). Each turn carries lightweight viewport context (`active_route`, `active_topic_id`, `active_artifact_id`).
 2. **Research via existing agents:** the orchestrator runs `web_search_agent`, `github_agent`, `services_agent`, or `vision_agent` as needed so code generation works from real researched facts rather than invented placeholder data.
@@ -160,7 +188,7 @@ Drafted Dec 10, 2026; nothing built yet. Evolves the stateless `/playground` tes
    - **Code-only kinds** (`python`, `yaml`, `bash`, `sql`, `dockerfile`, etc.) default to the **Code** tab with syntax highlighting, copy/download, and version diffs.
    - **Fix error** and follow-up edits in chat (*"make the slider go up to 48 GB"*) feed the current artifact (and any compile/runtime error) back to `coding_agent` to save the next version (`v2`, `v3`, …).
 
-### 12.2 Persistence & context hygiene (`artifacts` table)
+### 13.2 Persistence & context hygiene (`artifacts` table)
 
 Generated code lives in its own Postgres `artifacts` table rather than inside `messages.content`:
 
@@ -176,11 +204,11 @@ Generated code lives in its own Postgres `artifacts` table rather than inside `m
 - **Context-window protection:** keeping code out of `messages.content` preserves the 16k–32k local context window and KV-cache reuse. Older turns carry only a compact reference (`[artifact art_42: "VRAM Calculator" (jsx, v2)]`), following [Image Chat](Image%20Chat.md)'s reference pattern; full source is injected only when `coding_agent` is actively editing or fixing that artifact.
 - **Topic integration:** a Living Topic's `topic_items` (`view_kind = "artifact"`) stores `{ "artifact_id": "…" }` in `payload` instead of duplicating code, so saved artifacts can be pinned onto a Working Table and reopened directly.
 
-### 12.3 Scope boundary
+### 13.3 Scope boundary
 
-v3's `coding_agent` is a **single-file UI & code artifact generator** running in Playground's offline browser sandbox (`connect-src 'none'`). A multi-file repository coding agent (containerized shell execution, file-tree edits, git branches/PRs, and Phase 4 mutating approvals) is a separate, later scope.
+v2.5 and v3's `coding_agent` operate on a **virtual multi-file frontend workspace** rendered in Playground's offline browser sandbox (`connect-src 'none'`). A full-stack repository coding agent (containerized shell execution, arbitrary `npm` packages, git branches/PRs, e.g. via a locked-down Qwen Code sidecar) is a separate, later scope.
 
-## 13. Open questions
+## 14. Open questions
 
 - **More libraries?** `d3`, `three` and `framer-motion` are the usual next candidates. See §11 for the checklist and `three` notes.
 - **`lucide-react` size.** If the full bundle is too heavy, rewrite `import { X } from "lucide-react"` to per-icon files.

@@ -1,98 +1,10 @@
 "use client";
 
-import { Dialog } from "@base-ui/react/dialog";
-import { Tabs } from "@base-ui/react/tabs";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { MAX_LINES, type FeedLine, type MonitorFeed } from "@/hooks/useMonitorFeed";
-import { useTimeline } from "@/hooks/useTurns";
 
-import ServerEvents from "./ServerEvents";
-import { clock, dashed, highlightOf, levelTone, type Highlight } from "./serverFormat";
-import ServerTurns from "./ServerTurns";
-import TurnView from "./TurnView";
-
-export type SheetTab = "output" | "events" | "turns";
-
-// The Server sheet (docs/specs/Monitor.md §13): everything the Home card
-// summarizes, in full, over Home. It reads Home's feed, so opening it opens no
-// second connection. Picking a turn (in Turns, or a job id on any line or
-// event) opens the turn view beside the tab and dims everything else.
-export default function ServerSheet({
-  feed,
-  open,
-  onOpenChange,
-  tab,
-  onTab,
-  focus,
-  onFocus,
-}: {
-  feed: MonitorFeed;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  tab: SheetTab;
-  onTab: (tab: SheetTab) => void;
-  // The picked turn's job id.
-  focus: string | null;
-  onFocus: (jobId: string | null) => void;
-}) {
-  const highlight = highlightOf(focus, useTimeline(focus).data?.request_id);
-
-  return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="sheet-backdrop" />
-        <Dialog.Popup className="sheet">
-          <Tabs.Root className="sheet-tabs" value={tab} onValueChange={(v) => onTab(v as SheetTab)}>
-            <header className="sheet-head">
-              <Dialog.Title className="sheet-title">Server</Dialog.Title>
-              <Tabs.List className="sheet-tab-list">
-                <Tabs.Tab className="sheet-tab" value="output">
-                  Output
-                </Tabs.Tab>
-                <Tabs.Tab className="sheet-tab" value="events">
-                  Events
-                </Tabs.Tab>
-                <Tabs.Tab className="sheet-tab" value="turns">
-                  Turns
-                </Tabs.Tab>
-              </Tabs.List>
-              <span className="status-line">
-                {feed.connected ? (
-                  <>
-                    <span className="live-dot" aria-hidden="true" />
-                    LIVE
-                  </>
-                ) : (
-                  "RECONNECTING"
-                )}
-              </span>
-              <Dialog.Close className="btn sheet-close" aria-label="Close">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                  <path d="M6 6l12 12M18 6L6 18" />
-                </svg>
-              </Dialog.Close>
-            </header>
-            <div className={`sheet-body${focus ? " split" : ""}`}>
-              <Tabs.Panel className="sheet-panel" value="output">
-                <Output feed={feed} highlight={highlight} onPick={onFocus} />
-              </Tabs.Panel>
-              <Tabs.Panel className="sheet-panel" value="events">
-                <ServerEvents feed={feed} highlight={highlight} onPick={onFocus} />
-              </Tabs.Panel>
-              <Tabs.Panel className="sheet-panel" value="turns">
-                <ServerTurns feed={feed} focus={focus} onPick={onFocus} />
-              </Tabs.Panel>
-              {focus && <TurnView key={focus} jobId={focus} feed={feed} onClose={() => onFocus(null)} />}
-            </div>
-          </Tabs.Root>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-}
-
-// ---- Output: the server's lines ----
+import { clock, dashed, levelTone, type Highlight } from "../serverFormat";
 
 // Which loggers each source chip covers. `virgil.events` repeats each event as
 // a line, so it gets its own chip; everything that isn't ours is "libraries".
@@ -128,11 +40,10 @@ function isQuiet(line: FeedLine): boolean {
 // A row of the list: a line, or a run of Home's own requests folded into one.
 type Row = { kind: "line"; line: FeedLine } | { kind: "fold"; key: number; lines: FeedLine[] };
 
-// The server's lines, live. In the Server sheet and on /logs. `mark` (on /logs)
-// bands the highlighted turn's lines and leaves the rest as they are, rather
-// than dimming them; `extra` are that turn's lines from its timeline, shown
-// before the buffer when they've already left it.
-export function Output({
+// The server's lines, live on /logs. `mark` bands the highlighted turn's lines
+// and leaves the rest as they are; `extra` are that turn's lines from its
+// timeline, shown before the buffer when they've already left it.
+export default function LogOutput({
   feed,
   highlight,
   onPick,
@@ -256,7 +167,7 @@ export function Output({
             {rows.map((row) => {
               if (row.kind === "line") return <OutputLine key={row.line.seq} line={row.line} tone={toneOf(row.line, highlight, mark)} onPick={onPick} />;
               const open = unfolded.has(row.key);
-              const toggle = () =>
+              const toggleFold = () =>
                 setUnfolded((u) => {
                   const next = new Set(u);
                   if (open) next.delete(row.key);
@@ -265,7 +176,7 @@ export function Output({
                 });
               return (
                 <li key={`fold-${row.key}`} className="out-fold-wrap">
-                  <button type="button" className="out-fold" aria-expanded={open} onClick={toggle}>
+                  <button type="button" className="out-fold" aria-expanded={open} onClick={toggleFold}>
                     {row.lines.length} of Home&apos;s own requests {open ? "· fold" : "(GET /api/jobs, /api/events …) · show"}
                   </button>
                   {open && (
@@ -305,8 +216,6 @@ const OutputLine = memo(function OutputLine({
   onPick,
 }: {
   line: FeedLine;
-  // "dim": another turn is picked (the sheet); "marked": this line is the
-  // marked turn's (/logs).
   tone: "" | "dim" | "marked";
   onPick: (jobId: string) => void;
 }) {

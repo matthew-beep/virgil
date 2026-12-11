@@ -1,20 +1,57 @@
 import { ensureOk, type ApiClient } from "./client";
-import type { DoneEvent } from "./index";
 import { readSse, StreamError } from "./jobs";
 
-// `fix`: the code that failed and its error. The reply is a corrected whole file.
-export type PlaygroundRequest = { prompt: string; think: boolean; fix?: { code: string; error: string } };
+export type PlaygroundRequest = {
+  prompt: string;
+  think: boolean;
+  files?: Record<string, string>;
+  fix_error?: string;
+};
+
+export type PlaygroundBuildError = {
+  file: string;
+  line: number;
+  col: number;
+  message: string;
+};
+
+export type PlaygroundStepEvent = {
+  type: "step";
+  op: "list_files" | "read_file" | "write_file" | "edit_file" | "delete_file" | "check_build" | string;
+  target: string;
+  ok: boolean;
+  meta?: string;
+  error?: string;
+  errors?: PlaygroundBuildError[];
+  lines_added?: number;
+  lines_removed?: number;
+  tokens?: number;
+  latency_ms?: number;
+};
+
+export type PlaygroundDoneEvent = {
+  type: "done";
+  total_ms: number;
+  steps: number;
+  gen_tokens: number;
+  auto_fixes: number;
+  build_ok: boolean;
+  files: Record<string, string>;
+  edited_lines: Record<string, number[]>;
+};
 
 export type PlaygroundEvent =
-  | { type: "thinking"; content: string }
-  | { type: "token"; content: string }
-  | DoneEvent
+  | { type: "thinking"; content: string; latency_ms?: number }
+  | PlaygroundStepEvent
+  | { type: "file_sync"; files: Record<string, string>; edited_lines: Record<string, number[]> }
+  | { type: "summary"; text: string }
+  | PlaygroundDoneEvent
   | { type: "error"; message: string }
   | { type: "end" };
 
-// Generate one file of code (POST /api/playground, backend/app/api/playground.py).
-// Nothing is saved and there's no job to reconnect to: the events come on this
-// response, and aborting `signal` stops the model.
+// Run coding_agent over a virtual multi-file workspace (POST /api/playground).
+// Stateless: the frontend keeps `files` in React state and sends it back on
+// follow-up turns or runtime Fix requests.
 export async function* streamPlayground(
   api: ApiClient,
   body: PlaygroundRequest,

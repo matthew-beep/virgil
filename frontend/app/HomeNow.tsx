@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { useApi } from "@/hooks/ApiProvider";
+import { useCancelJob } from "@/hooks/useCancelJob";
 import { useConversations } from "@/hooks/useConversations";
 import type { MonitorFeed, RunningJob } from "@/hooks/useMonitorFeed";
-import { cancelJob, type Turn } from "@/lib/api";
+import type { Turn } from "@/lib/api";
 
 import StageBar, { stagesTotal } from "./jobs/StageBar";
 import { liveLabel } from "./liveLabel";
@@ -50,18 +50,15 @@ export function NowChip({ feed }: { feed: MonitorFeed }) {
 }
 
 function Running({ job, turn, others }: { job: RunningJob; turn?: Turn; others: number }) {
-  const api = useApi();
+  const cancel = useCancelJob();
   const title = useConversations().data?.find((c) => c.id === job.conversation_id)?.title;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
   }, []);
-  const [stopping, setStopping] = useState(false);
-  const stop = () => {
-    setStopping(true);
-    cancelJob(api, job.job_id).catch(() => setStopping(false));
-  };
+  const stopping = (cancel.isPending || cancel.isSuccess) && cancel.variables === job.job_id;
+  const stop = () => cancel.mutate(job.job_id);
 
   const elapsed = turn ? now - Date.parse(turn.created_at) : null;
   const stages = turn?.stages ?? [];

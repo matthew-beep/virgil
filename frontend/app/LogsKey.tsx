@@ -4,12 +4,12 @@ import Link from "next/link";
 
 import type { MonitorFeed } from "@/hooks/useMonitorFeed";
 
-import { bufferCounts } from "./ServerCard";
-
 // The header's way to every server line (Monitor §13.1): an icon in the corner,
 // with a dot that's amber while there are warnings and red while there are errors.
 export default function LogsKey({ feed }: { feed: MonitorFeed }) {
-  const { warnings, errors } = bufferCounts(feed);
+  const lines = feed.lines.filter((l) => l.type === "log");
+  const warnings = lines.filter((l) => l.level === "WARNING").length;
+  const errors = lines.filter((l) => l.level === "ERROR" || l.level === "CRITICAL").length;
   const said = [errors && `${errors} ${errors === 1 ? "error" : "errors"}`, warnings && `${warnings} ${warnings === 1 ? "warning" : "warnings"}`]
     .filter(Boolean)
     .join(", ");
