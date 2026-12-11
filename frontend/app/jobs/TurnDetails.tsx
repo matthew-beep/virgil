@@ -9,6 +9,7 @@ import { useConversations } from "@/hooks/useConversations";
 import { useConversationTurns, useTimeline } from "@/hooks/useTurns";
 import { ApiError, type Stage, type StageItem, type Timeline, type Turn } from "@/lib/api";
 
+import Button from "@/components/ui/Button";
 import { copyText } from "@/lib/format/clipboard";
 import { formatWhen } from "@/lib/format/formatWhen";
 import KindIcon, { agentIcon, type Icon } from "./KindIcon";
@@ -177,11 +178,11 @@ function Head({ kicker, tone, title, onClose }: { kicker: string; tone: string; 
 
 function CloseKey({ onClose }: { onClose: () => void }) {
   return (
-    <button type="button" className="btn details-close" aria-label="Close details" onClick={onClose}>
+    <Button className="details-close" aria-label="Close details" onClick={onClose}>
       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
         <path d="M6 6l12 12M18 6L6 18" />
       </svg>
-    </button>
+    </Button>
   );
 }
 
@@ -466,14 +467,13 @@ function TurnActions({ timeline }: { timeline: Timeline }) {
         Server logs
       </Link>
       {timeline.status === "running" && (
-        <button
-          type="button"
-          className="btn details-stop"
+        <Button
+          className="details-stop"
           disabled={stopping}
           onClick={() => cancel.mutate(timeline.job_id)}
         >
           {stopping ? "Stopping…" : "Stop"}
-        </button>
+        </Button>
       )}
     </div>
   );

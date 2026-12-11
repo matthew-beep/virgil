@@ -8,7 +8,11 @@ import { useConversations } from "@/hooks/useConversations";
 import { useTimeline } from "@/hooks/useTurns";
 import { ApiError, type Stage, type StageItem, type Timeline } from "@/lib/api";
 
+import Button from "@/components/ui/Button";
+import Card from "@/components/ui/Card";
+import Pill from "@/components/ui/Pill";
 import Rise from "@/components/ui/Rise";
+import SegmentedControl from "@/components/ui/SegmentedControl";
 import { seconds, when } from "@/lib/format/serverFormat";
 import { Entry } from "./TimelineEntry";
 import {
@@ -62,14 +66,7 @@ export default function JobView({ jobId }: { jobId: string }) {
           Home
         </Link>
         <span className="job-bar-space" />
-        <div className="seg job-tabs" role="group" aria-label="Job view">
-          <span className="seg-pill" style={{ transform: `translateX(${TABS.findIndex((t) => t.value === tab) * 100}%)` }} aria-hidden="true" />
-          {TABS.map((t) => (
-            <button key={t.value} type="button" className="seg-option" aria-pressed={tab === t.value} onClick={() => setTab(t.value)}>
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl className="job-tabs" aria-label="Job view" options={TABS} value={tab} onChange={setTab} />
       </Rise>
 
       {query.isPending ? (
@@ -110,13 +107,15 @@ function Loaded({
 
   const asked = ending(timeline)?.tone === "asked";
   const status = running ? (
-    <span className="pill virgil job-status">
+    <Pill tone="virgil" className="job-status">
       <span className="trace-pulse small" aria-hidden="true" /> running
-    </span>
+    </Pill>
   ) : asked ? (
-    <span className="pill virgil job-status">asked you</span>
+    <Pill tone="virgil" className="job-status">asked you</Pill>
   ) : (
-    <span className={`pill job-status ${timeline.status === "done" ? "done" : "attention"}`}>{timeline.status}</span>
+    <Pill tone={timeline.status === "done" ? "done" : "attention"} className="job-status">
+      {timeline.status}
+    </Pill>
   );
 
   const zero = timeline.entries.length ? Date.parse(timeline.entries[0].at) : Date.parse(timeline.created_at);
@@ -135,9 +134,9 @@ function Loaded({
         <span className="screen-head-side">
           {status}
           {running && (
-            <button type="button" className="btn" onClick={cancel} disabled={cancelling}>
+            <Button onClick={cancel} disabled={cancelling}>
               {cancelling ? "Stopping…" : "Stop"}
-            </button>
+            </Button>
           )}
           {timeline.conversation_id && (
             <Link className="btn" href={`/c/${timeline.conversation_id}`}>
@@ -147,7 +146,7 @@ function Loaded({
         </span>
       </Rise>
 
-      <Rise className="card job-stats" role="list" aria-label="Summary">
+      <Card className="job-stats" role="list" aria-label="Summary">
         {stats(timeline, now).map((s) => (
           <div key={s.k} className="job-stat" role="listitem">
             <span className="job-stat-k">{s.k}</span>
@@ -155,9 +154,9 @@ function Loaded({
             <span className={`job-stat-sub ${s.tone ?? ""}`}>{s.sub}</span>
           </div>
         ))}
-      </Rise>
+      </Card>
 
-      <Rise className="card job-time" aria-label="Where the time went">
+      <Card className="job-time" aria-label="Where the time went">
         <div className="job-time-head">
           <span className="status-line">Where the time went</span>
           <span className="job-key">
@@ -172,7 +171,7 @@ function Loaded({
         ) : (
           <p className="job-empty small">{running ? "Deciding what to do…" : "Nothing recorded for this turn."}</p>
         )}
-      </Rise>
+      </Card>
 
       {tab === "story" && (
         <div className="job-story">
@@ -187,14 +186,14 @@ function Loaded({
       )}
 
       {tab === "raw" && (
-        <Rise className="card job-raw" aria-label="Raw timeline">
+        <Card className="job-raw" aria-label="Raw timeline">
           <p className="meta job-raw-head">Events, steps and server lines, in time order · a step lands when it finishes</p>
           <ol className="tl">
             {timeline.entries.map((entry, i) => (
               <Entry key={i} entry={entry} offset={Date.parse(entry.at) - zero} />
             ))}
           </ol>
-        </Rise>
+        </Card>
       )}
 
       {tab === "logs" && <Logs timeline={timeline} zero={zero} />}
@@ -345,7 +344,7 @@ function Detail({ timeline, pick, onRaw }: { timeline: Timeline; pick: Pick | nu
   const stage = timeline.stages.find((s) => s.n === pick?.stage);
   const item = stage?.items[pick?.index ?? -1];
   return (
-    <Rise className="card job-detail" aria-label="Selected call" aria-live="polite">
+    <Card className="job-detail" aria-label="Selected call" aria-live="polite">
       {!stage || !item ? (
         <p className="job-empty small">That call is gone from the timeline.</p>
       ) : (
@@ -375,7 +374,7 @@ function Detail({ timeline, pick, onRaw }: { timeline: Timeline; pick: Pick | nu
           </button>
         </>
       )}
-    </Rise>
+    </Card>
   );
 }
 
@@ -385,7 +384,7 @@ function Logs({ timeline, zero }: { timeline: Timeline; zero: number }) {
   const loud = lines.filter((e) => e.level !== "info" && e.level !== "debug");
   const shown = all ? lines : loud;
   return (
-    <Rise className="card job-raw" aria-label="Server logs">
+    <Card className="job-raw" aria-label="Server logs">
       <div className="job-raw-head job-logs-head">
         <span className="meta">
           Server lines for this turn · {all ? "all levels" : "warnings and up"} · kept 7 days
@@ -403,6 +402,6 @@ function Logs({ timeline, zero }: { timeline: Timeline; zero: number }) {
       ) : (
         <p className="job-empty small">{lines.length ? "No warnings or errors." : "No server lines for this turn."}</p>
       )}
-    </Rise>
+    </Card>
   );
 }

@@ -42,6 +42,14 @@ def get_client() -> httpx.AsyncClient:
     return _client
 
 
+async def close() -> None:
+    """Close the shared GitHub HTTP client. Called from main.py's lifespan."""
+    global _client
+    if _client is not None:
+        await _client.aclose()
+        _client = None
+
+
 def full_name(repo: str) -> str:
     """"owner/name" as given, or a bare "name" under the default owner."""
     repo = repo.strip().removeprefix("https://github.com/").strip("/")

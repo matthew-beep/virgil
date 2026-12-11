@@ -14,8 +14,10 @@ import { useConversation } from "@/hooks/useConversation";
 import { useConversations } from "@/hooks/useConversations";
 import { useSeeWhileOpen } from "@/hooks/useTurns";
 
+import Button from "@/components/ui/Button";
+import Card from "@/components/ui/Card";
 import Orb from "@/components/ui/Orb";
-import Rise, { riseFrom, riseTo, riseTransition } from "@/components/ui/Rise";
+import { riseFrom, riseTo, riseTransition } from "@/components/ui/Rise";
 import { formatWhen } from "@/lib/format/formatWhen";
 import { MessageImages } from "./Attachments";
 import ChatViewport, { type ChatViewportHandle } from "./ChatViewport";
@@ -166,7 +168,7 @@ export default function ChatView() {
 
   return (
     <div className="stage bare" onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
-      <Rise className={dragging ? "card chat dropping" : "card chat"}>
+      <Card className={dragging ? "chat dropping" : "chat"}>
         <header className="chat-head">
           <span className="chat-title">{title}</span>
           <span className="status-line">{summary ? `Updated ${formatWhen(summary.updated_at)}` : ""}</span>
@@ -219,9 +221,9 @@ export default function ChatView() {
             <div className="regenerate">
               {/* A live failure already shows its error on the reply above. */}
               {messages[messages.length - 1].role === "user" && <span className="error">No reply was saved.</span>}
-              <button type="button" className="btn" onClick={() => send("", false, { regenerate: true })}>
+              <Button onClick={() => send("", false, { regenerate: true })}>
                 Regenerate
-              </button>
+              </Button>
             </div>
           )}
 
@@ -279,7 +281,7 @@ export default function ChatView() {
             }}
           />
         )}
-      </Rise>
+      </Card>
     </div>
   );
 }

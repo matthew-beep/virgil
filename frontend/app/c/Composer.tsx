@@ -5,6 +5,7 @@ import { useRef, type RefObject } from "react";
 
 import { IMAGE_TYPES, type useAttachments } from "@/hooks/useAttachments";
 
+import Button from "@/components/ui/Button";
 import Orb from "@/components/ui/Orb";
 import { AttachmentChips, PaperclipIcon } from "./Attachments";
 
@@ -91,18 +92,17 @@ export default function Composer({
         <Orb kind="listening" size={20} className="composer-orb" />
       )}
       {streaming ? (
-        <button type="submit" className="btn">
-          Stop
-        </button>
+        <Button type="submit">Stop</Button>
       ) : (
-        <button
+        <Button
           type="submit"
-          className="btn primary send"
+          variant="primary"
+          className="send"
           aria-label={attachments.uploading ? "Send (waiting for uploads)" : "Send"}
           disabled={!canSend}
         >
           <SendIcon size={variant === "ask" ? 16 : 15} />
-        </button>
+        </Button>
       )}
     </motion.form>
   );

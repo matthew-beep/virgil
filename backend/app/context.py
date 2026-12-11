@@ -193,33 +193,34 @@ async def ensure_within_budget(conversation_id: UUID, think: bool) -> bool:
     projected = total + settings.summary_max_tokens
     target = settings.summary_target * n_ctx
     keep_from = _keep_from(history, settings.summary_keep_turns)
-    picked: list[Message] = []
+    picked: list[tuple[Message, int]] = []
     # Never the last message: the current question, or the reply just saved.
     for i, message in enumerate(history[:-1]):
         # The kept exchanges are folded only while the prompt is still over the cap.
         if projected <= (target if i < keep_from else prompt_cap(n_ctx)):
             break
-        projected -= await llm.count_text(message_text(message, attached)) + MESSAGE_OVERHEAD
-        picked.append(message)
+        tokens = await llm.count_text(message_text(message, attached)) + MESSAGE_OVERHEAD
+        projected -= tokens
+        picked.append((message, tokens))
     if not picked:
         return False
 
     summary = old_summary
-    for batch in await _batches(picked, attached, n_ctx):
+    for batch in _batches(picked, n_ctx):
         summary = await _fold(conversation_id, summary, batch, attached)
 
     async with get_sessionmaker()() as session:
         await session.execute(
             update(Conversation)
             .where(Conversation.id == conversation_id)
-            .values(summary=summary, summarized_up_to_id=picked[-1].id, last_summarized_at=func.now())
+            .values(summary=summary, summarized_up_to_id=picked[-1][0].id, last_summarized_at=func.now())
         )
         await session.commit()
     record_event(
         "summary.done",
         conversation_id=conversation_id,
         messages=len(picked),
-        up_to_id=picked[-1].id,
+        up_to_id=picked[-1][0].id,
         tokens_before=total,
         tokens_after_est=projected,
         n_ctx=n_ctx,
@@ -245,15 +246,14 @@ def _keep_from(history: Sequence[Message], keep_turns: int) -> int:
     return starts[-keep_turns] if len(starts) >= keep_turns else 0
 
 
-async def _batches(picked: list[Message], attached: Attached, n_ctx: int) -> list[list[Message]]:
+def _batches(picked: list[tuple[Message, int]], n_ctx: int) -> list[list[Message]]:
     """Split the picked messages so each summary call fits under the cap. Usually
     one batch; more only after a very long stretch, e.g. a large paste that just fit."""
     room = prompt_cap(n_ctx) - 2 * get_settings().summary_max_tokens - SUMMARY_CALL_OVERHEAD
     batches: list[list[Message]] = []
     current: list[Message] = []
     size = 0
-    for message in picked:
-        tokens = await llm.count_text(message_text(message, attached)) + MESSAGE_OVERHEAD
+    for message, tokens in picked:
         if current and size + tokens > room:
             batches.append(current)
             current, size = [], 0

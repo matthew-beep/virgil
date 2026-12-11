@@ -12,7 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 from starlette.routing import Route
 
-from app import attachments, db, event_log, jobs, mcp, monitor
+from app import attachments, db, event_log, jobs, llm, mcp, monitor
+from app.tools.github import client as github_client
 from app.api import agents, chat, conversations, health, icons, model, playground
 from app.api import monitor as monitor_api
 # Aliased: app.attachments (storage) and app.api.attachments (routes) share a name.
@@ -61,6 +62,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     # Before closing the pool: cancelled jobs still write how they ended.
     await jobs.shutdown()
+    # Close shared HTTP/OpenAI clients after jobs stop using them.
+    await llm.close()
+    await github_client.close()
     # After the jobs, so their last events are queued; before the pool closes,
     # so the writer can still write them.
     await event_log.shutdown()

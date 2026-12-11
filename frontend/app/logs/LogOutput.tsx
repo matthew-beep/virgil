@@ -4,6 +4,8 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 
 import { MAX_LINES, type FeedLine, type MonitorFeed } from "@/hooks/useMonitorFeed";
 
+import Button from "@/components/ui/Button";
+import Chip from "@/components/ui/Chip";
 import { clock, dashed, levelTone, type Highlight } from "@/lib/format/serverFormat";
 
 // Which loggers each source chip covers. `virgil.events` repeats each event as
@@ -144,21 +146,21 @@ export default function LogOutput({
     <div className="output">
       <div className="sheet-toolbar">
         {SOURCES.map((s) => (
-          <button key={s.id} type="button" className="chip" aria-pressed={sources.has(s.id)} title={s.title} onClick={() => toggle(s.id)}>
+          <Chip key={s.id} pressed={sources.has(s.id)} title={s.title} onClick={() => toggle(s.id)}>
             {s.label}
-          </button>
+          </Chip>
         ))}
         <span className="output-levels" role="group" aria-label="Level">
           {LEVELS.map((l) => (
-            <button key={l.id} type="button" className="chip" aria-pressed={level === l.id} onClick={() => setLevel(l.id)}>
+            <Chip key={l.id} pressed={level === l.id} onClick={() => setLevel(l.id)}>
               {l.label}
-            </button>
+            </Chip>
           ))}
         </span>
         <input className="sheet-search" type="search" placeholder="Filter lines" value={text} onChange={(e) => setText(e.target.value)} aria-label="Filter lines" />
-        <button type="button" className="btn" onClick={paused ? resume : pause}>
+        <Button onClick={paused ? resume : pause}>
           {paused ? "Resume" : "Pause"}
-        </button>
+        </Button>
       </div>
 
       <div className="output-scroll" ref={scroller} onScroll={onScroll}>

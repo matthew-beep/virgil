@@ -8,6 +8,8 @@ import { useConversations } from "@/hooks/useConversations";
 import { useMonitorFeed, type FeedLine } from "@/hooks/useMonitorFeed";
 import { useTimeline } from "@/hooks/useTurns";
 
+import Button from "@/components/ui/Button";
+import Card from "@/components/ui/Card";
 import Rise from "@/components/ui/Rise";
 import { formatWhen } from "@/lib/format/formatWhen";
 import { highlightOf } from "@/lib/format/serverFormat";
@@ -81,13 +83,13 @@ export default function LogsView() {
           <Link className="btn" href={`/?turn=${encodeURIComponent(turn)}`}>
             Back to its details
           </Link>
-          <button type="button" className="btn" onClick={() => router.replace("/logs", { scroll: false })}>
+          <Button onClick={() => router.replace("/logs", { scroll: false })}>
             Clear
-          </button>
+          </Button>
         </Rise>
       )}
 
-      <Rise className="card logs-card">
+      <Card className="logs-card">
         <LogOutput
           key={turn ?? "all"}
           feed={feed}
@@ -96,7 +98,7 @@ export default function LogsView() {
           extra={extra}
           onPick={(jobId) => router.replace(`/logs?turn=${encodeURIComponent(jobId)}`, { scroll: false })}
         />
-      </Rise>
+      </Card>
     </div>
   );
 }
