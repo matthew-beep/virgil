@@ -34,6 +34,7 @@ export function usePlayground(opts?: { onFileEdited?: (path: string) => void }) 
   const api = useApi();
   const [turns, setTurns] = useState<PlaygroundTurn[]>([]);
   const [files, setFiles] = useState<Record<string, string>>({});
+  const [bundle, setBundle] = useState<string | null>(null);
   const [editedLines, setEditedLines] = useState<Record<string, number[]>>({});
   const [running, setRunning] = useState(false);
 
@@ -58,6 +59,7 @@ export function usePlayground(opts?: { onFileEdited?: (path: string) => void }) 
     abortRef.current?.abort();
     setTurns([]);
     setFiles({});
+    setBundle(null);
     setEditedLines({});
   }, []);
 
@@ -111,6 +113,7 @@ export function usePlayground(opts?: { onFileEdited?: (path: string) => void }) 
             updateTurn((t) => ({ ...t, summary: event.text }));
           } else if (event.type === "done") {
             setFiles(event.files);
+            setBundle(event.bundle ?? null);
             setEditedLines(event.edited_lines);
             updateTurn((t) => ({ ...t, done: event }));
           } else if (event.type === "error") {
@@ -131,5 +134,5 @@ export function usePlayground(opts?: { onFileEdited?: (path: string) => void }) 
     [api],
   );
 
-  return { turns, files, editedLines, running, run, stop, reset };
+  return { turns, files, bundle, editedLines, running, run, stop, reset };
 }

@@ -37,7 +37,7 @@ export default function PlaygroundView() {
   const [activeFile, setActiveFile] = useState<string>("");
   const [mode, setMode] = useState<ViewMode>("preview");
 
-  const { turns, files, editedLines, running, run, stop, reset } = usePlayground({
+  const { turns, files, bundle, editedLines, running, run, stop, reset } = usePlayground({
     onFileEdited: setActiveFile,
   });
 
@@ -89,13 +89,13 @@ export default function PlaygroundView() {
     }
     let current = true;
     setFrameErrors([]);
-    prepareWorkspace(files, window.location.origin).then((prepared) => {
+    prepareWorkspace(files, window.location.origin, bundle).then((prepared) => {
       if (current) setFrame(prepared);
     });
     return () => {
       current = false;
     };
-  }, [files, hasFiles, running, workspaceMeta.kind]);
+  }, [files, bundle, hasFiles, running, workspaceMeta.kind]);
 
   async function runTurn(opts?: { fixError?: string }) {
     const fixError = opts?.fixError;

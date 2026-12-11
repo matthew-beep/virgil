@@ -38,6 +38,7 @@ export type PlaygroundDoneEvent = {
   build_ok: boolean;
   files: Record<string, string>;
   edited_lines: Record<string, number[]>;
+  bundle?: string | null;
 };
 
 export type PlaygroundEvent =

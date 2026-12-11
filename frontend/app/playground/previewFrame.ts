@@ -126,7 +126,14 @@ export function detectWorkspaceEntry(files: Record<string, string>): { kind: Kin
 
 // Compile and bundle a virtual multi-file workspace (`Record<string, string>`)
 // into a single offline, CSP-locked iframe document.
-export async function prepareWorkspace(rawFiles: Record<string, string>, origin: string): Promise<Prepared> {
+// When `prebuiltBundle` is supplied by the backend's esbuild `check_build`, we
+// apply the lucide-react Proxy rewrite and render it via the single-module
+// static-importmap `reactDocument` (avoiding dynamic importmaps / multi-blob fetches).
+export async function prepareWorkspace(
+  rawFiles: Record<string, string>,
+  origin: string,
+  prebuiltBundle?: string | null,
+): Promise<Prepared> {
   const t0 = performance.now();
   const files: Record<string, string> = {};
   for (const [k, v] of Object.entries(rawFiles)) files[normalizePath(k)] = v;
@@ -152,14 +159,74 @@ export async function prepareWorkspace(rawFiles: Record<string, string>, origin:
     return { error: "Nothing to render in a frame.", kind, entry };
   }
 
+  if (prebuiltBundle) {
+    const rewritten = await rewriteBundledImports(prebuiltBundle);
+    if ("error" in rewritten) return { error: rewritten.error, kind, entry };
+    return {
+      doc: reactInlineDocument(rewritten.js, origin),
+      kind,
+      entry,
+      bundleMs: Math.round(performance.now() - t0),
+    };
+  }
+
   const compiled = await compileWorkspace(files);
   if ("error" in compiled) return { error: compiled.error, kind, entry };
+  const moduleNames = Object.keys(compiled.modules);
+  if (moduleNames.length === 1 && moduleNames[0] === entry) {
+    return {
+      doc: reactDocument(compiled.modules[entry], origin),
+      kind,
+      entry,
+      bundleMs: Math.round(performance.now() - t0),
+    };
+  }
   return {
     doc: reactWorkspaceDocument(compiled.modules, entry, origin),
     kind,
     entry,
     bundleMs: Math.round(performance.now() - t0),
   };
+}
+
+// Rewrite lucide-react imports in an already-bundled ESM module (from esbuild)
+// so missing/renamed/typo'd icon names go through lucide-runtime.mjs's Proxy.
+async function rewriteBundledImports(code: string): Promise<{ js: string } | { error: string }> {
+  const lexer = await import("es-module-lexer");
+  await lexer.init();
+  let imports;
+  try {
+    [imports] = lexer.parse(code);
+  } catch (err) {
+    return { error: `Doesn't compile: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  const edits: [number, number, string][] = [];
+  let lucideIdx = 0;
+  for (const imp of imports) {
+    const spec = imp.specifier;
+    if (imp.type === "import-meta" || spec == null) continue;
+    if (spec === "lucide-react" || (spec.startsWith("lucide-react/icons/") && imp.type !== "dynamic")) {
+      if (imp.type !== "dynamic") {
+        const rewritten = rewriteLucideImport(code.slice(imp.importStart, imp.importEnd), spec, lucideIdx++);
+        if (rewritten != null) {
+          edits.push([imp.importStart, imp.importEnd, rewritten]);
+          continue;
+        }
+      }
+      if (spec === "lucide-react") continue;
+    }
+    if (spec in LIBRARIES) continue;
+    if (/\.css(\?.*)?$/.test(spec)) {
+      if (imp.type !== "dynamic") edits.push([imp.importStart, imp.importEnd, ""]);
+      continue;
+    }
+    return { error: `Imports "${spec}", which isn't available. Available: ${OFFERED}.` };
+  }
+  let js = code;
+  for (const [s, e, rep] of edits.sort((a, b) => b[0] - a[0])) {
+    js = js.slice(0, s) + rep + js.slice(e).replace(/^;/, "");
+  }
+  return { js };
 }
 
 // `origin` is Virgil's (window.location.origin): where the runtime is served from.
@@ -421,11 +488,44 @@ function withHead(html: string, inject: string): string {
   return "<head>" + inject + "</head>" + html;
 }
 
+// React pre-bundled workspace (from esbuild): runs directly as an inline
+// <script type="module"> with zero blob: URLs, so opaque-origin sandboxes
+// (without allow-same-origin) never hit `Failed to fetch dynamically imported module: blob:null/...`.
+function reactInlineDocument(js: string, origin: string): string {
+  const base = `${origin}/playground-assets/`;
+  const imports = Object.fromEntries(Object.entries(LIBRARIES).map(([spec, file]) => [spec, base + file]));
+  // Prevent any `</script>` inside user strings from closing the module tag.
+  const safeJs = js.replace(/<\/(script)/gi, "<\\/$1");
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+${head(origin)}
+<script type="importmap">${JSON.stringify({ imports })}</script>
+<script src="${base}tailwind.js"></script>
+<style>html,body{margin:0}body{font-family:system-ui,sans-serif}</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module" onerror="window.__report('Preview module failed to load (import or syntax error — check DevTools console).')">
+${safeJs}
+</script>
+<script>
+setTimeout(function () {
+  if (!window.__virgilMounted && !document.getElementById("root").firstChild) {
+    window.__report("Preview did not mount (module failed to link or threw before render — check DevTools console).");
+  }
+}, 1500);
+</script>
+</body>
+</html>`;
+}
+
 // React multi-file workspace: creates a blob URL for each compiled virtual module
 // synchronously in <head>, registers them alongside /playground-runtime/ in a
 // dynamic importmap before the module bootstrap runs, and mounts `entry`.
 function reactWorkspaceDocument(modules: Record<string, string>, entry: string, origin: string): string {
-  const base = `${origin}/playground-runtime/`;
+  const base = `${origin}/playground-assets/`;
   const baseImports = Object.fromEntries(Object.entries(LIBRARIES).map(([spec, file]) => [spec, base + file]));
   const safeModules = JSON.stringify(modules).replace(/</g, "\\u003c");
   const safeBase = JSON.stringify(baseImports).replace(/</g, "\\u003c");
@@ -476,7 +576,7 @@ try {
 // React: the compiled module is imported from a blob URL; its imports resolve
 // through the import map to Virgil's /playground-runtime/.
 function reactDocument(js: string, origin: string): string {
-  const base = `${origin}/playground-runtime/`;
+  const base = `${origin}/playground-assets/`;
   const imports = Object.fromEntries(Object.entries(LIBRARIES).map(([spec, file]) => [spec, base + file]));
   // JSON in a <script> can't contain "</script>"; < keeps it inert.
   const source = JSON.stringify(js).replace(/</g, "\\u003c");

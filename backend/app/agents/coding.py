@@ -131,6 +131,7 @@ async def run_coding_agent(
     auto_fixes = 0
     build_clean = False
     dirty_since_check = False
+    last_bundle: str | None = None
     final_summary = ""
 
     for _ in range(max_steps):
@@ -174,6 +175,7 @@ async def run_coding_agent(
                 if ok:
                     build_clean = True
                     dirty_since_check = False
+                    last_bundle = chk.get("bundle") or None
                     break
                 if auto_fixes < MAX_AUTO_REPAIRS:
                     auto_fixes += 1
@@ -212,6 +214,7 @@ async def run_coding_agent(
             if call.name in ("write_file", "edit_file", "delete_file") and ok:
                 dirty_since_check = True
                 build_clean = False
+                last_bundle = None
                 yield {
                     "type": "file_sync",
                     "files": dict(workspace.files),
@@ -221,8 +224,10 @@ async def run_coding_agent(
                 if ok:
                     build_clean = True
                     dirty_since_check = False
+                    last_bundle = result.pop("bundle", None) or None
                 else:
                     build_clean = False
+                    last_bundle = None
                     auto_fixes += 1
 
             messages.append(
@@ -241,6 +246,8 @@ async def run_coding_agent(
         ok = bool(chk.get("ok"))
         errors = chk.get("errors") or []
         build_clean = ok
+        if ok:
+            last_bundle = chk.get("bundle") or None
         yield {
             "type": "step",
             "op": "check_build",
@@ -263,6 +270,7 @@ async def run_coding_agent(
         "build_ok": build_clean,
         "files": dict(workspace.files),
         "edited_lines": dict(workspace.edited_lines),
+        "bundle": last_bundle,
     }
 
 

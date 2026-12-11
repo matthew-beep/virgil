@@ -130,6 +130,9 @@ async function main() {
     name: "virgil-vfs",
     setup(build) {
       build.onResolve({ filter: /.*/ }, (args) => {
+        if (args.kind === "entry-point" && args.path === "__virgil_mount__.js") {
+          return { path: "__virgil_mount__.js", namespace: "virgil-mount" };
+        }
         if (args.kind === "entry-point") {
           return { path: normalizePath(args.path), namespace: "vfs" };
         }
@@ -139,7 +142,8 @@ async function main() {
           return { path: spec, namespace: "empty-css" };
         }
         if (spec.startsWith("./") || spec.startsWith("../")) {
-          const resolved = resolveVirtual(files, args.importer, spec);
+          const fromFile = args.importer === "__virgil_mount__.js" ? "" : args.importer;
+          const resolved = resolveVirtual(files, fromFile, spec);
           if (resolved) return { path: resolved, namespace: "vfs" };
           return {
             errors: [
@@ -161,6 +165,25 @@ async function main() {
         };
       });
 
+      build.onLoad({ filter: /.*/, namespace: "virgil-mount" }, () => ({
+        contents: `
+import * as __mod from ${JSON.stringify("./" + entry)};
+import { createElement as __ce } from "react";
+import { createRoot as __cr } from "react-dom/client";
+try {
+  const __App = __mod.default ?? __mod.App ?? Object.values(__mod).find((v) => typeof v === "function");
+  if (!__App) throw new Error("No component to render: export default a component.");
+  __cr(document.getElementById("root"), {
+    onUncaughtError: (e) => window.__report && window.__report(e && e.message ? e.message : e),
+  }).render(__ce(__App));
+  window.__virgilMounted = true;
+} catch (e) {
+  window.__report && window.__report(e && e.message ? e.message : e);
+}
+`,
+        loader: "js",
+      }));
+
       build.onLoad({ filter: /.*/, namespace: "empty-css" }, () => ({
         contents: "",
         loader: "js",
@@ -178,7 +201,7 @@ async function main() {
 
   try {
     const result = await esbuild.build({
-      entryPoints: [entry],
+      entryPoints: ["__virgil_mount__.js"],
       bundle: true,
       write: false,
       format: "esm",
@@ -203,6 +226,7 @@ async function main() {
       return;
     }
 
+    const bundle = result.outputFiles?.[0]?.text || "";
     process.stdout.write(
       JSON.stringify({
         ok: true,
@@ -210,6 +234,7 @@ async function main() {
         entry,
         files: names,
         bundleBytes: result.outputFiles?.[0]?.contents?.length || 0,
+        bundle,
       })
     );
   } catch (err) {
