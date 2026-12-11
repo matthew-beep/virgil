@@ -6,7 +6,10 @@ import remarkGfm from "remark-gfm";
 
 import { usePlayground } from "@/hooks/usePlayground";
 
+import Button from "@/components/ui/Button";
+import Pill from "@/components/ui/Pill";
 import Rise from "@/components/ui/Rise";
+import Switch from "@/components/ui/Switch";
 import { detectWorkspaceEntry, prepareWorkspace, type Prepared } from "./previewFrame";
 import "./Playground.css";
 
@@ -156,19 +159,19 @@ export default function PlaygroundView() {
       <Rise className="playground-head">
         <div className="playground-head-left">
           <h1 className="screen-title">Playground</h1>
-          <span className="pg-pill virgil">coding_agent</span>
+          <Pill tone="virgil">coding_agent</Pill>
         </div>
         <div className="playground-head-right">
           {hasFiles && (
-            <span className="pg-pill">
-              <span className="pg-dot agent" />
+            <Pill>
+              <span className="pg-dot agent" aria-hidden="true" />
               {fileNames.length} {fileNames.length === 1 ? "file" : "files"} · {(totalBytes / 1024).toFixed(1)} KB
-            </span>
+            </Pill>
           )}
-          <span className="pg-pill">
-            <span className="pg-dot done" />
+          <Pill>
+            <span className="pg-dot done" aria-hidden="true" />
             Offline CSP · react, lucide-react, recharts
-          </span>
+          </Pill>
         </div>
       </Rise>
 
@@ -180,9 +183,9 @@ export default function PlaygroundView() {
               <span className="pg-dot virgil" />
               Agent trace &amp; follow-ups
             </span>
-            <button type="button" className="btn ghost" onClick={resetWorkspace} disabled={!turns.length && !hasFiles}>
+            <Button variant="ghost" onClick={resetWorkspace} disabled={!turns.length && !hasFiles}>
               New
-            </button>
+            </Button>
           </header>
 
           <div className="pg-turns">
@@ -296,27 +299,16 @@ export default function PlaygroundView() {
             />
             <div className="playground-controls">
               <label className="playground-think">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={think}
-                  className="switch"
-                  onClick={() => setThink((t) => !t)}
-                  disabled={running}
-                >
-                  <span />
-                </button>
+                <Switch aria-label="Think" checked={think} onCheckedChange={setThink} disabled={running} />
                 Think
               </label>
               <span className="meta playground-hint">⌘↵ {hasFiles ? "to edit" : "to build"}</span>
               {running ? (
-                <button type="button" className="btn" onClick={stop}>
-                  Stop
-                </button>
+                <Button onClick={stop}>Stop</Button>
               ) : (
-                <button type="button" className="btn primary" onClick={() => runTurn()} disabled={!prompt.trim()}>
+                <Button variant="primary" onClick={() => runTurn()} disabled={!prompt.trim()}>
                   {hasFiles ? "Send" : "Generate"}
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -362,14 +354,12 @@ export default function PlaygroundView() {
 
             <div className="pg-stage-actions">
               {hasFiles && !running && (
-                <span className={`pg-pill ${problems.length === 0 ? "done" : "attention"}`}>
-                  <span className={`pg-dot ${problems.length === 0 ? "done" : "attention"}`} />
+                <Pill tone={problems.length === 0 ? "done" : "attention"} dot>
                   {problems.length === 0 ? "0 errors" : `${problems.length} error${problems.length === 1 ? "" : "s"}`}
-                </span>
+                </Pill>
               )}
-              <button
-                type="button"
-                className="btn ghost"
+              <Button
+                variant="ghost"
                 disabled={!framed || running}
                 onClick={() => {
                   setFrameErrors([]);
@@ -377,13 +367,13 @@ export default function PlaygroundView() {
                 }}
               >
                 Re-render
-              </button>
-              <button type="button" className="btn ghost" disabled={!activeFile} onClick={copyActive}>
+              </Button>
+              <Button variant="ghost" disabled={!activeFile} onClick={copyActive}>
                 {copied ? "Copied" : "Copy"}
-              </button>
-              <button type="button" className="btn ghost" disabled={!activeFile} onClick={downloadActive}>
+              </Button>
+              <Button variant="ghost" disabled={!activeFile} onClick={downloadActive}>
                 Download
-              </button>
+              </Button>
             </div>
           </header>
 
@@ -427,9 +417,9 @@ export default function PlaygroundView() {
                     ))}
                   </div>
                   {canFix && (
-                    <button type="button" className="btn" onClick={() => runTurn({ fixError: problems.join("\n") })}>
+                    <Button onClick={() => runTurn({ fixError: problems.join("\n") })}>
                       Fix error
-                    </button>
+                    </Button>
                   )}
                 </div>
               )}

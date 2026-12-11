@@ -7,7 +7,8 @@ import { useIssues } from "@/hooks/useIssues";
 import type { MonitorFeed } from "@/hooks/useMonitorFeed";
 import type { EventOut, Turn } from "@/lib/api";
 
-import Rise from "@/components/ui/Rise";
+import Card from "@/components/ui/Card";
+import Pill from "@/components/ui/Pill";
 import { formatWhen } from "@/lib/format/formatWhen";
 import { carriedOnLine, describeIssue, groupIssues, headline } from "./issues";
 
@@ -60,7 +61,7 @@ export default function HomeIssues({ feed, turns }: { feed: MonitorFeed; turns: 
 
   return (
     <section className="section" aria-labelledby="issues">
-      <Rise className="card issues-card">
+      <Card className="issues-card">
         <div className="card-head compact">
           <div className="card-head-text">
             <h2 className="card-title" id="issues">
@@ -87,7 +88,7 @@ export default function HomeIssues({ feed, turns }: { feed: MonitorFeed; turns: 
                           <span className="issue-text">{text}</span>
                           <span className="issue-where meta">{[where, formatWhen(g.newest.at)].filter(Boolean).join(" · ")}</span>
                         </span>
-                        {g.count > 1 && <span className="pill small issue-count">×{g.count}</span>}
+                        {g.count > 1 && <Pill className="small issue-count">×{g.count}</Pill>}
                       </IssueLink>
                     </li>
                   );
@@ -113,7 +114,7 @@ export default function HomeIssues({ feed, turns }: { feed: MonitorFeed; turns: 
             {query.data?.capped && <p className="issues-sub">Showing the most recent issues.</p>}
           </>
         )}
-      </Rise>
+      </Card>
     </section>
   );
 }

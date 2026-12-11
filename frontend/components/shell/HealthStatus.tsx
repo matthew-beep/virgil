@@ -3,7 +3,9 @@
 import { useHealth } from "@/hooks/useHealth";
 import { NetworkError } from "@/lib/api";
 
-import Rise from "../ui/Rise";
+import Button from "../ui/Button";
+import Card from "../ui/Card";
+import Pill from "../ui/Pill";
 
 // Order shown in the list; matches the fields GET /api/health returns.
 const SERVICES = ["llm", "postgres", "qdrant"] as const;
@@ -36,13 +38,13 @@ export default function HealthStatus() {
           {known.length === 0 ? "CHECKING" : down ? `${down} DOWN` : `${known.length} OK`}
         </span>
       </div>
-      <Rise className="card health-card">
+      <Card className="health-card">
         <ul className="health" aria-live="polite">
           {services.map((s) => (
             <Item key={s.name} {...s} />
           ))}
         </ul>
-      </Rise>
+      </Card>
     </section>
   );
 }
@@ -53,14 +55,14 @@ function describe(error: Error): string {
 }
 
 function Item({ name, status }: { name: string; status?: string }) {
-  const tone = status === undefined ? "" : status === "ok" ? "done" : "attention";
+  const tone = status === undefined ? "neutral" : status === "ok" ? "done" : "attention";
   return (
     <li className="health-item">
-      <span className={`dot ${tone}`} />
+      <span className={`dot${tone === "neutral" ? "" : ` ${tone}`}`} />
       {name}
-      <span className={`pill ${tone}`} title={status}>
+      <Pill tone={tone} title={status}>
         {status ?? "unknown"}
-      </span>
+      </Pill>
     </li>
   );
 }
@@ -86,15 +88,15 @@ export function ServiceDown() {
     : `${down.length} services aren’t answering`;
   const sub = one ? one.means : down.map((s) => DOWN[s.name]?.name ?? s.name).join(", ");
   return (
-    <Rise className="card service-down" role="status" aria-label="Service down">
+    <Card className="service-down" role="status" aria-label="Service down">
       <span className="dot attention" aria-hidden="true" />
       <span className="service-down-text">
         <span className="service-down-title">{title}</span>
         <span className="service-down-sub">{sub}</span>
       </span>
-      <button type="button" className="btn" onClick={() => void refetch()} disabled={isFetching}>
+      <Button onClick={() => void refetch()} disabled={isFetching}>
         {isFetching ? "Checking…" : "Check again"}
-      </button>
-    </Rise>
+      </Button>
+    </Card>
   );
 }

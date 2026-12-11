@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import { useStepAway } from "@/components/shell/StepAway";
+import Button from "@/components/ui/Button";
 import Rise from "@/components/ui/Rise";
 
 // Home's title and today's date. `now` is what's running (HomeNow's chip),
@@ -25,12 +26,12 @@ export default function HomeHeader({ now, end }: { now?: ReactNode; end?: ReactN
       </div>
       <span className="screen-head-side">
         {now}
-        <button type="button" className="btn step-away-key" onClick={stepAway}>
+        <Button className="step-away-key" onClick={stepAway}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
           </svg>
           Step away
-        </button>
+        </Button>
         {end}
       </span>
     </Rise>

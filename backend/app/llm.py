@@ -29,6 +29,29 @@ def _auth_headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {key}"} if key else {}
 
 
+_http: httpx.AsyncClient | None = None
+
+
+def _get_http() -> httpx.AsyncClient:
+    """One shared HTTP client (and connection pool) for llama-server's
+    non-OpenAI endpoints (/apply-template, /tokenize, /props)."""
+    global _http
+    if _http is None:
+        _http = httpx.AsyncClient(base_url=_base_url(), headers=_auth_headers())
+    return _http
+
+
+async def close() -> None:
+    """Close the shared HTTP and OpenAI clients. Called from main.py's lifespan."""
+    global _http
+    if _http is not None:
+        await _http.aclose()
+        _http = None
+    if get_client.cache_info().currsize:
+        await get_client().close()
+        get_client.cache_clear()
+
+
 @lru_cache
 def get_client() -> AsyncOpenAI:
     """One shared client (and connection pool) for the whole process."""
@@ -238,18 +261,16 @@ async def count_prompt(messages: list[dict], think: bool) -> int:
     count means.
     """
     text_only, image_tokens = _without_images(messages)
-    async with httpx.AsyncClient(timeout=10.0) as http:
-        resp = await http.post(
-            f"{_base_url()}/apply-template",
-            headers=_auth_headers(),
-            json={"messages": text_only, "chat_template_kwargs": {"enable_thinking": think}},
-        )
-        resp.raise_for_status()
-        resp = await http.post(
-            f"{_base_url()}/tokenize", headers=_auth_headers(), json={"content": resp.json()["prompt"]}
-        )
-        resp.raise_for_status()
-        return len(resp.json()["tokens"]) + image_tokens
+    http = _get_http()
+    resp = await http.post(
+        "/apply-template",
+        json={"messages": text_only, "chat_template_kwargs": {"enable_thinking": think}},
+        timeout=10.0,
+    )
+    resp.raise_for_status()
+    resp = await http.post("/tokenize", json={"content": resp.json()["prompt"]}, timeout=10.0)
+    resp.raise_for_status()
+    return len(resp.json()["tokens"]) + image_tokens
 
 
 def _without_images(messages: list[dict]) -> tuple[list[dict], int]:
@@ -278,10 +299,9 @@ async def count_text(text: str) -> int:
 
     Errors are raised as httpx exceptions, like count_prompt.
     """
-    async with httpx.AsyncClient(timeout=10.0) as http:
-        resp = await http.post(f"{_base_url()}/tokenize", headers=_auth_headers(), json={"content": text})
-        resp.raise_for_status()
-        return len(resp.json()["tokens"])
+    resp = await _get_http().post("/tokenize", json={"content": text}, timeout=10.0)
+    resp.raise_for_status()
+    return len(resp.json()["tokens"])
 
 
 def _done_event(
@@ -320,24 +340,18 @@ async def _get_props() -> dict | None:
     during tuning.
     """
     try:
-        async with httpx.AsyncClient(timeout=5.0) as http:
-            resp = await http.get(f"{_base_url()}/props", headers=_auth_headers())
-            resp.raise_for_status()
-            return resp.json()
+        resp = await _get_http().get("/props", timeout=5.0)
+        resp.raise_for_status()
+        return resp.json()
     except (httpx.HTTPError, ValueError):
         return None
 
 
-async def get_context_size() -> int | None:
-    """The server's context window (-c). None if unavailable — the stats are
-    nice-to-have, never a failure."""
-    props = await _get_props()
+def _parse_context_size(props: dict | None) -> int | None:
     return (props or {}).get("default_generation_settings", {}).get("n_ctx")
 
 
-async def get_model_name() -> str | None:
-    """The loaded model's name, e.g. "Qwen3.6-35B-A3B-UD-Q4_K_M". None if unavailable."""
-    props = await _get_props()
+def _parse_model_name(props: dict | None) -> str | None:
     if not props:
         return None
     # model_alias is set by --alias; otherwise fall back to the GGUF filename.
@@ -347,6 +361,23 @@ async def get_model_name() -> str | None:
     return path.replace("\\", "/").rsplit("/", 1)[-1].removesuffix(".gguf")
 
 
+async def get_context_size() -> int | None:
+    """The server's context window (-c). None if unavailable — the stats are
+    nice-to-have, never a failure."""
+    return _parse_context_size(await _get_props())
+
+
+async def get_model_name() -> str | None:
+    """The loaded model's name, e.g. "Qwen3.6-35B-A3B-UD-Q4_K_M". None if unavailable."""
+    return _parse_model_name(await _get_props())
+
+
+async def get_model_info() -> tuple[str | None, int | None]:
+    """The loaded model's name and context window from a single /props fetch."""
+    props = await _get_props()
+    return _parse_model_name(props), _parse_context_size(props)
+
+
 async def check_health() -> str:
     """'ok' if llama-server answers /props with our key, otherwise a short reason.
 
@@ -354,8 +385,7 @@ async def check_health() -> str:
     LLM_API_KEY from a right one.
     """
     try:
-        async with httpx.AsyncClient(timeout=5.0) as http:
-            resp = await http.get(f"{_base_url()}/props", headers=_auth_headers())
+        resp = await _get_http().get("/props", timeout=5.0)
     except httpx.HTTPError as exc:
         return f"unreachable: {type(exc).__name__}"
     if resp.status_code == 401:

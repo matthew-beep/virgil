@@ -9,7 +9,7 @@ import { useMarkSeen } from "@/hooks/useTurns";
 import type { MonitorFeed } from "@/hooks/useMonitorFeed";
 import type { Turn } from "@/lib/api";
 
-import Rise from "@/components/ui/Rise";
+import Card from "@/components/ui/Card";
 import { formatWhen } from "@/lib/format/formatWhen";
 import { liveLabel } from "@/lib/format/liveLabel";
 import KindIcon, { agentIcon, type Icon } from "../jobs/KindIcon";
@@ -40,7 +40,7 @@ export default function HomeTurns({ query, feed }: { query: UseQueryResult<Turn[
   const markSeen = useMarkSeen();
   return (
     <section className="section home-turns" aria-labelledby="turns">
-      <Rise className="card home-turns-card">
+      <Card className="home-turns-card">
         <div className="card-head">
           <div className="card-head-text">
             <h2 className="card-title" id="turns">
@@ -73,7 +73,7 @@ export default function HomeTurns({ query, feed }: { query: UseQueryResult<Turn[
         ) : (
           <p className="server-empty home-turns-empty">No turns yet.</p>
         )}
-      </Rise>
+      </Card>
     </section>
   );
 }
