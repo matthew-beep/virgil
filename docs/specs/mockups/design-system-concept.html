@@ -1,0 +1,1382 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-backdrop="art">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Virgil — Paper &amp; Key Design System (Concept)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* =====================================================================
+         1. PAPER & KEY TOKENS (verbatim from frontend/app/tokens.css)
+         ===================================================================== */
+      :root {
+        color-scheme: dark;
+
+        /* Text */
+        --ground: #141311;
+        --ink: #EEEAE2;
+        --ink-soft: #E0DBD0;
+        --body: #D6D1C6;
+        --muted: #A29D92;
+        --placeholder: #8A857B;
+        --off: #6E6A62;
+
+        /* Glass & keys */
+        --card-fill: 0.8;
+        --sidebar-fill: 0.7;
+        --card-glass: rgb(30 28 25 / var(--card-fill));
+        --side-glass: rgb(24 22 20 / var(--sidebar-fill));
+        --raised-key: #2E2C28;
+        --bubble: #2A2824;
+        --on-primary: #1C1B19;
+        --avatar: #5A4E3A;
+        --switch-off: #3A3733;
+
+        /* Wash & lines */
+        --wash: rgba(255, 255, 255, 0.065);
+        --wash-soft: rgba(255, 255, 255, 0.038);
+        --line: rgba(255, 255, 255, 0.07);
+        --line-strong: rgba(255, 255, 255, 0.09);
+        --track: rgba(255, 255, 255, 0.075);
+        --rule: rgba(255, 255, 255, 0.165);
+        --dot-idle: rgba(255, 255, 255, 0.2);
+        --highlight: rgba(255, 255, 255, 0.07);
+        --scrollbar: rgba(255, 255, 255, 0.135);
+
+        /* Accent — Virgil only */
+        --virgil: #8FA8FF;
+        --virgil-text: #B8C6FF;
+        --virgil-fill: rgba(143, 168, 255, 0.1);
+
+        /* Status */
+        --done: #5BC48A;
+        --done-wash: rgba(91, 196, 138, 0.12);
+        --attention: #F07A6E;
+        --attention-wash: rgba(240, 122, 110, 0.12);
+        --slow: #E0B566;
+        --slow-wash: rgba(224, 181, 102, 0.12);
+
+        /* Turn stages */
+        --stage-agent: #7FA0CF;
+        --stage-decision: #CFC8BA;
+        --stage-reply: var(--done);
+
+        /* Shadows */
+        --shadow-side: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.5), 0 20px 44px -14px rgba(0, 0, 0, 0.75);
+        --shadow-card: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 24px -18px rgba(0, 0, 0, 0.75);
+        --shadow-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.5);
+        --shadow-nav-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.42), 0 8px 18px -12px rgba(0, 0, 0, 0.75);
+        --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 0 rgba(0, 0, 0, 0.5), 0 8px 18px -8px rgba(0, 0, 0, 0.6);
+        --shadow-float: 0 0 0 1px var(--line), 0 18px 40px -16px rgba(0, 0, 0, 0.75);
+        --sink: inset 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+
+        /* Fonts */
+        --font-serif: "Newsreader", Georgia, serif;
+        --font-ui: "Geist", system-ui, -apple-system, sans-serif;
+        --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+
+        /* Blur */
+        --blur-side: blur(14px) saturate(120%);
+        --blur-card: blur(10px) saturate(130%);
+
+        /* Radii */
+        --r-status: 6px;
+        --r-key: 10px;
+        --r-well: 12px;
+        --r-card: 18px;
+        --r-side: 22px;
+        --r-container: 26px;
+        --r-pill: 999px;
+
+        /* Motion */
+        --ease: cubic-bezier(0.32, 0.72, 0, 1);
+        --t-press: 140ms;
+        --t-hover: 220ms;
+        --t-menu: 300ms;
+        --t-nav-key: 460ms;
+        --t-panel: 480ms;
+
+        /* ===================================================================
+           2. PROPOSED ADDITIONS: SPACING & TYPOGRAPHY SCALES
+           =================================================================== */
+
+        /* Spacing (4px base grid) */
+        --space-1: 4px;
+        --space-2: 8px;
+        --space-3: 12px;
+        --space-4: 16px;
+        --space-5: 20px;
+        --space-6: 24px;
+        --space-8: 32px;
+
+        /* Semantic spacing aliases */
+        --pad-card: var(--space-4) var(--space-5);       /* 16px 20px */
+        --pad-card-compact: var(--space-3) var(--space-4); /* 12px 16px */
+        --pad-row: var(--space-2) var(--space-3);        /* 8px 12px */
+        --gap-tight: var(--space-1);                     /* 4px */
+        --gap-control: var(--space-2);                   /* 8px */
+        --gap-section: var(--space-4);                   /* 16px */
+        --gap-page: var(--space-6);                      /* 24px */
+
+        /* Type scale (6 canonical sizes — replaces 10.5 / 11.5 / 12.5 / 13.5 one-offs) */
+        --text-xs: 11px;       /* micro labels, badges, mono kickers */
+        --text-sm: 12px;       /* secondary metadata, timestamps, compact controls */
+        --text-base: 14px;     /* UI body, buttons, inputs, rows */
+        --text-md: 16px;       /* card titles, Virgil prose body (Newsreader) */
+        --text-lg: 20px;       /* screen titles, KPI figures */
+        --text-display: 36px;  /* greeting / Step Away / empty-chat hero */
+
+        --leading-tight: 1.2;
+        --leading-ui: 1.5;
+        --leading-prose: 1.65;
+      }
+
+      :root[data-theme="light"] {
+        color-scheme: light;
+
+        --ground: #E8E5DD;
+        --ink: #1C1B19;
+        --ink-soft: #2A2825;
+        --body: #3E3B35;
+        --muted: #55524B;
+        --placeholder: #6B675E;
+        --off: #A39C8D;
+
+        --sidebar-fill: 0.8;
+        --card-glass: rgb(248 246 241 / var(--card-fill));
+        --side-glass: rgb(248 246 241 / var(--sidebar-fill));
+        --raised-key: #FAF8F4;
+        --bubble: #E6E2D9;
+        --on-primary: #F8F6F1;
+        --avatar: #D9CBB0;
+        --switch-off: #E3DED4;
+
+        --wash: rgba(40, 32, 20, 0.088);
+        --wash-soft: rgba(40, 32, 20, 0.051);
+        --line: rgba(40, 32, 20, 0.1);
+        --line-strong: rgba(40, 32, 20, 0.14);
+        --track: rgba(40, 32, 20, 0.101);
+        --rule: rgba(40, 32, 20, 0.223);
+        --dot-idle: rgba(40, 32, 20, 0.27);
+        --highlight: #FFFFFF;
+        --scrollbar: rgba(40, 32, 20, 0.182);
+
+        --virgil: #3557C9;
+        --virgil-text: #2C47A8;
+        --virgil-fill: rgba(53, 87, 201, 0.1);
+
+        --done: #3F7A45;
+        --done-wash: rgba(63, 122, 69, 0.12);
+        --attention: #9E3626;
+        --attention-wash: rgba(158, 54, 38, 0.12);
+        --slow: #8A5A0E;
+        --slow-wash: rgba(138, 90, 14, 0.12);
+
+        --stage-agent: #4A6C9E;
+        --stage-decision: #8E8676;
+
+        --shadow-side: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.2), 0 20px 44px -14px rgba(40, 32, 20, 0.3);
+        --shadow-card: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.12), 0 10px 24px -18px rgba(40, 32, 20, 0.3);
+        --shadow-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.2);
+        --shadow-nav-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.17), 0 8px 18px -12px rgba(40, 32, 20, 0.3);
+        --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 rgba(40, 32, 20, 0.2), 0 8px 18px -8px rgba(40, 32, 20, 0.24);
+        --shadow-float: 0 0 0 1px var(--line), 0 18px 40px -16px rgba(40, 32, 20, 0.3);
+        --sink: inset 0 2px 5px rgba(40, 32, 20, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.9);
+      }
+
+      /* =====================================================================
+         3. BASE & SPECIMEN SHELL
+         ===================================================================== */
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--ground);
+        color: var(--ink);
+        font: 400 var(--text-base) / var(--leading-ui) var(--font-ui);
+        -webkit-font-smoothing: antialiased;
+        transition: background 320ms var(--ease), color 320ms var(--ease);
+      }
+
+      /* Simulated ambient background art so glass blur is testable */
+      .ambient {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 420ms var(--ease);
+        background:
+          radial-gradient(60% 55% at 18% 18%, rgba(143, 168, 255, 0.22), transparent 65%),
+          radial-gradient(50% 50% at 82% 24%, rgba(224, 181, 102, 0.20), transparent 60%),
+          radial-gradient(55% 60% at 55% 88%, rgba(91, 196, 138, 0.16), transparent 65%),
+          radial-gradient(70% 70% at 15% 85%, rgba(180, 118, 92, 0.18), transparent 70%);
+      }
+
+      [data-backdrop="art"] .ambient {
+        opacity: 1;
+      }
+
+      [data-theme="light"][data-backdrop="art"] .ambient {
+        opacity: 0.55;
+      }
+
+      .layout {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        grid-template-columns: 240px minmax(0, 1fr);
+        gap: var(--space-5);
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: var(--space-5);
+      }
+
+      @media (max-width: 900px) {
+        .layout {
+          grid-template-columns: 1fr;
+        }
+        .toc {
+          position: static !important;
+          height: auto !important;
+        }
+      }
+
+      /* Sidebar TOC */
+      .toc {
+        position: sticky;
+        top: var(--space-5);
+        height: calc(100vh - 2 * var(--space-5));
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+        padding: var(--space-4);
+        border-radius: var(--r-side);
+        background: var(--side-glass);
+        backdrop-filter: var(--blur-side);
+        box-shadow: var(--shadow-side);
+      }
+
+      .brand {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        padding: var(--space-1) var(--space-2);
+      }
+
+      .wordmark {
+        font: 500 18px/1 var(--font-serif);
+        letter-spacing: -0.01em;
+      }
+
+      .badge-version {
+        font: 400 var(--text-xs)/1 var(--font-mono);
+        color: var(--muted);
+      }
+
+      .toc nav {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .toc-group {
+        margin: var(--space-3) var(--space-2) var(--space-1);
+        font: 500 var(--text-xs)/1 var(--font-mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .toc a {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--r-key);
+        color: var(--body);
+        text-decoration: none;
+        font-size: var(--text-base);
+        transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease);
+      }
+
+      .toc a:hover {
+        background: var(--wash-soft);
+        color: var(--ink);
+      }
+
+      .toc a.active {
+        background: var(--raised-key);
+        color: var(--ink);
+        box-shadow: var(--shadow-nav-key);
+      }
+
+      .toc-controls {
+        margin-top: auto;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3);
+        padding-top: var(--space-3);
+        border-top: 1px solid var(--line);
+      }
+
+      .toc-control-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+        font-size: var(--text-sm);
+        color: var(--muted);
+      }
+
+      /* Main content */
+      .main {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-8);
+        padding-bottom: 80px;
+      }
+
+      .hero {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-3);
+        padding: var(--space-4) var(--space-1) 0;
+      }
+
+      .kicker {
+        font: 500 var(--text-xs)/1 var(--font-mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--virgil-text);
+      }
+
+      .hero h1 {
+        margin: 0;
+        font: 400 var(--text-display)/var(--leading-tight) var(--font-serif);
+        letter-spacing: -0.02em;
+      }
+
+      .hero p {
+        margin: 0;
+        max-width: 68ch;
+        color: var(--muted);
+      }
+
+      .section {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+        scroll-margin-top: var(--space-5);
+      }
+
+      .section-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--space-4);
+        padding: 0 var(--space-1);
+      }
+
+      .section-head h2 {
+        margin: 0;
+        font: 500 var(--text-lg)/var(--leading-tight) var(--font-ui);
+        letter-spacing: -0.015em;
+      }
+
+      .section-head span {
+        font: 400 var(--text-xs)/1 var(--font-mono);
+        color: var(--muted);
+      }
+
+      /* =====================================================================
+         4. CANONICAL SHARED PRIMITIVES (components/ui/)
+         ===================================================================== */
+
+      /* Card */
+      .card {
+        border-radius: var(--r-card);
+        background: var(--card-glass);
+        backdrop-filter: var(--blur-card);
+        box-shadow: var(--shadow-card);
+        padding: var(--pad-card);
+      }
+
+      .card.compact {
+        padding: var(--pad-card-compact);
+      }
+
+      .card.attention {
+        background: var(--attention-wash);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--attention) 30%, transparent);
+      }
+
+      .well {
+        border-radius: var(--r-well);
+        background: var(--wash-soft);
+        box-shadow: var(--sink);
+        padding: var(--space-3) var(--space-4);
+      }
+
+      /* Stack / Row utilities */
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-4);
+      }
+      .stack-sm { gap: var(--space-2); }
+      .stack-lg { gap: var(--space-6); }
+
+      .row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--space-2);
+      }
+      .row-between {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+      }
+
+      /* Button */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        height: 34px;
+        padding: 0 var(--space-3);
+        border: 0;
+        border-radius: var(--r-key);
+        background: var(--raised-key);
+        box-shadow: var(--shadow-key);
+        color: var(--ink);
+        font: 500 var(--text-base)/1 var(--font-ui);
+        cursor: pointer;
+        transition:
+          background var(--t-hover) var(--ease),
+          transform var(--t-press) var(--ease),
+          box-shadow var(--t-hover) var(--ease);
+      }
+
+      .btn:hover:not(:disabled) {
+        filter: brightness(1.07);
+      }
+
+      .btn:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+
+      .btn.primary {
+        background: var(--ink);
+        color: var(--on-primary);
+        box-shadow: var(--shadow-primary);
+      }
+
+      .btn.ghost {
+        background: transparent;
+        box-shadow: none;
+        color: var(--body);
+      }
+
+      .btn.ghost:hover:not(:disabled) {
+        background: var(--wash);
+        color: var(--ink);
+        filter: none;
+      }
+
+      .btn.danger {
+        background: var(--attention-wash);
+        color: var(--attention);
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--attention) 30%, transparent);
+      }
+
+      .btn.icon {
+        width: 34px;
+        padding: 0;
+        background: transparent;
+        box-shadow: inset 0 0 0 1px var(--line-strong);
+        color: var(--body);
+      }
+
+      .btn.icon:hover:not(:disabled) {
+        background: var(--raised-key);
+        color: var(--ink);
+        filter: none;
+      }
+
+      .btn:disabled {
+        background: var(--wash);
+        color: var(--off);
+        box-shadow: none;
+        cursor: not-allowed;
+      }
+
+      /* Pill & Chip */
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 22px;
+        padding: 0 var(--space-2);
+        border-radius: var(--r-pill);
+        background: var(--wash);
+        color: var(--body);
+        font: 500 var(--text-xs)/1 var(--font-mono);
+      }
+
+      .pill.done { background: var(--done-wash); color: var(--done); }
+      .pill.attention { background: var(--attention-wash); color: var(--attention); }
+      .pill.slow { background: var(--slow-wash); color: var(--slow); }
+      .pill.virgil { background: var(--virgil-fill); color: var(--virgil-text); }
+
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--dot-idle);
+        flex: none;
+      }
+      .dot.done { background: var(--done); }
+      .dot.attention { background: var(--attention); }
+      .dot.slow { background: var(--slow); }
+      .dot.virgil { background: var(--virgil); }
+
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 var(--space-3);
+        border: 1px solid var(--line-strong);
+        border-radius: var(--r-pill);
+        background: transparent;
+        color: var(--muted);
+        font: 500 var(--text-sm)/1 var(--font-ui);
+        cursor: pointer;
+        transition: all var(--t-hover) var(--ease);
+      }
+
+      .chip:hover {
+        color: var(--ink);
+        border-color: var(--rule);
+      }
+
+      .chip[aria-pressed="true"] {
+        background: var(--ink);
+        border-color: transparent;
+        color: var(--on-primary);
+      }
+
+      /* Segmented control */
+      .seg {
+        position: relative;
+        display: inline-grid;
+        grid-auto-flow: column;
+        grid-auto-columns: 76px;
+        padding: 3px;
+        border-radius: var(--r-well);
+        background: var(--wash);
+        box-shadow: inset 0 0 0 1px var(--line);
+      }
+
+      .seg-pill {
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 76px;
+        height: calc(100% - 6px);
+        border-radius: 9px;
+        background: var(--raised-key);
+        box-shadow: var(--shadow-key);
+        transition: transform var(--t-nav-key) var(--ease);
+      }
+
+      .seg-option {
+        position: relative;
+        z-index: 1;
+        height: 28px;
+        border: 0;
+        background: none;
+        color: var(--muted);
+        font: 500 var(--text-sm)/1 var(--font-ui);
+        cursor: pointer;
+        transition: color var(--t-hover) var(--ease);
+      }
+
+      .seg-option[aria-pressed="true"] {
+        color: var(--ink);
+      }
+
+      /* Input */
+      .input {
+        height: 34px;
+        padding: 0 var(--space-3);
+        border: 1px solid var(--line-strong);
+        border-radius: var(--r-key);
+        background: var(--wash-soft);
+        color: var(--ink);
+        font: 400 var(--text-base)/1 var(--font-ui);
+        outline: none;
+        transition: border-color var(--t-hover) var(--ease), background var(--t-hover) var(--ease);
+      }
+
+      .input::placeholder {
+        color: var(--placeholder);
+      }
+
+      .input:focus {
+        border-color: var(--rule);
+        background: var(--wash);
+      }
+
+      /* Switch */
+      .switch {
+        position: relative;
+        width: 38px;
+        height: 22px;
+        border: 0;
+        border-radius: var(--r-pill);
+        background: var(--switch-off);
+        cursor: pointer;
+        transition: background var(--t-hover) var(--ease);
+        padding: 0;
+      }
+
+      .switch::after {
+        content: "";
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: var(--ink);
+        transition: transform var(--t-hover) var(--ease);
+      }
+
+      .switch[aria-checked="true"] {
+        background: var(--virgil);
+      }
+
+      .switch[aria-checked="true"]::after {
+        transform: translateX(16px);
+        background: var(--on-primary);
+      }
+
+      /* Menu & Popover specimens */
+      .menu-box,
+      .popover-box {
+        border-radius: var(--r-well);
+        background: var(--bubble);
+        box-shadow: var(--shadow-float);
+      }
+
+      .menu-box {
+        width: 200px;
+        padding: var(--space-1);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .menu-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--space-2) var(--space-3);
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--ink);
+        font: 400 var(--text-base)/1 var(--font-ui);
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .menu-item:hover {
+        background: var(--wash);
+      }
+
+      .menu-item.danger {
+        color: var(--attention);
+      }
+
+      .menu-item.danger:hover {
+        background: var(--attention-wash);
+      }
+
+      .menu-sep {
+        height: 1px;
+        margin: var(--space-1) var(--space-2);
+        background: var(--line);
+      }
+
+      .popover-box {
+        width: 280px;
+        padding: var(--space-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2);
+      }
+
+      .popover-box h4 {
+        margin: 0;
+        font: 500 var(--text-base)/1.3 var(--font-ui);
+      }
+
+      .popover-box p {
+        margin: 0;
+        font-size: var(--text-sm);
+        color: var(--muted);
+      }
+
+      /* =====================================================================
+         5. SPECIMEN GRIDS & VISUALIZERS
+         ===================================================================== */
+      .swatch-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+        gap: var(--space-3);
+      }
+
+      .swatch {
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--line);
+        border-radius: var(--r-well);
+        overflow: hidden;
+        background: var(--wash-soft);
+        cursor: pointer;
+        text-align: left;
+        padding: 0;
+        color: inherit;
+        transition: transform var(--t-press) var(--ease), border-color var(--t-hover) var(--ease);
+      }
+
+      .swatch:hover {
+        border-color: var(--rule);
+        transform: translateY(-1px);
+      }
+
+      .swatch-chip {
+        height: 48px;
+        width: 100%;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .swatch-meta {
+        padding: var(--space-2) var(--space-3);
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .swatch-name {
+        font: 500 var(--text-xs)/1.3 var(--font-mono);
+        color: var(--ink);
+      }
+
+      .swatch-role {
+        font-size: var(--text-xs);
+        color: var(--muted);
+      }
+
+      /* Typography table */
+      .type-row {
+        display: grid;
+        grid-template-columns: 150px 90px minmax(0, 1fr);
+        align-items: baseline;
+        gap: var(--space-4);
+        padding: var(--space-3) 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .type-row:last-child { border-bottom: 0; }
+
+      .type-token {
+        font: 500 var(--text-xs)/1.4 var(--font-mono);
+        color: var(--virgil-text);
+      }
+
+      .type-px {
+        font: 400 var(--text-xs)/1.4 var(--font-mono);
+        color: var(--muted);
+      }
+
+      /* Spacing rulers */
+      .space-row {
+        display: grid;
+        grid-template-columns: 110px 48px 180px minmax(0, 1fr);
+        align-items: center;
+        gap: var(--space-3);
+        padding: var(--space-2) 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .space-row:last-child { border-bottom: 0; }
+
+      .space-bar {
+        height: 12px;
+        border-radius: 4px;
+        background: var(--virgil);
+      }
+
+      /* Radii tiles */
+      .radii-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+        gap: var(--space-3);
+      }
+
+      .radius-tile {
+        height: 82px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        background: var(--raised-key);
+        box-shadow: var(--shadow-key);
+        font: 500 var(--text-xs)/1.2 var(--font-mono);
+      }
+
+      .radius-tile span {
+        color: var(--muted);
+        font-weight: 400;
+      }
+
+      /* Sub-headings inside cards */
+      .sub-label {
+        margin: 0 0 var(--space-3);
+        font: 500 var(--text-xs)/1 var(--font-mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-4);
+      }
+
+      @media (max-width: 720px) {
+        .grid-2 { grid-template-columns: 1fr; }
+        .type-row, .space-row { grid-template-columns: 1fr; gap: var(--space-1); }
+      }
+
+      /* Stage bar specimen */
+      .stage-bar {
+        display: flex;
+        gap: 3px;
+        height: 7px;
+        width: 100%;
+        border-radius: var(--r-pill);
+        overflow: hidden;
+        background: var(--track);
+      }
+
+      /* Rise demo animation */
+      @keyframes riseDemo {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .rising {
+        animation: riseDemo 360ms var(--ease) both;
+      }
+
+      /* Copy toast */
+      .toast {
+        position: fixed;
+        bottom: var(--space-5);
+        right: var(--space-5);
+        z-index: 100;
+        padding: var(--space-2) var(--space-3);
+        border-radius: var(--r-key);
+        background: var(--ink);
+        color: var(--on-primary);
+        font: 500 var(--text-xs)/1.2 var(--font-mono);
+        box-shadow: var(--shadow-float);
+        opacity: 0;
+        transform: translateY(6px);
+        pointer-events: none;
+        transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+      }
+      .toast.show {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="ambient" aria-hidden="true"></div>
+
+    <div class="layout">
+      <!-- Sticky Side Navigation -->
+      <aside class="toc" aria-label="Design system sections">
+        <div class="brand">
+          <span class="wordmark">Virgil</span>
+          <span class="badge-version">Paper &amp; Key</span>
+        </div>
+
+        <nav>
+          <div class="toc-group">Foundations</div>
+          <a href="#colors" class="active">Colors &amp; Glass</a>
+          <a href="#typography">Typography Scale</a>
+          <a href="#spacing">Spacing &amp; Radii</a>
+
+          <div class="toc-group">Primitives</div>
+          <a href="#buttons">Buttons &amp; Pills</a>
+          <a href="#surfaces">Cards &amp; Controls</a>
+          <a href="#overlays">Menus &amp; Popovers</a>
+          <a href="#motion">Motion</a>
+
+          <div class="toc-group">In Practice</div>
+          <a href="#composition">Composed Card</a>
+        </nav>
+
+        <div class="toc-controls">
+          <div class="toc-control-row">
+            <span>Theme</span>
+            <div class="seg" role="group" aria-label="Theme" style="grid-auto-columns: 54px;">
+              <span class="seg-pill" id="theme-pill" style="width: 54px; transform: translateX(0);"></span>
+              <button type="button" class="seg-option" data-theme-btn="dark" aria-pressed="true">Dark</button>
+              <button type="button" class="seg-option" data-theme-btn="light" aria-pressed="false">Light</button>
+            </div>
+          </div>
+          <div class="toc-control-row">
+            <span>Ambient art</span>
+            <button type="button" class="switch" id="art-switch" role="switch" aria-checked="true" aria-label="Toggle ambient art"></button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main Specimen -->
+      <main class="main">
+        <header class="hero">
+          <span class="kicker">Design System Concept · frontend/app/tokens.css + components/ui/</span>
+          <h1>Paper &amp; Key</h1>
+          <p>
+            Warm ink over translucent glass, one raised key per surface, and blue reserved strictly for Virgil.
+            This specimen pairs the existing <code>tokens.css</code> palette with a proposed 4 px spacing grid,
+            a 6-step typography scale, and canonical UI primitives. Click any color swatch to copy its CSS variable.
+          </p>
+        </header>
+
+        <!-- 1. COLORS -->
+        <section id="colors" class="section">
+          <div class="section-head">
+            <h2>Colors &amp; Surfaces</h2>
+            <span>Existing tokens.css · click to copy</span>
+          </div>
+
+          <div class="card stack">
+            <div>
+              <p class="sub-label">Ink &amp; Ground</p>
+              <div class="swatch-grid">
+                <button class="swatch" data-copy="var(--ground)"><div class="swatch-chip" style="background: var(--ground);"></div><div class="swatch-meta"><span class="swatch-name">--ground</span><span class="swatch-role">Page canvas</span></div></button>
+                <button class="swatch" data-copy="var(--ink)"><div class="swatch-chip" style="background: var(--ink);"></div><div class="swatch-meta"><span class="swatch-name">--ink</span><span class="swatch-role">Primary text &amp; primary key</span></div></button>
+                <button class="swatch" data-copy="var(--ink-soft)"><div class="swatch-chip" style="background: var(--ink-soft);"></div><div class="swatch-meta"><span class="swatch-name">--ink-soft</span><span class="swatch-role">Virgil prose</span></div></button>
+                <button class="swatch" data-copy="var(--body)"><div class="swatch-chip" style="background: var(--body);"></div><div class="swatch-meta"><span class="swatch-name">--body</span><span class="swatch-role">UI body text</span></div></button>
+                <button class="swatch" data-copy="var(--muted)"><div class="swatch-chip" style="background: var(--muted);"></div><div class="swatch-meta"><span class="swatch-name">--muted</span><span class="swatch-role">Captions &amp; metadata</span></div></button>
+                <button class="swatch" data-copy="var(--off)"><div class="swatch-chip" style="background: var(--off);"></div><div class="swatch-meta"><span class="swatch-name">--off</span><span class="swatch-role">Disabled state</span></div></button>
+              </div>
+            </div>
+
+            <div>
+              <p class="sub-label">Glass, Keys &amp; Floating Panels</p>
+              <div class="swatch-grid">
+                <button class="swatch" data-copy="var(--card-glass)"><div class="swatch-chip" style="background: var(--card-glass);"></div><div class="swatch-meta"><span class="swatch-name">--card-glass</span><span class="swatch-role">Primary card fill</span></div></button>
+                <button class="swatch" data-copy="var(--side-glass)"><div class="swatch-chip" style="background: var(--side-glass);"></div><div class="swatch-meta"><span class="swatch-name">--side-glass</span><span class="swatch-role">Sidebar rail</span></div></button>
+                <button class="swatch" data-copy="var(--raised-key)"><div class="swatch-chip" style="background: var(--raised-key);"></div><div class="swatch-meta"><span class="swatch-name">--raised-key</span><span class="swatch-role">Secondary button / active key</span></div></button>
+                <button class="swatch" data-copy="var(--bubble)"><div class="swatch-chip" style="background: var(--bubble);"></div><div class="swatch-meta"><span class="swatch-name">--bubble</span><span class="swatch-role">Opaque menus &amp; popovers</span></div></button>
+              </div>
+            </div>
+
+            <div>
+              <p class="sub-label">Virgil Accent, Status &amp; Turn Stages</p>
+              <div class="swatch-grid">
+                <button class="swatch" data-copy="var(--virgil)"><div class="swatch-chip" style="background: var(--virgil);"></div><div class="swatch-meta"><span class="swatch-name">--virgil</span><span class="swatch-role">Offers, fresh, running</span></div></button>
+                <button class="swatch" data-copy="var(--done)"><div class="swatch-chip" style="background: var(--done);"></div><div class="swatch-meta"><span class="swatch-name">--done</span><span class="swatch-role">Healthy / complete</span></div></button>
+                <button class="swatch" data-copy="var(--slow)"><div class="swatch-chip" style="background: var(--slow);"></div><div class="swatch-meta"><span class="swatch-name">--slow</span><span class="swatch-role">Warning / slow call</span></div></button>
+                <button class="swatch" data-copy="var(--attention)"><div class="swatch-chip" style="background: var(--attention);"></div><div class="swatch-meta"><span class="swatch-name">--attention</span><span class="swatch-role">Error / destructive</span></div></button>
+                <button class="swatch" data-copy="var(--stage-agent)"><div class="swatch-chip" style="background: var(--stage-agent);"></div><div class="swatch-meta"><span class="swatch-name">--stage-agent</span><span class="swatch-role">Agent execution</span></div></button>
+                <button class="swatch" data-copy="var(--stage-decision)"><div class="swatch-chip" style="background: var(--stage-decision);"></div><div class="swatch-meta"><span class="swatch-name">--stage-decision</span><span class="swatch-role">Orchestrator decision</span></div></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. TYPOGRAPHY -->
+        <section id="typography" class="section">
+          <div class="section-head">
+            <h2>Typography Scale</h2>
+            <span>Proposed 6-step scale · replaces ad-hoc 10.5–13.5 px values</span>
+          </div>
+
+          <div class="card">
+            <div class="type-row">
+              <span class="type-token">--text-display</span>
+              <span class="type-px">36px / 1.2</span>
+              <span style="font: 400 var(--text-display)/1.15 var(--font-serif); letter-spacing: -0.02em;">What can I find for you?</span>
+            </div>
+            <div class="type-row">
+              <span class="type-token">--text-lg</span>
+              <span class="type-px">20px / 1.2</span>
+              <span style="font: 500 var(--text-lg)/1.2 var(--font-ui); letter-spacing: -0.015em;">Server logs · Playground · Settings</span>
+            </div>
+            <div class="type-row">
+              <span class="type-token">--text-md (serif)</span>
+              <span class="type-px">16px / 1.65</span>
+              <span style="font: 400 var(--text-md)/var(--leading-prose) var(--font-serif); color: var(--ink-soft);">Virgil’s replies render in Newsreader with a quiet margin rule when filed.</span>
+            </div>
+            <div class="type-row">
+              <span class="type-token">--text-base</span>
+              <span class="type-px">14px / 1.5</span>
+              <span style="font: 400 var(--text-base)/var(--leading-ui) var(--font-ui); color: var(--body);">Default UI copy, navigation items, buttons, inputs, and turn titles.</span>
+            </div>
+            <div class="type-row">
+              <span class="type-token">--text-sm</span>
+              <span class="type-px">12px / 1.5</span>
+              <span style="font: 400 var(--text-sm)/1.5 var(--font-ui); color: var(--muted);">Secondary descriptions, timestamps, filter chips, and helper copy.</span>
+            </div>
+            <div class="type-row">
+              <span class="type-token">--text-xs (mono)</span>
+              <span class="type-px">11px / 1.4</span>
+              <span style="font: 500 var(--text-xs)/1.4 var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted);">RUNNING NOW · 420 MS · 18 MODEL · 27 TOOLS</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. SPACING & RADII -->
+        <section id="spacing" class="section">
+          <div class="section-head">
+            <h2>Spacing &amp; Radii</h2>
+            <span>4 px grid + existing radius ladder</span>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <p class="sub-label">Proposed Spacing Scale</p>
+              <div class="space-row"><span class="type-token">--space-1</span><span class="type-px">4px</span><div class="space-bar" style="width: 8px;"></div><span style="font-size: var(--text-sm); color: var(--muted);">Tight inline gap</span></div>
+              <div class="space-row"><span class="type-token">--space-2</span><span class="type-px">8px</span><div class="space-bar" style="width: 16px;"></div><span style="font-size: var(--text-sm); color: var(--muted);">Control / button gap</span></div>
+              <div class="space-row"><span class="type-token">--space-3</span><span class="type-px">12px</span><div class="space-bar" style="width: 24px;"></div><span style="font-size: var(--text-sm); color: var(--muted);">Row padding, compact card</span></div>
+              <div class="space-row"><span class="type-token">--space-4</span><span class="type-px">16px</span><div class="space-bar" style="width: 32px;"></div><span style="font-size: var(--text-sm); color: var(--muted);">Card vertical pad, grid gap</span></div>
+              <div class="space-row"><span class="type-token">--space-5</span><span class="type-px">20px</span><div class="space-bar" style="width: 40px;"></div><span style="font-size: var(--text-sm); color: var(--muted);">Card horizontal pad, frame</span></div>
+              <div class="space-row"><span class="type-token">--space-6</span><span class="type-px">24px</span><div class="space-bar" style="width: 48px;"></div><span style="font-size: var(--text-sm); color: var(--muted);">Section / page spacing</span></div>
+              <div class="space-row"><span class="type-token">--space-8</span><span class="type-px">32px</span><div class="space-bar" style="width: 64px;"></div><span style="font-size: var(--text-sm); color: var(--muted);">Major vertical breaks</span></div>
+            </div>
+
+            <div class="card">
+              <p class="sub-label">Radii Ladder (tokens.css)</p>
+              <div class="radii-grid">
+                <div class="radius-tile" style="border-radius: var(--r-status);">--r-status<span>6px</span></div>
+                <div class="radius-tile" style="border-radius: var(--r-key);">--r-key<span>10px</span></div>
+                <div class="radius-tile" style="border-radius: var(--r-well);">--r-well<span>12px</span></div>
+                <div class="radius-tile" style="border-radius: var(--r-card);">--r-card<span>18px</span></div>
+                <div class="radius-tile" style="border-radius: var(--r-side);">--r-side<span>22px</span></div>
+                <div class="radius-tile" style="border-radius: var(--r-pill);">--r-pill<span>999px</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. BUTTONS, PILLS & CHIPS -->
+        <section id="buttons" class="section">
+          <div class="section-head">
+            <h2>Buttons, Pills &amp; Chips</h2>
+            <span>components/ui/Button · Pill · Chip</span>
+          </div>
+
+          <div class="card stack">
+            <div>
+              <p class="sub-label">Buttons — one primary cream key per view</p>
+              <div class="row">
+                <button type="button" class="btn primary">New chat</button>
+                <button type="button" class="btn">Secondary key</button>
+                <button type="button" class="btn ghost">Ghost action</button>
+                <button type="button" class="btn danger">Delete</button>
+                <button type="button" class="btn icon" aria-label="Logs">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 10h10M4 14h16M4 18h8"/></svg>
+                </button>
+                <button type="button" class="btn" disabled>Disabled</button>
+              </div>
+            </div>
+
+            <div>
+              <p class="sub-label">Status Pills</p>
+              <div class="row">
+                <span class="pill"><span class="dot"></span>idle</span>
+                <span class="pill virgil"><span class="dot virgil"></span>running</span>
+                <span class="pill done"><span class="dot done"></span>done · 1.4s</span>
+                <span class="pill slow"><span class="dot slow"></span>slow · 4.2s</span>
+                <span class="pill attention"><span class="dot attention"></span>failed</span>
+              </div>
+            </div>
+
+            <div>
+              <p class="sub-label">Interactive Filter Chips (click to toggle)</p>
+              <div class="row" id="chip-group">
+                <button type="button" class="chip" aria-pressed="true">virgil.*</button>
+                <button type="button" class="chip" aria-pressed="true">uvicorn + httpx</button>
+                <button type="button" class="chip" aria-pressed="false">events</button>
+                <button type="button" class="chip" aria-pressed="false">warnings +</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. CARDS & CONTROLS -->
+        <section id="surfaces" class="section">
+          <div class="section-head">
+            <h2>Surfaces &amp; Controls</h2>
+            <span>components/ui/Card · Well · SegmentedControl · Input · Switch</span>
+          </div>
+
+          <div class="grid-2">
+            <div class="stack">
+              <div class="card">
+                <p class="sub-label">Standard Glass Card (--pad-card)</p>
+                <p style="margin: 0; color: var(--body);">Uses <code>--card-glass</code>, <code>--blur-card</code>, and <code>--shadow-card</code>. Toggle Ambient Art in the sidebar to see glass blur in action.</p>
+              </div>
+
+              <div class="card compact attention">
+                <div class="row-between">
+                  <div>
+                    <div style="font-weight: 500; color: var(--ink);">The model isn’t answering</div>
+                    <div style="font-size: var(--text-sm); color: var(--body);">Replies are paused until it’s back</div>
+                  </div>
+                  <button type="button" class="btn">Check again</button>
+                </div>
+              </div>
+
+              <div class="well">
+                <p class="sub-label" style="margin-bottom: var(--space-1);">Recessed Well (--sink)</p>
+                <code style="font: 400 var(--text-sm)/1.5 var(--font-mono); color: var(--body);">GET /api/jobs/8f2a…/timeline → 200 (18 ms)</code>
+              </div>
+            </div>
+
+            <div class="card stack">
+              <div>
+                <p class="sub-label">Segmented Control (interactive)</p>
+                <div class="seg" role="group" aria-label="View mode">
+                  <span class="seg-pill" id="demo-seg-pill"></span>
+                  <button type="button" class="seg-option" data-seg="0" aria-pressed="true">Preview</button>
+                  <button type="button" class="seg-option" data-seg="1" aria-pressed="false">Split</button>
+                  <button type="button" class="seg-option" data-seg="2" aria-pressed="false">Code</button>
+                </div>
+              </div>
+
+              <div>
+                <p class="sub-label">Input</p>
+                <div class="row">
+                  <input class="input" type="search" placeholder="Filter lines or turns…" style="flex: 1; min-width: 180px;" />
+                  <button type="button" class="btn">Search</button>
+                </div>
+              </div>
+
+              <div class="row-between">
+                <div>
+                  <div style="font-weight: 500;">Animated background</div>
+                  <div style="font-size: var(--text-sm); color: var(--muted);">Loops quietly behind cards</div>
+                </div>
+                <button type="button" class="switch" id="demo-switch" role="switch" aria-checked="true" aria-label="Demo toggle"></button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. MENUS & POPOVERS -->
+        <section id="overlays" class="section">
+          <div class="section-head">
+            <h2>Menus &amp; Popovers</h2>
+            <span>Opaque --bubble panels · Base UI wrappers</span>
+          </div>
+
+          <div class="card">
+            <div class="row" style="align-items: flex-start; gap: var(--space-6);">
+              <div>
+                <p class="sub-label">Menu (components/ui/Menu.tsx)</p>
+                <div class="menu-box" role="menu">
+                  <button type="button" class="menu-item">Open full page</button>
+                  <button type="button" class="menu-item">Copy logs</button>
+                  <div class="menu-sep"></div>
+                  <button type="button" class="menu-item danger">Delete</button>
+                </div>
+              </div>
+
+              <div>
+                <p class="sub-label">Popover (components/ui/Popover.tsx)</p>
+                <div class="popover-box" role="dialog" aria-label="Delete confirmation">
+                  <h4>Delete this conversation?</h4>
+                  <p>Its messages are deleted too. This can’t be undone.</p>
+                  <div class="row" style="justify-content: flex-end; margin-top: var(--space-2);">
+                    <button type="button" class="btn ghost">Cancel</button>
+                    <button type="button" class="btn danger">Delete</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. MOTION -->
+        <section id="motion" class="section">
+          <div class="section-head">
+            <h2>Motion &amp; Rise</h2>
+            <span>--ease: cubic-bezier(0.32, 0.72, 0, 1)</span>
+          </div>
+
+          <div class="card row-between">
+            <div id="rise-target" class="stack stack-sm">
+              <div style="font-weight: 500;">Rise primitive (360 ms · 8 px)</div>
+              <div style="font-size: var(--text-sm); color: var(--muted);">Applied directly to each glass card so parent opacity never clips <code>backdrop-filter</code>.</div>
+            </div>
+            <button type="button" class="btn" id="replay-rise">Replay rise</button>
+          </div>
+        </section>
+
+        <!-- 8. COMPOSED SPECIMEN -->
+        <section id="composition" class="section">
+          <div class="section-head">
+            <h2>Composed Specimen</h2>
+            <span>Built strictly from tokens + primitives</span>
+          </div>
+
+          <div class="card stack">
+            <div class="row-between">
+              <div class="row">
+                <span class="pill virgil"><span class="dot virgil"></span>running</span>
+                <span style="font: 400 var(--text-xs)/1 var(--font-mono); color: var(--muted);">coding_agent · 4.8s</span>
+              </div>
+              <span style="font: 400 var(--text-xs)/1 var(--font-mono); color: var(--muted);">3 files · 8.4 KB</span>
+            </div>
+
+            <div class="stack stack-sm">
+              <h3 style="margin: 0; font: 500 var(--text-md)/1.3 var(--font-ui);">Build a pomodoro timer with a circular SVG ring</h3>
+              <p style="margin: 0; font-size: var(--text-sm); color: var(--muted);">Checking TypeScript build across App.tsx, TimerRing.tsx, and styles.css…</p>
+            </div>
+
+            <div class="stage-bar" aria-label="Turn stages">
+              <span style="width: 14%; background: var(--stage-decision);"></span>
+              <span style="width: 58%; background: var(--stage-agent);"></span>
+              <span style="width: 28%; background: var(--stage-reply);"></span>
+            </div>
+
+            <div class="row-between">
+              <span style="font: 400 var(--text-xs)/1 var(--font-mono); color: var(--muted);">Decide → coding_agent → Reply</span>
+              <div class="row">
+                <button type="button" class="btn">Stop</button>
+                <button type="button" class="btn primary">Watch it run</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      const root = document.documentElement;
+      const toast = document.getElementById("toast");
+      let toastTimer;
+
+      function showToast(msg) {
+        toast.textContent = msg;
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("show"), 1400);
+      }
+
+      // Theme toggle
+      const themePill = document.getElementById("theme-pill");
+      document.querySelectorAll("[data-theme-btn]").forEach((btn, idx) => {
+        btn.addEventListener("click", () => {
+          const theme = btn.dataset.themeBtn;
+          root.dataset.theme = theme;
+          themePill.style.transform = `translateX(${idx * 100}%)`;
+          document.querySelectorAll("[data-theme-btn]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        });
+      });
+
+      // Ambient art toggle
+      const artSwitch = document.getElementById("art-switch");
+      artSwitch.addEventListener("click", () => {
+        const on = artSwitch.getAttribute("aria-checked") !== "true";
+        artSwitch.setAttribute("aria-checked", String(on));
+        root.dataset.backdrop = on ? "art" : "plain";
+      });
+
+      // Demo switch
+      const demoSwitch = document.getElementById("demo-switch");
+      demoSwitch.addEventListener("click", () => {
+        const on = demoSwitch.getAttribute("aria-checked") !== "true";
+        demoSwitch.setAttribute("aria-checked", String(on));
+      });
+
+      // Demo segmented control
+      const segPill = document.getElementById("demo-seg-pill");
+      document.querySelectorAll("[data-seg]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.dataset.seg);
+          segPill.style.transform = `translateX(${idx * 100}%)`;
+          document.querySelectorAll("[data-seg]").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        });
+      });
+
+      // Filter chips
+      document.querySelectorAll("#chip-group .chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const pressed = chip.getAttribute("aria-pressed") === "true";
+          chip.setAttribute("aria-pressed", String(!pressed));
+        });
+      });
+
+      // Copy color token
+      document.querySelectorAll(".swatch[data-copy]").forEach((swatch) => {
+        swatch.addEventListener("click", async () => {
+          const value = swatch.dataset.copy;
+          try { await navigator.clipboard.writeText(value); } catch {}
+          showToast(`Copied ${value}`);
+        });
+      });
+
+      // Replay Rise animation
+      const riseTarget = document.getElementById("rise-target");
+      document.getElementById("replay-rise").addEventListener("click", () => {
+        riseTarget.classList.remove("rising");
+        void riseTarget.offsetWidth;
+        riseTarget.classList.add("rising");
+      });
+
+      // Active TOC link on scroll
+      const links = [...document.querySelectorAll(".toc a")];
+      const sections = links.map((a) => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) {
+            if (e.isIntersecting) {
+              links.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === `#${e.target.id}`));
+            }
+          }
+        },
+        { rootMargin: "-20% 0px -70% 0px" },
+      );
+      sections.forEach((s) => observer.observe(s));
+    </script>
+  </body>
+</html>

@@ -7,7 +7,11 @@ import { DEFAULT_ART_OPACITY, DEFAULT_CARD_FILL, DEFAULT_SIDEBAR_FILL, useAppear
 import { BACKGROUNDS } from "@/components/shell/backgrounds";
 import { useStepAway } from "@/components/shell/StepAway";
 import type { ThemeChoice } from "@/components/shell/themes";
+import Button from "@/components/ui/Button";
+import Card from "@/components/ui/Card";
 import Rise from "@/components/ui/Rise";
+import SegmentedControl from "@/components/ui/SegmentedControl";
+import Switch from "@/components/ui/Switch";
 
 const THEMES: { value: ThemeChoice; label: string }[] = [
   { value: "dark", label: "Dark" },
@@ -55,26 +59,14 @@ export default function SettingsView() {
             {a.theme} · {a.art?.name ?? "No background"}
           </span>
         </div>
-        <Rise className="card settings-card">
+        <Card className="settings-card">
           <Row title="Theme">
-            <div className="seg" role="group" aria-label="Theme">
-              <span
-                className="seg-pill"
-                aria-hidden="true"
-                style={{ transform: `translateX(${THEMES.findIndex((t) => t.value === a.themeChoice) * 100}%)` }}
-              />
-              {THEMES.map((t) => (
-                <button
-                  key={t.value}
-                  type="button"
-                  className="seg-option"
-                  aria-pressed={a.themeChoice === t.value}
-                  onClick={() => a.setThemeChoice(t.value)}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              aria-label="Theme"
+              options={THEMES}
+              value={a.themeChoice}
+              onChange={a.setThemeChoice}
+            />
           </Row>
 
           <div className="settings-row stacked">
@@ -94,7 +86,7 @@ export default function SettingsView() {
               <BackgroundOption label="None" sub="Plain ground" on={a.ready && !a.art} onPick={() => a.setBackground("none")} />
             </div>
           </div>
-        </Rise>
+        </Card>
       </section>
 
       <section className="section settings-section" aria-labelledby="background-art">
@@ -103,7 +95,7 @@ export default function SettingsView() {
             Background art
           </h2>
         </div>
-        <Rise className="card settings-card">
+        <Card className="settings-card">
           <Slider
             id="art-opacity"
             title="Opacity"
@@ -129,23 +121,12 @@ export default function SettingsView() {
             presets={fillPresets(DEFAULT_CARD_FILL)}
           />
           <Row title="Background moves" description="Off keeps a still picture, and is easier on the GPU.">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={a.moving}
-              aria-label="Background moves"
-              className="switch"
-              onClick={() => a.setMoving(!a.moving)}
-            >
-              <span />
-            </button>
+            <Switch aria-label="Background moves" checked={a.moving} onCheckedChange={a.setMoving} />
           </Row>
           <Row title="Step away" description="Clears the screen down to the background and a short summary.">
-            <button type="button" className="btn" onClick={stepAway}>
-              Step away now
-            </button>
+            <Button onClick={stepAway}>Step away now</Button>
           </Row>
-        </Rise>
+        </Card>
       </section>
     </div>
   );

@@ -82,6 +82,33 @@
   --font-ui: var(--font-geist), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, Menlo, monospace;
 
+  /* Type scale (6 canonical sizes) */
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-display: 36px;
+  --leading-tight: 1.2;
+  --leading-ui: 1.5;
+  --leading-prose: 1.65;
+
+  /* Spacing (4 px base grid) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --pad-card: var(--space-4) var(--space-5);
+  --pad-card-compact: var(--space-3) var(--space-4);
+  --pad-row: var(--space-2) var(--space-3);
+  --gap-tight: var(--space-1);
+  --gap-control: var(--space-2);
+  --gap-section: var(--space-4);
+  --gap-page: var(--space-6);
+
   /* Blur */
   --blur-side: blur(14px) saturate(120%);
   --blur-card: blur(10px) saturate(130%);
