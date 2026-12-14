@@ -19,8 +19,7 @@
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1",
-    "sucrase": "^3.35.1"
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@tailwindcss/browser": "^4.3.5",
@@ -29,6 +28,7 @@
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
     "lucide-react": "^1.89.0",
+    "playwright": "^1.66.0",
     "recharts": "^3.11.3",
     "typescript": "^7.0.2"
   }

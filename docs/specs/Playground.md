@@ -1,8 +1,8 @@
 # Playground
 
-Dec 9, 2026 (updated Dec 10, 2026) · @Matthew Herradura
+Dec 9, 2026 (updated Dec 14, 2026) · @Matthew Herradura
 
-Status: v1 (PR #7) and **v2: offline previews** (§3–§10) built. `/playground` is linked from the sidebar and compiles React previews in the page against a local runtime bundled from `node_modules`. **v2.5: Virtual File Space, `coding_agent` Loop & Refined UI** (§12, concept mockup) and **v3: Saved Artifacts & Split-Pane Stage** (§13) drafted Dec 10, 2026 — not built. Open questions are in §14.
+Status: v1 (PR #7) and **v2: offline previews** (§3–§10) built. `/playground` is linked from the sidebar and compiles React previews in the page against a local runtime bundled from `node_modules`. **v2.5: multi-file workspace & refined UI** (§12) built; as of Dec 13, 2026 generation runs as a server-driven **generate → build → run → repair** pipeline ([Coding Agent](agents/Coding%20Agent.md)) that builds with esbuild and runs every version in headless Chromium before it's shown, which supersedes the in-page compile in §5. **Playground runs as jobs** (§12.3) planned Dec 14, 2026 — not built. **v3: Saved Artifacts & Split-Pane Stage** (§13) drafted Dec 10, 2026 — not built. Open questions are in §14.
 Related: [Frontend Architecture](Frontend%20Architecture.md), [Paper and Key](Paper%20and%20Key.md), [Pages](Pages.md), [Agent Loop](Agent%20Loop.md), [Coding Agent](agents/Coding%20Agent.md), [Image Chat](Image%20Chat.md)
 
 A test bench for code generation: one prompt in, one file out, rendered next to the raw output. Nothing is saved. It exists to learn how well the local model writes UI code before artifacts come to the main chat.
@@ -45,6 +45,8 @@ Compile in the page, not the iframe. Serve a fixed set of libraries from Virgil 
 **Sizes:** ~2.1 MB for the whole runtime, most of it `lucide-react` (every icon) and `recharts`. It's local and cached after the first preview. If `lucide-react` turns out to be too big, ship it per-icon instead (§12).
 
 ## 5. Compiling: sucrase + es-module-lexer, in the page
+
+> **Superseded Dec 13, 2026.** The browser no longer compiles anything: the backend builds with esbuild and runs the bundle in headless Chromium, and the iframe renders that bundle inline ([Coding Agent](agents/Coding%20Agent.md) §2). Kept for history.
 
 `previewFrame.ts` gains `compile(code)`, run in the parent before the iframe is built:
 
@@ -145,7 +147,7 @@ Then rebuild `frontend/public/playground-runtime/` with `npm --prefix frontend r
 
 ## 12. Next (v2.5): Virtual File Space, `coding_agent` Loop & Refined UI
 
-Drafted Dec 10, 2026; nothing built yet. Concept mockup below.
+Drafted Dec 10, 2026; built Dec 13, 2026 (§12.1 note). Concept mockup below.
 
 ![Refined Playground concept](mockups/playground-agent-concept.png)
 
@@ -157,7 +159,7 @@ Testing v2 on larger interactive UIs surfaced two recurring failure modes:
 - **Length truncation (`CUT OFF (length)`):** one-shot generation of a 1,500+ line `App.tsx` hits context/output caps mid-file and fails `sucrase` compilation.
 - **Expensive, fragile fixes:** `FIX_PROMPT` asks the model to *"Return the whole corrected file"*, which doubles context use and often truncates again on the repair pass.
 
-Moving `/playground` onto [Coding Agent](agents/Coding%20Agent.md) (virtual multi-file workspace + `write_file` / `edit_file` / `read_file` / `check_build`) fixes both without introducing Docker or shell execution.
+Moving `/playground` onto [Coding Agent](agents/Coding%20Agent.md) fixes both without introducing Docker or shell execution. (Built first as a model-driven tool loop; replaced Dec 13, 2026 by the server-driven generate → build → run → repair pipeline, so the trace's steps are `generate`, `write`/`edit`, `build`, `run` and `repair`.)
 
 ### 12.2 UI refinements
 
@@ -170,6 +172,28 @@ Moving `/playground` onto [Coding Agent](agents/Coding%20Agent.md) (virtual mult
 3. **Iterative follow-up composer:**
    - Anchored at the bottom of the left rail so follow-ups (*"add a 64k context preset"*, *"make the chart taller"*) edit the existing virtual file space in place via `edit_file` instead of starting over.
    - A **New** action clears the workspace for a fresh prompt; **Fix error** feeds iframe runtime errors back into the same workspace as a targeted repair turn.
+
+### 12.3 Next: Playground runs as jobs
+
+Planned Dec 14, 2026; not built. Today `POST /api/playground` streams the pipeline straight back in its own SSE response: closing the page loses the run, Stop just drops the connection, and nothing shows in Jobs or the Monitor. The jobs system ([Backend Architecture](Backend%20Architecture.md)) already runs any async generator of events that ends in `done`, `error` or `cancelled`, which is the shape `run_playground()` has, so the work is mostly at the edges.
+
+**What it gets us**
+- A run survives leaving the page: come back and reattach to `/api/jobs/{id}/stream` (resumes with `Last-Event-ID`).
+- Stop goes through `POST /api/jobs/{id}/cancel`, same as chat, and the job deadline applies.
+- Playground runs show in the Jobs list, on the job page and in the Monitor, with prompt, steps, timings and outcome.
+
+**Backend**
+1. **Start a job.** `POST /api/playground` calls `create_job(type="playground", conversation_id=None)` then `start_job(body=run_playground(...), deadline_s=…)` and returns `202 {job_id}`, the same pattern as `/api/chat`. No migration: `jobs.type` is free-form and `conversation_id` is nullable.
+2. **Exactly one terminal event.** The job runner finishes on the first `error`/`done`/`cancelled`. The pipeline currently emits `error` then `done` when no files were written; that path must end with a single terminal event.
+3. **Record the prompt.** The Jobs list takes each job's "question" from its conversation's last user message, and Playground jobs have no conversation. Write a `playground.started` event-log entry (`record_event`) carrying the prompt, and have `recent_turns` fall back to it. (Alternative: a `jobs.prompt` column, which needs an Alembic migration.)
+4. **Make steps visible.** Record each pipeline step (`generate`, `write`/`edit`/`delete`, `build`, `run`, `repair`) to the event log so `turn_timeline` shows them, and map the Playground's `step` events onto the Monitor's step types.
+5. **Keep the log lean.** Add `code_delta` to the joined event kinds (as `thinking`/`token` are) so streaming code isn't stored chunk by chunk, and keep `files`/`bundle` on the live `done` event only, not in anything persisted.
+
+**Frontend**
+6. **`usePlayground`:** POST to start, then follow `/api/jobs/{id}/stream`; Stop calls cancel; remember the current job id so the page reattaches after navigating away.
+7. **Jobs pages:** a `playground` job kind with its own icon (`KindIcon`), a "what it did" summary (*3 files · 1 repair · runs*) in `whatItDid.ts` / `jobStory.ts`, timeline entries for the pipeline steps, and a link back to `/playground`.
+
+**Scope: tracking only (recommended first step).** Job logs are in memory and kept for ~30 s after a job finishes; after that only the `jobs` row and event-log entries remain. So a Playground job keeps the **prompt, steps, timings and outcome but not the generated code**: an old job shows what happened, not the app. Saving the files so a finished job reopens in the Playground is the start of v3's `artifacts` table (§13.2) and needs a new table and migration; that decision is open (§14).
 
 ## 13. Later (v3): Saved Artifacts & Split-Pane Stage
 
@@ -215,3 +239,4 @@ v2.5 and v3's `coding_agent` operate on a **virtual multi-file frontend workspac
 - **HTML and CDNs.** If useful HTML pages keep wanting Chart.js and the like, either offer the local runtime to HTML too or loosen `script-src` for HTML only.
 - **Auto-fix vs. manual Fix error.** Whether a client-side `compile()` error from `coding_agent` should auto-trigger one silent repair pass or wait for the user to click **Fix error**.
 - **Standalone `/playground` after v3.** Keep `/playground` as a fast zero-orchestrator scratchpad, or have it save into `artifacts` too (opt-in "Save" button)?
+- **Playground jobs: tracking only, or save the files too?** Tracking only (§12.3) needs no migration; saving files lets an old job reopen in the Playground but pulls §13.2's `artifacts` table forward.

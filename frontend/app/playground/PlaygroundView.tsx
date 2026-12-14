@@ -10,7 +10,7 @@ import Button from "@/components/ui/Button";
 import Pill from "@/components/ui/Pill";
 import Rise from "@/components/ui/Rise";
 import Switch from "@/components/ui/Switch";
-import { detectWorkspaceEntry, prepareWorkspace, type Prepared } from "./previewFrame";
+import { detectWorkspaceEntry, preparePreview, type Prepared } from "./previewFrame";
 import "./Playground.css";
 
 type ViewMode = "preview" | "code" | "split";
@@ -29,7 +29,14 @@ function lineCount(text: string): number {
   return text.split("\n").length;
 }
 
-// /playground: virtual multi-file workspace driven by coding_agent.
+// While a turn runs: the tail of the model's reply as it streams in.
+function LiveReply({ text }: { text: string }) {
+  if (!text) return <div className="playground-empty meta">Writing code…</div>;
+  const tail = text.split("\n").slice(-40).join("\n");
+  return <pre className="pg-live-reply">{tail}</pre>;
+}
+
+// /playground: generate -> build -> run -> repair (backend/app/agents/playground_pipeline.py).
 // Stateless: `files` lives in React state and is sent back on follow-ups and fixes.
 export default function PlaygroundView() {
   const [prompt, setPrompt] = useState("");
@@ -37,7 +44,7 @@ export default function PlaygroundView() {
   const [activeFile, setActiveFile] = useState<string>("");
   const [mode, setMode] = useState<ViewMode>("preview");
 
-  const { turns, files, bundle, editedLines, running, run, stop, reset } = usePlayground({
+  const { turns, files, bundle, problem, editedLines, running, liveReply, run, stop, reset } = usePlayground({
     onFileEdited: setActiveFile,
   });
 
@@ -80,21 +87,15 @@ export default function PlaygroundView() {
     turnsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [turns]);
 
-  // Rebuild the preview document whenever `files` settles (not while mid-edit).
+  // The preview document for the last checked version (not while a turn runs).
   useEffect(() => {
     if (!hasFiles || running) return;
     if (workspaceMeta.kind === "markdown" || workspaceMeta.kind === "code") {
       setFrame(null);
       return;
     }
-    let current = true;
     setFrameErrors([]);
-    prepareWorkspace(files, window.location.origin, bundle).then((prepared) => {
-      if (current) setFrame(prepared);
-    });
-    return () => {
-      current = false;
-    };
+    setFrame(preparePreview(files, bundle, window.location.origin));
   }, [files, bundle, hasFiles, running, workspaceMeta.kind]);
 
   async function runTurn(opts?: { fixError?: string }) {
@@ -148,7 +149,9 @@ export default function PlaygroundView() {
 
   const framed =
     hasFiles && (workspaceMeta.kind === "react" || workspaceMeta.kind === "html" || workspaceMeta.kind === "svg");
-  const problems = frame && "error" in frame ? [frame.error] : frameErrors;
+  // The server's reason this version isn't running comes first; then whatever
+  // the live frame reports (the server ran it, but a click can still crash it).
+  const problems = problem ? [problem, ...frameErrors] : frame && "error" in frame ? [frame.error] : frameErrors;
   const canFix = !running && hasFiles && problems.length > 0;
 
   const activeSource = activeFile ? files[activeFile] || "" : "";
@@ -159,7 +162,7 @@ export default function PlaygroundView() {
       <Rise className="playground-head">
         <div className="playground-head-left">
           <h1 className="screen-title">Playground</h1>
-          <Pill tone="virgil">coding_agent</Pill>
+          <Pill tone="virgil">generate · build · run</Pill>
         </div>
         <div className="playground-head-right">
           {hasFiles && (
@@ -191,7 +194,7 @@ export default function PlaygroundView() {
           <div className="pg-turns">
             {turns.length === 0 ? (
               <div className="pg-empty-rail">
-                <p>Describe a UI to build. The agent splits larger apps into virtual files, checks the build, and applies surgical edits on follow-ups.</p>
+                <p>Describe a UI to build. Every version is built and run in a headless browser before it&apos;s shown, and errors are repaired automatically.</p>
                 <div className="pg-examples">
                   {[
                     "Build a pomodoro timer with a circular SVG ring and session history",
@@ -226,14 +229,14 @@ export default function PlaygroundView() {
                       const clickable = step.target in files;
                       const dotClass = !step.ok
                         ? "attention"
-                        : step.op === "edit_file"
+                        : step.op === "edit" || step.op === "repair"
                           ? "virgil"
-                          : step.op === "read_file" || step.op === "list_files"
+                          : step.op === "generate" || step.op === "continue"
                             ? "agent"
                             : "done";
                       const rowClass = !step.ok
                         ? "pg-step warn"
-                        : step.op === "edit_file"
+                        : step.op === "repair"
                           ? "pg-step highlight-fix"
                           : "pg-step";
                       return (
@@ -251,7 +254,7 @@ export default function PlaygroundView() {
                           {step.meta && (
                             <span
                               className={`pg-step-meta ${
-                                !step.ok ? "err" : step.op === "edit_file" ? "blue" : step.op === "check_build" ? "add" : ""
+                                !step.ok ? "err" : step.op === "edit" ? "blue" : step.op === "build" || step.op === "run" ? "add" : ""
                               }`}
                             >
                               {step.meta}
@@ -269,7 +272,8 @@ export default function PlaygroundView() {
                       <div className="pg-trace-stats">
                         <strong>{turn.done.steps} steps</strong> · {(turn.done.total_ms / 1000).toFixed(1)}s
                         {turn.done.gen_tokens > 0 ? ` · ${turn.done.gen_tokens.toLocaleString()} tok` : ""}
-                        {turn.done.auto_fixes > 0 ? ` · ${turn.done.auto_fixes} auto-fix` : ""}
+                        {turn.done.repairs > 0 ? ` · ${turn.done.repairs} repair${turn.done.repairs === 1 ? "" : "s"}` : ""}
+                        {turn.done.build_ok && turn.done.run_ok ? " · runs" : " · not running"}
                       </div>
                     )}
                   </div>
@@ -383,14 +387,14 @@ export default function PlaygroundView() {
               <div className="playground-preview">
                 {!hasFiles ? (
                   <div className="playground-empty meta">
-                    {running ? "Agent is writing files…" : "Preview will appear here"}
+                    {running ? <LiveReply text={liveReply} /> : "Preview will appear here"}
                   </div>
                 ) : running ? (
-                  <div className="playground-empty meta">Updating workspace…</div>
+                  <LiveReply text={liveReply} />
                 ) : framed && !frame ? (
-                  <div className="playground-empty meta">Compiling…</div>
+                  <div className="playground-empty meta">Loading preview…</div>
                 ) : framed && frame && "error" in frame ? (
-                  <div className="playground-empty meta">Couldn&apos;t compile the preview: see the error below.</div>
+                  <div className="playground-empty meta">No preview: this version isn&apos;t running. See the error below.</div>
                 ) : framed && frame && "doc" in frame ? (
                   <iframe
                     key={frameKey}
@@ -458,10 +462,8 @@ export default function PlaygroundView() {
           <footer className="pg-stage-foot">
             <span>
               {frame && "doc" in frame
-                ? `Bundled ${fileNames.length} virtual file${fileNames.length === 1 ? "" : "s"}${
-                    frame.bundleMs != null ? ` in ${frame.bundleMs}ms` : ""
-                  } · sandbox="allow-scripts" · connect-src 'none'`
-                : "Virtual multi-file workspace · offline CSP iframe"}
+                ? `${fileNames.length} file${fileNames.length === 1 ? "" : "s"} · built and run-checked · sandbox="allow-scripts" · connect-src 'none'`
+                : "Offline, sandboxed preview"}
             </span>
             <span>{totalTokens > 0 ? `Session: ${totalTokens.toLocaleString()} tok` : ""}</span>
           </footer>

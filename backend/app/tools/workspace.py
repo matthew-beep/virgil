@@ -1,17 +1,25 @@
-"""Virtual multi-file workspace tools for coding_agent (docs/specs/agents/Coding Agent.md).
+"""The Playground's in-memory workspace, and the two checks every change goes
+through (docs/specs/agents/Coding Agent.md).
 
-Files live purely in memory as a `dict[str, str]` (relative path -> UTF-8 source).
-Nothing is written to disk: `check_build` pipes the dict to a tiny esbuild
-virtual-FS checker over stdin and returns exact file:line:col errors.
+Files live only in memory as `dict[str, str]` (relative path -> source); the
+browser keeps them between requests. Nothing is written to disk:
+- `check_build` pipes the files to frontend/scripts/check-playground-build.mjs
+  (esbuild over a virtual file system) and gets back exact file:line:col errors
+  or the bundle the preview will load.
+- `run_check` pipes that bundle to frontend/scripts/run-playground.mjs, which
+  loads it in headless Chromium the way the preview iframe does and reports
+  runtime errors and whether anything rendered.
 """
 
 from __future__ import annotations
 
 import asyncio
+import difflib
 import json
+import re
 import shutil
 from dataclasses import dataclass, field
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from app.config import REPO_ROOT
@@ -19,14 +27,18 @@ from app.config import REPO_ROOT
 MAX_FILES = 12
 MAX_FILE_BYTES = 60_000
 MAX_TOTAL_BYTES = 200_000
-MAX_READ_LINES = 200
 
-CHECK_SCRIPT = REPO_ROOT / "frontend" / "scripts" / "check-playground-build.mjs"
+FRONTEND = REPO_ROOT / "frontend"
+BUILD_SCRIPT = FRONTEND / "scripts" / "check-playground-build.mjs"
+RUN_SCRIPT = FRONTEND / "scripts" / "run-playground.mjs"
+
+BUILD_TIMEOUT_S = 15.0
+RUN_TIMEOUT_S = 25.0
 
 
 def normalize_path(raw: str) -> str:
     """Validate and normalize a relative virtual file path."""
-    cleaned = raw.strip().replace("\\", "/").lstrip("./")
+    cleaned = re.sub(r"^(?:\./)+", "", raw.strip().replace("\\", "/"))
     if not cleaned or cleaned.startswith("/"):
         raise ValueError(f"Invalid path '{raw}': use a relative path like 'App.tsx' or 'components/Chart.tsx'.")
     parts = PurePosixPath(cleaned).parts
@@ -37,244 +49,110 @@ def normalize_path(raw: str) -> str:
 
 @dataclass
 class VirtualWorkspace:
-    """In-memory file map mutated by coding_agent tools during a single turn."""
+    """The files for one request, and what they were when it started."""
 
     files: dict[str, str] = field(default_factory=dict)
-    # Per-file added line numbers (1-indexed) from the latest turn, for UI diff markers.
-    edited_lines: dict[str, list[int]] = field(default_factory=dict)
+    original: dict[str, str] = field(default_factory=dict, init=False)
 
     def __post_init__(self) -> None:
-        normalized: dict[str, str] = {}
-        for k, v in self.files.items():
-            normalized[normalize_path(k)] = v
-        self.files = normalized
+        self.files = {normalize_path(k): v for k, v in self.files.items()}
+        self.original = dict(self.files)
 
-    def total_bytes(self) -> int:
-        return sum(len(v.encode("utf-8")) for v in self.files.values())
-
-    def summary_tree(self) -> str:
-        """Compact file list for the system/turn header (~50 tokens)."""
-        if not self.files:
-            return "(empty workspace)"
-        lines = []
-        for path in sorted(self.files):
-            content = self.files[path]
-            n_lines = content.count("\n") + (1 if content else 0)
-            lines.append(f"- {path} ({n_lines} lines, {len(content.encode('utf-8'))} bytes)")
-        return "\n".join(lines)
-
-    def list_files(self) -> dict[str, Any]:
-        return {
-            "files": [
-                {
-                    "path": path,
-                    "lines": self.files[path].count("\n") + (1 if self.files[path] else 0),
-                    "bytes": len(self.files[path].encode("utf-8")),
-                }
-                for path in sorted(self.files)
-            ]
-        }
-
-    def read_file(self, path: str, start_line: int | None = None, end_line: int | None = None) -> dict[str, Any]:
-        norm = normalize_path(path)
-        if norm not in self.files:
-            return {"error": f"File '{norm}' does not exist. Existing files: {', '.join(sorted(self.files)) or 'none'}."}
-        all_lines = self.files[norm].splitlines()
-        total = len(all_lines)
-        start = max(1, start_line or 1)
-        end = min(total, end_line or (start + MAX_READ_LINES - 1))
-        if end - start + 1 > MAX_READ_LINES:
-            end = start + MAX_READ_LINES - 1
-        snippet = "\n".join(f"{i}: {all_lines[i - 1]}" for i in range(start, end + 1))
-        return {
-            "path": norm,
-            "start_line": start,
-            "end_line": end,
-            "total_lines": total,
-            "content": snippet,
-            "truncated": end < total,
-        }
-
-    def write_file(self, path: str, content: str) -> dict[str, Any]:
+    def write(self, path: str, content: str) -> str | None:
+        """Create or replace a file. Returns an error message, or None."""
         norm = normalize_path(path)
         encoded = len(content.encode("utf-8"))
         if encoded > MAX_FILE_BYTES:
-            return {"error": f"'{norm}' is {encoded} bytes (max {MAX_FILE_BYTES}). Split it into smaller files."}
+            return f"{norm} is {encoded} bytes (max {MAX_FILE_BYTES}). Split it into smaller files."
         if norm not in self.files and len(self.files) >= MAX_FILES:
-            return {"error": f"Workspace already has {MAX_FILES} files (max {MAX_FILES})."}
-        other_bytes = sum(len(v.encode("utf-8")) for k, v in self.files.items() if k != norm)
-        if other_bytes + encoded > MAX_TOTAL_BYTES:
-            return {"error": f"Workspace would exceed {MAX_TOTAL_BYTES} bytes total."}
-        existed = norm in self.files
+            return f"The workspace already has {MAX_FILES} files (the most it can hold)."
+        others = sum(len(v.encode("utf-8")) for k, v in self.files.items() if k != norm)
+        if others + encoded > MAX_TOTAL_BYTES:
+            return f"The workspace would exceed {MAX_TOTAL_BYTES} bytes."
         self.files[norm] = content
-        n_lines = content.count("\n") + (1 if content else 0)
-        return {"ok": True, "path": norm, "lines": n_lines, "created": not existed}
+        return None
 
-    def edit_file(self, path: str, old_str: str, new_str: str) -> dict[str, Any]:
-        norm = normalize_path(path)
-        if norm not in self.files:
-            return {"error": f"File '{norm}' does not exist. Use write_file to create it."}
-        if not old_str:
-            return {"error": "old_str must be non-empty."}
-        current = self.files[norm]
-        count = current.count(old_str)
-        if count == 0:
-            return {
-                "error": (
-                    f"old_str was not found in '{norm}'. Call read_file on '{norm}' to see the exact lines "
-                    "and retry with an exact match."
-                )
-            }
-        if count > 1:
-            return {
-                "error": (
-                    f"old_str matched {count} places in '{norm}'. Include 1-2 surrounding lines so it matches once."
-                )
-            }
-        idx = current.index(old_str)
-        start_line = current[:idx].count("\n") + 1
-        updated = current[:idx] + new_str + current[idx + len(old_str) :]
-        if len(updated.encode("utf-8")) > MAX_FILE_BYTES:
-            return {"error": f"Edit would make '{norm}' exceed {MAX_FILE_BYTES} bytes."}
-        self.files[norm] = updated
+    def summary_tree(self) -> str:
+        if not self.files:
+            return "(empty workspace)"
+        return "\n".join(f"- {p} ({_line_count(self.files[p])} lines)" for p in sorted(self.files))
 
-        old_lines = old_str.splitlines()
-        new_lines = new_str.splitlines()
-        added = max(0, len(new_lines) - len(old_lines)) or (len(new_lines) if new_str != old_str else 0)
-        removed = max(0, len(old_lines) - len(new_lines)) or (len(old_lines) if new_str != old_str else 0)
-        if new_lines:
-            touched = list(range(start_line, start_line + len(new_lines)))
-            existing = set(self.edited_lines.get(norm, []))
-            existing.update(touched)
-            self.edited_lines[norm] = sorted(existing)
-        return {
-            "ok": True,
-            "path": norm,
-            "start_line": start_line,
-            "lines_added": added,
-            "lines_removed": removed,
-            "total_lines": updated.count("\n") + (1 if updated else 0),
-        }
-
-    def delete_file(self, path: str) -> dict[str, Any]:
-        norm = normalize_path(path)
-        if norm not in self.files:
-            return {"error": f"File '{norm}' does not exist."}
-        del self.files[norm]
-        self.edited_lines.pop(norm, None)
-        return {"ok": True, "path": norm}
+    def edited_lines(self) -> dict[str, list[int]]:
+        """Per file changed since the request started: the 1-based lines in its
+        current content that are new or changed (for the UI's diff markers)."""
+        out: dict[str, list[int]] = {}
+        for path, content in self.files.items():
+            before = self.original.get(path)
+            if before == content:
+                continue
+            new_lines = content.split("\n")
+            if before is None:
+                out[path] = list(range(1, len(new_lines) + 1))
+                continue
+            changed: list[int] = []
+            matcher = difflib.SequenceMatcher(a=before.split("\n"), b=new_lines, autojunk=False)
+            for tag, _, _, j1, j2 in matcher.get_opcodes():
+                if tag in ("replace", "insert"):
+                    changed.extend(range(j1 + 1, j2 + 1))
+            if changed:
+                out[path] = changed
+        return out
 
     async def check_build(self) -> dict[str, Any]:
-        """Validate syntax, relative imports, and allowed packages via esbuild."""
+        """{ok: true, kind, entry, bundle?} or {ok: false, errors: [{file, line, col, message}]}."""
         if not self.files:
-            return {"ok": False, "errors": [{"file": "", "line": 0, "col": 0, "message": "Workspace has no files."}]}
-        node = shutil.which("node")
-        if not node or not CHECK_SCRIPT.exists():
-            return {"ok": True, "files": sorted(self.files), "warning": "node/esbuild checker unavailable"}
-
-        payload = json.dumps({"files": self.files}).encode("utf-8")
-        proc = await asyncio.create_subprocess_exec(
-            node,
-            str(CHECK_SCRIPT),
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            cwd=str(REPO_ROOT / "frontend"),
-        )
-        try:
-            stdout, stderr = await asyncio.wait_for(proc.communicate(payload), timeout=15.0)
-        except TimeoutError:
-            proc.kill()
-            await proc.wait()
-            return {"ok": False, "errors": [{"file": "", "line": 0, "col": 0, "message": "Build check timed out."}]}
-
-        if not stdout:
-            msg = stderr.decode("utf-8", errors="replace").strip() or "Build checker produced no output."
-            return {"ok": False, "errors": [{"file": "", "line": 0, "col": 0, "message": msg}]}
-        try:
-            return json.loads(stdout.decode("utf-8"))
-        except json.JSONDecodeError:
-            return {
-                "ok": False,
-                "errors": [{"file": "", "line": 0, "col": 0, "message": stdout.decode("utf-8", errors="replace")[:500]}],
-            }
+            return _fail("The workspace has no files.", infra=False)
+        return await _run_node(BUILD_SCRIPT, {"files": self.files}, BUILD_TIMEOUT_S, "Build check")
 
 
-# OpenAI-format tool definitions passed to llm.complete_with_tools.
-WORKSPACE_TOOLS: list[dict[str, Any]] = [
-    {
-        "type": "function",
-        "function": {
-            "name": "list_files",
-            "description": "List all files currently in the virtual workspace with line and byte counts.",
-            "parameters": {"type": "object", "properties": {}, "required": []},
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "read_file",
-            "description": "Read numbered lines from a file in the virtual workspace (up to 200 lines per call).",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "path": {"type": "string", "description": "Relative path, e.g. 'App.tsx' or 'data.ts'."},
-                    "start_line": {"type": "integer", "description": "1-based start line (optional)."},
-                    "end_line": {"type": "integer", "description": "1-based end line inclusive (optional)."},
-                },
-                "required": ["path"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "write_file",
-            "description": "Create or completely replace a file in the virtual workspace. Split larger UIs into 2-4 focused files (e.g. data.ts, components, App.tsx).",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "path": {"type": "string", "description": "Relative path, e.g. 'App.tsx', 'data.ts', 'Chart.tsx'."},
-                    "content": {"type": "string", "description": "Complete file contents."},
-                },
-                "required": ["path", "content"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "edit_file",
-            "description": "Surgically replace an exact substring in an existing file. Preferred for bug fixes and follow-up edits instead of rewriting the whole file.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "path": {"type": "string", "description": "Relative path of an existing file."},
-                    "old_str": {"type": "string", "description": "Exact existing text to replace (must match uniquely)."},
-                    "new_str": {"type": "string", "description": "Replacement text."},
-                },
-                "required": ["path", "old_str", "new_str"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "delete_file",
-            "description": "Delete an unused file from the virtual workspace.",
-            "parameters": {
-                "type": "object",
-                "properties": {"path": {"type": "string", "description": "Relative path to delete."}},
-                "required": ["path"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "check_build",
-            "description": "Compile and validate all virtual workspace files (syntax, relative imports, allowed packages, default export). Always call this before finishing.",
-            "parameters": {"type": "object", "properties": {}, "required": []},
-        },
-    },
-]
+async def run_check(kind: str, *, bundle: str | None = None, html: str | None = None) -> dict[str, Any]:
+    """{ok, mounted, errors: [str], warnings: [str], ms}. React needs `bundle`,
+    HTML needs `html`."""
+    payload: dict[str, Any] = {"kind": kind}
+    if kind == "react":
+        payload["bundle"] = bundle or ""
+    else:
+        payload["html"] = html or ""
+    result = await _run_node(RUN_SCRIPT, payload, RUN_TIMEOUT_S, "Run check")
+    if "errors" in result and result["errors"] and isinstance(result["errors"][0], dict):
+        # _run_node's own failure shape: flatten to the run check's.
+        result["errors"] = [e.get("message", "") for e in result["errors"]]
+    return result
+
+
+async def _run_node(script: Path, payload: dict[str, Any], timeout: float, what: str) -> dict[str, Any]:
+    node = shutil.which("node")
+    if not node:
+        return _fail(f"{what} unavailable: Node.js isn't installed or on PATH.")
+    if not script.exists():
+        return _fail(f"{what} unavailable: {script.name} is missing.")
+    proc = await asyncio.create_subprocess_exec(
+        node,
+        str(script),
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        cwd=str(FRONTEND),
+    )
+    try:
+        stdout, stderr = await asyncio.wait_for(proc.communicate(json.dumps(payload).encode("utf-8")), timeout)
+    except TimeoutError:
+        proc.kill()
+        await proc.wait()
+        return _fail(f"{what} timed out after {int(timeout)}s.")
+    if not stdout:
+        return _fail(stderr.decode("utf-8", errors="replace").strip()[:500] or f"{what} produced no output.")
+    try:
+        return json.loads(stdout.decode("utf-8"))
+    except json.JSONDecodeError:
+        return _fail(stdout.decode("utf-8", errors="replace")[:500])
+
+
+def _fail(message: str, *, infra: bool = True) -> dict[str, Any]:
+    """A failure of the check itself (not of the code): `infra` tells the
+    pipeline not to ask the model to fix it."""
+    return {"ok": False, "infra": infra, "errors": [{"file": "", "line": 0, "col": 0, "message": message}]}
+
+
+def _line_count(content: str) -> int:
+    return content.count("\n") + (1 if content else 0)

@@ -24,7 +24,7 @@ A map of how the FastAPI backend is structured, the invariants it enforces, and 
 | **Config & Data** | `app/config.py`, `app/db.py`, `app/models.py`, `app/schemas.py`, `app/auth.py` | Fail-fast secret validation, pooled async Postgres, 8 tables (`users`, `conversations`, `messages`, `attachments`, `jobs`, `decision_log`, `events`, `site_icons`), single-user dev auth placeholder. |
 | **Jobs & Turns** | `app/jobs.py`, `app/turns.py`, `app/context.py`, `app/titles.py` | Detached job execution with `Last-Event-ID` SSE replay, atomic per-conversation locking (`active_job_id`), exact token budgeting, rolling summarization, post-reply titling. |
 | **LLM & Vision** | `app/llm.py`, `app/vision.py`, `app/attachments.py` | Single gateway to `llama-server` (streaming, JSON-schema completions, tool calls, exact `/apply-template` + `/tokenize` counting), 32×32 patch image token math, upload sanitization. |
-| **Orchestrator & Agents** | `app/agents/orchestrator.py`, `app/agents/base.py`, `app/agents/steps.py`, `app/agents/*`, `app/tools/*` | Schema-constrained decision loop (`MAX_DECISIONS = 3`), fixed agents (`services_agent`, `vision_agent`) and model-loop agents (`github_agent`, `web_search_agent`), plus the standalone `coding_agent` prototype. |
+| **Orchestrator & Agents** | `app/agents/orchestrator.py`, `app/agents/base.py`, `app/agents/steps.py`, `app/agents/*`, `app/tools/*` | Schema-constrained decision loop (`MAX_DECISIONS = 3`), fixed agents (`services_agent`, `vision_agent`) and model-loop agents (`github_agent`, `web_search_agent`), plus the standalone Playground pipeline prototype. |
 | **Observability & MCP** | `app/event_log.py`, `app/monitor.py`, `app/observability.py`, `app/stages.py`, `app/mcp/*` | Non-blocking batched DB event writer (`uuid7`), live SSE Monitor, pure stage-timeline reconstruction, stateless read-only MCP server. |
 
 ---
@@ -58,11 +58,11 @@ A map of how the FastAPI backend is structured, the invariants it enforces, and 
 
 ## 4. Prototype Note: Playground & `coding_agent`
 
-The Playground endpoint (`app/api/playground.py`) and virtual-workspace loop (`app/agents/coding.py`, `app/tools/workspace.py`) are currently a **prototype** and intentionally stay lightweight rather than integrating with the full chat-turn machinery. If/when Playground graduates past prototype status, align it with the core backend:
+The Playground endpoint (`app/api/playground.py`) and its generate → build → run → repair pipeline (`app/agents/playground_pipeline.py`, `app/agents/file_blocks.py`, `app/tools/workspace.py`) are currently a **prototype** and intentionally stay lightweight rather than integrating with the full chat-turn machinery. If/when Playground graduates past prototype status, align it with the core backend:
 
 - **Stream error handling & headers:** Validate `body.files` paths before starting the HTTP 200 SSE stream (currently a bad path raises `ValueError` inside `VirtualWorkspace` mid-stream), and add `Cache-Control: no-cache` / `X-Accel-Buffering: no`.
-- **Shared abstractions & telemetry:** Route through `app/tools/base.py` (or record `llm.call` / `tool.call` via `app/event_log.py`) and add unit tests for `VirtualWorkspace` and `run_coding_agent`.
-- **Deployment decoupling:** `VirtualWorkspace.check_build()` currently spawns `node` against `frontend/scripts/check-playground-build.mjs` with `cwd=REPO_ROOT / "frontend"`. Separate backend/frontend containers on central will need either Node + esbuild bundled in the backend image or a dedicated build-check boundary.
+- **Shared abstractions & telemetry:** Route through `app/tools/base.py` (or record `llm.call` / `tool.call` via `app/event_log.py`) and the pipeline has unit tests (`tests/test_file_blocks.py`, `tests/test_playground_pipeline.py`) and a real-model eval (`scripts/playground_eval.py`).
+- **Deployment decoupling:** `check_build()` and `run_check()` spawn `node` against `frontend/scripts/check-playground-build.mjs` and `run-playground.mjs` (headless Chromium via Playwright) with `cwd=REPO_ROOT / "frontend"`. Separate backend/frontend containers on central will need Node, esbuild, Playwright and Chromium in the backend image, or a dedicated check service.
 
 ---
 
@@ -72,5 +72,5 @@ Most items below are already tracked in [Bugs and Issues](Bugs%20and%20Issues.md
 
 - **HTTP client lifecycle (B11, B22):** `llm.py` opens a fresh `httpx.AsyncClient` on every `/apply-template`, `/tokenize`, and `/props` call (including inside loops in `context.py` and `orchestrator.py`), and `GET /api/model` calls `/props` twice in parallel. Singleton clients (`llm.get_client()`, `github/client.py`) are also not explicitly closed in `main.py`'s `lifespan`.
 - **Import-time settings (B12):** `app/agents/github.py` and `app/agents/orchestrator.py` call `get_settings()` at import time, coupling `app.agents` imports to a valid `.env.local`.
-- **Test coverage gaps (B15):** Strong unit tests exist for pure logic and tools, but `app/api/*` routes, `turns.py`, `jobs.py`, `context.py` summarization, and the `coding_agent` prototype lack automated coverage.
+- **Test coverage gaps (B15):** Strong unit tests exist for pure logic and tools, but `app/api/*` routes, `turns.py`, `jobs.py`, `context.py` summarization, lack automated coverage.
 - **Pre-Phase 6 auth & deployment:** Single-user dev auth in `app/auth.py` (`is_admin()` always returns `True`), no auth middleware on `/api/mcp` yet, and localhost-only CORS (`app/main.py`) and MCP `allowed_hosts`/`allowed_origins` (`app/mcp/__init__.py`).

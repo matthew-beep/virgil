@@ -171,6 +171,44 @@ async def complete_json(
     return resp.choices[0].message.content or "", getattr(resp, "timings", None)
 
 
+async def stream_text(
+    messages: list[dict], max_tokens: int, temperature: float | None = None, think: bool = False
+) -> AsyncIterator[dict]:
+    """Stream one completion as plain dicts, for callers that parse the text
+    themselves (the Playground pipeline): `{"type": "thinking", "text"}` and
+    `{"type": "text", "text"}` as chunks arrive, then one
+    `{"type": "finish", "reason", "tokens"}` — reason "length" means the
+    reply was cut off by max_tokens.
+
+    Errors are raised as `openai` exceptions, like stream_chat.
+    """
+    stream = await get_client().chat.completions.create(
+        model="default",
+        messages=messages,
+        stream=True,
+        max_tokens=max_tokens,
+        temperature=temperature,
+        extra_body={"chat_template_kwargs": {"enable_thinking": think}},
+    )
+    finish_reason: str | None = None
+    tokens = 0
+    async with stream:
+        async for chunk in stream:
+            if chunk.choices:
+                choice = chunk.choices[0]
+                reasoning = getattr(choice.delta, "reasoning_content", None)
+                if reasoning:
+                    yield {"type": "thinking", "text": reasoning}
+                if choice.delta.content:
+                    yield {"type": "text", "text": choice.delta.content}
+                if choice.finish_reason:
+                    finish_reason = choice.finish_reason
+            chunk_timings = getattr(chunk, "timings", None)
+            if chunk_timings:
+                tokens = int(chunk_timings.get("predicted_n", 0) or 0)
+    yield {"type": "finish", "reason": finish_reason or "stop", "tokens": tokens}
+
+
 @dataclass(frozen=True)
 class ModelCall:
     """One tool the model asked for. `arguments` is the raw JSON text it wrote:

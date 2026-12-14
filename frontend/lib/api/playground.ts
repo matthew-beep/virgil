@@ -15,9 +15,10 @@ export type PlaygroundBuildError = {
   message: string;
 };
 
+// One finished step of the pipeline (backend/app/agents/playground_pipeline.py).
 export type PlaygroundStepEvent = {
   type: "step";
-  op: "list_files" | "read_file" | "write_file" | "edit_file" | "delete_file" | "check_build" | string;
+  op: "generate" | "continue" | "repair" | "write" | "edit" | "delete" | "build" | "run" | string;
   target: string;
   ok: boolean;
   meta?: string;
@@ -34,15 +35,24 @@ export type PlaygroundDoneEvent = {
   total_ms: number;
   steps: number;
   gen_tokens: number;
-  auto_fixes: number;
+  repairs: number;
   build_ok: boolean;
+  run_ok: boolean;
+  // Why it isn't running, when it isn't.
+  problem: string | null;
+  // The checker itself failed (Node or Chromium missing), not the code.
+  infra: boolean;
+  kind: "react" | "html" | "svg" | "markdown" | "code" | null;
+  entry: string | null;
   files: Record<string, string>;
   edited_lines: Record<string, number[]>;
-  bundle?: string | null;
+  // The checked React bundle the preview renders (null unless it built and ran).
+  bundle: string | null;
 };
 
 export type PlaygroundEvent =
-  | { type: "thinking"; content: string; latency_ms?: number }
+  | { type: "thinking"; content: string }
+  | { type: "code_delta"; text: string }
   | PlaygroundStepEvent
   | { type: "file_sync"; files: Record<string, string>; edited_lines: Record<string, number[]> }
   | { type: "summary"; text: string }
@@ -50,7 +60,7 @@ export type PlaygroundEvent =
   | { type: "error"; message: string }
   | { type: "end" };
 
-// Run coding_agent over a virtual multi-file workspace (POST /api/playground).
+// Build, change or fix a small app (POST /api/playground).
 // Stateless: the frontend keeps `files` in React state and sends it back on
 // follow-up turns or runtime Fix requests.
 export async function* streamPlayground(

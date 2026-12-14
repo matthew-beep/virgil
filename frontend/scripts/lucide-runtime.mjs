@@ -3,7 +3,7 @@
 // lucide-react v1 removed brand icons (Github, Linkedin, Twitter, ...) that models
 // frequently import, and models also misspell or invent icon names (e.g. Githib,
 // Refresh, Gear). With native ESM named imports, one missing icon crashes the
-// whole preview. previewFrame.ts rewrites static lucide-react imports to read
+// whole preview. scripts/check-playground-build.mjs rewrites static lucide-react imports to read
 // through this module's default Proxy so missing icons resolve to restored brand
 // icons, aliases, close typos, or a neutral fallback instead of throwing.
 

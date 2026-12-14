@@ -3,6 +3,7 @@
 // Writes JSON to stdout: { ok: true, kind, entry, files } | { ok: false, errors: [{ file, line, col, message }] }
 
 import * as esbuild from "esbuild";
+import { init as lexerInit, parse as lexerParse } from "es-module-lexer";
 
 const DEFAULT_ALLOWED = [
   "react",
@@ -226,7 +227,7 @@ try {
       return;
     }
 
-    const bundle = result.outputFiles?.[0]?.text || "";
+    const bundle = await rewriteLucideImports(result.outputFiles?.[0]?.text || "");
     process.stdout.write(
       JSON.stringify({
         ok: true,
@@ -249,6 +250,53 @@ try {
     }
     process.stdout.write(JSON.stringify({ ok: false, errors: errs }));
   }
+}
+
+// Static lucide-react imports in the bundle read from its default Proxy
+// (scripts/lucide-runtime.mjs), so a missing, renamed or invented icon name
+// renders a fallback instead of failing ESM linking.
+async function rewriteLucideImports(code) {
+  await lexerInit();
+  const [imports] = lexerParse(code);
+  const edits = [];
+  let idx = 0;
+  for (const imp of imports) {
+    if (imp.specifier !== "lucide-react" || imp.type !== "static") continue;
+    const rewritten = rewriteLucideImport(code.slice(imp.importStart, imp.importEnd), idx++);
+    if (rewritten != null) edits.push([imp.importStart, imp.importEnd, rewritten]);
+  }
+  let js = code;
+  for (const [s, e, rep] of edits.sort((a, b) => b[0] - a[0])) {
+    js = js.slice(0, s) + rep + js.slice(e).replace(/^;/, "");
+  }
+  return js;
+}
+
+// `import { A, B as C } from "lucide-react"` -> `import __lucide_0 from "lucide-react"; const { A, B: C } = __lucide_0;`
+// (esbuild's output only uses named and namespace imports.)
+function rewriteLucideImport(stmt, idx) {
+  const m = /^import\s*([\s\S]*?)\s*from\s*["']lucide-react["']\s*;?$/.exec(stmt.trim());
+  if (!m) return null;
+  const clause = m[1].trim();
+  const id = `__lucide_${idx}`;
+  const ns = /^\*\s*as\s+([A-Za-z_$][\w$]*)$/.exec(clause);
+  if (ns) return `import ${ns[1]} from "lucide-react";`;
+  if (/^[A-Za-z_$][\w$]*$/.test(clause)) return `import ${clause} from "lucide-react";`;
+  const named = /^(?:([A-Za-z_$][\w$]*)\s*,\s*)?\{([\s\S]*)\}$/.exec(clause);
+  if (!named) return null;
+  const decls = [];
+  if (named[1]) decls.push(`const ${named[1]} = ${id};`);
+  const bindings = [];
+  for (const part of named[2].split(",")) {
+    const item = part.trim();
+    if (!item) continue;
+    const b = /^([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(item);
+    if (!b) return null;
+    if (b[1] === "default") decls.push(`const ${b[2] || "default_"} = ${id};`);
+    else bindings.push(b[2] ? `${b[1]}: ${b[2]}` : b[1]);
+  }
+  if (bindings.length) decls.push(`const { ${bindings.join(", ")} } = ${id};`);
+  return `import ${id} from "lucide-react"; ${decls.join(" ")}`;
 }
 
 main().catch((err) => {

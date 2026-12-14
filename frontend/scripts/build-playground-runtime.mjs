@@ -3,8 +3,8 @@
 // Run by `predev` and `prebuild`, so the files always match package.json.
 // docs/specs/Playground.md §4.
 //
-// The iframe imports these by the import map in app/playground/previewFrame.ts.
-// LIBRARIES there, PLAYGROUND_LIBRARIES in backend/app/api/playground.py and the
+// The iframe imports these by the import map in lib/playground/document.mjs.
+// LIBRARIES there, PLAYGROUND_LIBRARIES in backend/app/agents/playground_pipeline.py and the
 // entries here must name the same packages.
 
 import { build } from "esbuild";

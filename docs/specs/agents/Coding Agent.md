@@ -1,88 +1,85 @@
-# Coding Agent
+# Coding Agent (Playground pipeline)
 
-Dec 10, 2026 · @Matthew Herradura
+Dec 10, 2026 · @Matthew Herradura · rewritten Dec 13, 2026
 
-Status: proposed (concept mockup in [Playground](../Playground.md) §12). Nothing is built.
-Depends on: [Agent Loop](../Agent%20Loop.md) (the loop, `Steps`, the trace), [Playground](../Playground.md) (offline runtime, CSP iframe, `previewFrame.ts`)
+Status: **built** for `/playground` (stateless, nothing saved). Replaces the Dec 10 design, a model-driven `write_file` / `edit_file` / `check_build` tool loop, which was unreliable on the local model (§1).
+Depends on: [Playground](../Playground.md) (offline runtime, CSP iframe)
 Related: [Orchestrator](../Orchestrator.md), [Pages](../Pages.md)
 
-`coding_agent` generates and iterates on frontend UIs and standalone code inside a **virtual multi-file workspace**, using a **write → check → edit** tool loop. It replaces Playground's one-shot full-file generation and full-file `Fix error` rewrites.
+The Playground turns a prompt into a small frontend app that has **already built and run** before the user sees it. The model only writes code. The server drives every step: **generate → build → run → repair**.
 
-## 1. Why a loop (and a virtual file space)
+## 1. Why not a tool loop
 
-Playground v2 sends one prompt and expects one complete `App.tsx` back. When a UI grows past ~400–500 lines, two things break:
+The first version let the model drive: it called `write_file`, `read_file`, `edit_file` and `check_build` as JSON tool calls and decided when it was done. In practice, on Qwen via llama-server:
 
-1. **Output truncation (`CUT OFF (length)`):** emitting a 1,500+ line app in one completion hits context/output limits or drifts into repetition, chopping the file mid-expression (`Unexpected token (1752:9)`).
-2. **Full-file `Fix error` rewrites:** handing the whole broken file back and asking for *"the whole corrected file"* spends 2× the context (old file in + full rewrite out), often truncating again on the fix.
+- **Code inside JSON breaks.** Whole files passed as escaped JSON strings got cut off at the step's token cap, producing invalid JSON or a tool call llama-server couldn't parse, which ended the turn early.
+- **The model stops at the wrong time.** It explained or refused in prose (e.g. when asked for a CDN) and the loop ended with no files; or it gave up after its own failed `check_build`, which also used up the harness's repair budget.
+- **"Builds" isn't "runs".** esbuild catches syntax and import errors, not `undefined is not a function`. Crashes only showed up in the iframe, and the in-browser fallback compile (blob: imports) failed in the opaque-origin sandbox on its own.
+- **Edits missed.** `read_file` returned `12: ...` numbered lines that the model copied into `old_str`; history compaction showed it `<written: N lines>` placeholders that it sometimes imitated.
 
-A small model-loop agent over a **virtual file space** fixes both without needing Docker, a shell, or Qwen Code:
+## 2. The pipeline
 
-- **Smaller writes:** the model splits data, components, and the entry shell across 2–5 small files (`data.ts`, `VramChart.tsx`, `App.tsx`), each ~100–300 lines.
-- **Surgical edits:** `edit_file` patches a broken line or applies a follow-up request in ~100 tokens instead of regenerating 30,000 tokens.
-- **Self-repair before preview:** `check_build` validates syntax, imports, and relative links across the virtual files and returns the exact error to the loop so the agent fixes it before handing the preview to the user.
+`backend/app/agents/playground_pipeline.py`, called by `POST /api/playground`.
 
-## 2. What it's for
+1. **Generate.** One streamed completion. The model writes plain text: a one-sentence summary, then each file as a `### path` header and a fenced code block (or search/replace blocks for changes, §3). Follow-ups include the current files; nothing else is kept between requests.
+   - **Cut off** (`finish_reason == "length"`): the server asks it to continue from exactly where it stopped, up to 2 times, and joins the parts (`join_continuation` drops repeated lines and reopened fences).
+   - **No files** (it answered in prose): one nudge, "write the files now".
+2. **Apply.** Whole files are written; search/replace edits are applied. When a reply switches the app between React and plain HTML, the old entry files are deleted. Failed edits become the problem for the next repair, which asks for the whole file.
+3. **Build.** `frontend/scripts/check-playground-build.mjs`: esbuild over the virtual files, only the offered packages allowed, then static `lucide-react` imports rewritten to read from the runtime's Proxy (unknown icon names render a fallback). Returns `file:line:col` errors, or the final bundle.
+4. **Run.** `frontend/scripts/run-playground.mjs`: headless Chromium (Playwright) loads the bundle in the same document, CSP and runtime the iframe uses (`frontend/lib/playground/document.mjs`), and reports uncaught errors, CSP blocks, and whether anything rendered into `#root`. About 0.8 s.
+5. **Repair.** On a build or run failure: a fresh prompt with the app's purpose, the current files (the ones the error names first, as many as fit the context), and the error. The model answers with search/replace blocks or whole files; then back to step 3. At most **3 repairs**.
 
-| Request | Typical path |
+The turn ends with `done`: `build_ok`, `run_ok`, the files, the checked `bundle` (only if it built and ran), and `problem` (why not, if it didn't). If the checker itself can't run (no Node, no Chromium, missing runtime files) the pipeline stops with `infra: true` instead of asking the model to fix it.
+
+**Fix error** (a crash after interaction in the live iframe) sends the error and the files; the pipeline goes straight to step 5.
+
+## 3. Formats
+
+Files:
+
+````
+### App.tsx
+```tsx
+export default function App() { ... }
+```
+````
+
+Edits:
+
+```
+### App.tsx
+<<<<<<< SEARCH
+  const [count, setCount] = useState(0);
+=======
+  const [count, setCount] = useState(10);
+>>>>>>> REPLACE
+```
+
+`backend/app/agents/file_blocks.py` parses both. Headers may also be `## \`App.tsx\``, `**App.tsx**` or `File: App.tsx`; a lone unlabeled block goes to the default file for its language. SEARCH matches exactly first, then with `N: ` line-number prefixes removed, then line by line ignoring indentation (the replacement is re-indented to fit). A SEARCH that matches zero or several places fails.
+
+## 4. Events (SSE)
+
+| Event | When |
 |---|---|
-| "Build an interactive VRAM calculator comparing Qwen3.6 and Qwen4" | `write_file(data.ts)` → `write_file(VramChart.tsx)` → `write_file(App.tsx)` → `check_build()` → done |
-| *(Follow-up)* "Add a 64k context preset and highlight the 16 GB line" | `list_files()` → `read_file(data.ts)` → `edit_file(data.ts)` → `edit_file(VramChart.tsx)` → `check_build()` → done |
-| *(Compile error in `VramChart.tsx:84`)* | `read_file(VramChart.tsx, 70, 98)` → `edit_file(VramChart.tsx)` → `check_build()` → done |
-| *(Runtime crash reported from iframe)* | User clicks **Fix error** (or auto-fix pass) → `read_file` around stack line → `edit_file` → `check_build()` |
+| `code_delta` `{text}` | The model's reply as it streams (the UI shows the tail in the preview pane) |
+| `thinking` `{content}` | Thinking text, when Think is on |
+| `step` `{op, target, ok, meta, errors?}` | Each finished step: `generate`, `continue`, `repair`, `write`, `edit`, `delete`, `build`, `run` |
+| `file_sync` `{files, edited_lines}` | After files change |
+| `summary` `{text}` | The model's one-sentence summary |
+| `done` | Always last (fields in §2) |
 
-Not for: shell commands, arbitrary `npm install`, backend services, or editing git repositories. Those belong to a later containerized workspace runner (e.g. a locked-down Qwen Code sidecar, §6).
+## 5. Workspace limits
 
-## 3. Virtual file space
+Relative paths only (no `..`, no leading `/`); at most 12 files, 60 KB per file, 200 KB in all. Entry: `App.tsx` (React), else `index.html`, `*.svg`, `*.md`.
 
-A workspace is a flat map of relative paths to UTF-8 text: `dict[str, str]` (in-memory per session in `/playground`; persisted as JSONB on `artifacts` in Playground v3).
+## 6. Testing
 
-**Conventions and caps:**
-- Entry file is `App.tsx` (for React), `index.html` (for plain HTML), `graphic.svg`, or `doc.md`.
-- Relative paths only (`data.ts`, `components/Chart.tsx`); no `..`, no leading `/`.
-- Soft caps to keep local-model context predictable: **max 12 files**, **max 60 KB per file**, **max 200 KB total**.
+- `backend/tests/test_file_blocks.py`: parsing, continuation joins, edit matching.
+- `backend/tests/test_playground_pipeline.py`: the pipeline with a scripted model and the real build and run checks (skipped without Node).
+- `backend/scripts/playground_eval.py`: fixed prompts against the real model (counter, dashboard, multi-file kanban, lucide-heavy settings page, CDN request, plain-HTML game, follow-up edit, runtime fix). Dec 13, 2026: 9/9 ended in a working preview, 2 needing one repair.
 
-**Bundling into the existing CSP iframe:**
-Playground v2 already runs `sucrase` + `es-module-lexer` in the browser and loads libraries from `/playground-runtime/` via an import map. To support relative imports (`./data`, `./components/Chart`) across virtual files without a server-side build step:
+## 7. Requirements and later
 
-- Compile each `.ts`/`.tsx`/`.js`/`.jsx` file with `sucrase` in dependency order (or create one `blob:` URL per compiled file and register each relative specifier in the iframe's `<script type="importmap">`, rewritten to canonical virtual paths like `virgil://data.ts` or `/__vfs__/data.ts`).
-- Keep the exact same `sandbox="allow-scripts allow-modals allow-forms"` and `connect-src 'none'` CSP.
-- External package rules stay identical: only the bundled runtime (`react`, `lucide-react`, `recharts`) is allowed; `.css` imports are stripped; unknown packages return a clear error to `check_build`.
-
-## 4. Tools
-
-| Tool | Arguments | Returns | Notes |
-|---|---|---|---|
-| `list_files` | *(none)* | List of `{ path, lines, bytes }` | Cheap orientation; always included in the system/state header so the model rarely has to call it |
-| `read_file` | `path`, `start_line?`, `end_line?` | Numbered lines (`12: ...`), capped at 200 lines per call | Lets the model inspect only the region around an error |
-| `write_file` | `path`, `content` | `{ ok, path, lines }` | Creates or replaces a file. Encouraged for initial creation and small modules |
-| `edit_file` | `path`, `old_str`, `new_str` | `{ ok, path, lines_added, lines_removed }` or `"old_str not found / not unique"` | Surgical search-and-replace. Preferred for all fixes and follow-up edits |
-| `delete_file` | `path` | `{ ok, path }` | Removes an unused file |
-| `check_build` | *(none)* | `{ ok: true, files }` or `{ ok: false, errors: [{ file, line, col, message }] }` | Runs syntax + import + relative-link validation across all virtual files |
-
-### Context hygiene (important for 16k–64k local models)
-
-A multi-step tool loop can fill a 16k window quickly if old file bodies stay verbatim in the message history:
-- **Workspace state is the source of truth.** The prompt header carries the live file tree (`App.tsx (142 lines)`, `data.ts (68 lines)`, `VramChart.tsx (118 lines)`).
-- **Compact older tool calls:** once a `write_file` or `read_file` is more than 2 steps old, replace its body in the loop's history with a one-line receipt (`write_file data.ts → ok (68 lines)`). The model can always call `read_file` again if it needs exact lines.
-- **Step cap:** `max_steps = 10` for initial builds (enough for 3–5 files + check + 1–2 fixes); `max_steps = 6` for follow-up edits and fixes.
-
-## 5. The agent loop & auto-repair
-
-1. **Plan & write:** the model creates the needed files (1 file for small widgets, 2–5 files for larger apps).
-2. **Check:** the model calls `check_build` (and if it finishes without calling it, the harness runs `check_build` automatically before accepting completion).
-3. **Auto-repair:** if `check_build` fails, the harness feeds the structured error back into the loop (up to **2 automatic repair attempts**), instructing the model to use `read_file` + `edit_file` rather than rewriting the whole file.
-4. **Runtime errors from the iframe:** when the preview renders and `postMessage` reports a runtime crash (e.g., undefined property or Recharts error), the user can click **Fix error** (or opt into 1 automatic runtime-fix pass), which starts a short follow-up turn with the error message and the existing file space intact.
-5. **Streaming to the UI:** instead of dumping raw tokens into a single `<pre>`, the backend streams structured agent events (`step_start`, `file_write`, `file_edit`, `build_check`, `thinking`, `done`) so Playground can update file tabs live and show a compact step trace.
-
-## 6. Safety & later upgrade path
-
-- **No shell, no filesystem access, no network.** Everything stays inside the virtual file map and Playground's opaque-origin CSP iframe.
-- **If full-stack / `npm` / bash is ever needed later:** the same `list_files` / `read_file` / `write_file` / `edit_file` / `check_build` surface (or a delegated Qwen Code sidecar) can sit behind a single locked-down Docker container (`--cap-drop=ALL`, non-root, pre-baked `node_modules`, no internet egress, no host Docker socket) that runs `vite build` and returns a single HTML/JS bundle to the exact same iframe.
-
-## 7. Build order and exit check
-
-1. **Virtual multi-file compiler in `previewFrame.ts`:** compile a `Record<string, string>` file map with `sucrase` + `es-module-lexer` and resolve relative imports via per-file blob URLs in the iframe's import map. Test offline in headless Chrome with a 3-file React app.
-2. **Backend `check_build` + virtual workspace tools:** implement the 6 tools in `backend/app/tools/workspace.py` (with a lightweight JS/TS syntax & import validator, or delegating the check to a small Node/esbuild helper).
-3. **Streaming `coding_agent` endpoint for `/playground`:** replace one-shot `/api/playground` (or add `/api/playground/run`) with the model loop emitting structured step/file events and accepting an existing `files` map for follow-up edits.
-4. **Refined Playground UI:** build the Preview-first layout, file tabs, compact agent step trace, and iterative follow-up composer ([Playground](../Playground.md) §12).
-5. **Exit check:** replay prompts that previously hit `CUT OFF (length)` or failed on `Fix error` — verify they split cleanly, self-repair compile errors via `edit_file`, and apply follow-up edits in under ~500 generated tokens.
+- Node, the frontend's `node_modules` (esbuild, es-module-lexer, playwright) and Playwright's Chromium (`npx playwright install --only-shell chromium`) on the machine running the backend. Deploying on central needs these in the backend's image, or a separate check service.
+- Each run check launches a browser (~0.5 s of the 0.8 s). A long-lived browser would make it faster if that ever matters.
+- Saved, versioned artifacts and use from chat are [Playground](../Playground.md) §13 (v3).

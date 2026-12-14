@@ -1,9 +1,10 @@
-"""POST /api/playground — run coding_agent over a virtual multi-file workspace.
+"""POST /api/playground — build, change or fix a small frontend app.
 
 Stateless: the frontend holds `files: dict[str, str]` in React state and sends
-it along on follow-up prompts or runtime Fix requests. The agent runs a
-write -> check_build -> edit_file loop and streams structured SSE events
-(`thinking`, `step`, `file_sync`, `summary`, `done` or `error`, then `end`).
+it along on follow-up prompts or runtime Fix requests. The pipeline
+(app/agents/playground_pipeline.py) runs generate -> build -> run -> repair and
+streams its events (`thinking`, `code_delta`, `step`, `file_sync`, `summary`,
+`done` or `error`, then `end`).
 """
 
 import logging
@@ -15,7 +16,7 @@ from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.agents.coding import run_coding_agent
+from app.agents.playground_pipeline import run_playground
 from app.auth import CurrentUserId
 from app.events import emit_sse, error_event
 
@@ -48,7 +49,7 @@ async def _events(body: PlaygroundRequest) -> AsyncIterator[str]:
         yield emit_sse(None, {"type": "end"})
         return
     try:
-        async for event in run_coding_agent(
+        async for event in run_playground(
             body.prompt.strip(),
             files=body.files,
             think=body.think,
@@ -56,7 +57,7 @@ async def _events(body: PlaygroundRequest) -> AsyncIterator[str]:
         ):
             yield emit_sse(None, event)
     except (openai.APIError, httpx.HTTPError) as exc:
-        logger.warning("playground coding_agent failed: %s", exc)
+        logger.warning("playground pipeline failed: %s", exc)
         yield emit_sse(None, error_event(_describe(exc)))
     yield emit_sse(None, {"type": "end"})
 
