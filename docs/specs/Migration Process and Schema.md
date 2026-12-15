@@ -83,6 +83,7 @@ Defined in `backend/app/models.py`. The current tables (diagram, columns, DDL) a
 | 1a | `messages.stopped BOOLEAN NOT NULL DEFAULT false` — moved up from 1b so a stopped reply is kept (Conversations and Chat §3.2) | Instant (constant default) |
 | 1b | `jobs` table; `conversations.active_job_id UUID` (nullable FK) | New table; nullable column is instant |
 | 1b | `conversations.summary`, `summarized_up_to_id`, `last_summarized_at`; `messages.truncated BOOLEAN NOT NULL DEFAULT false` | Nullable columns and a constant default, instant |
+| Dec 14, 2026 | `messages.stats JSONB` (nullable): a finished reply's `done` event without `type` (`ReplyStats`), so its details survive a reload. Null for user messages, cut-short replies and replies saved before it (revision `9acf77959201`) | Nullable column, instant |
 | 2 | Document tables, `pg_search` BM25 index | New tables; index SQL hand-written |
 | 6 | `devices`, `sessions`; row-level security policies | New tables; policies hand-written |
 

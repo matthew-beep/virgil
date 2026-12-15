@@ -116,6 +116,10 @@ class Message(Base):
     # True when the reply ran out of room in the context window
     # (finish_reason "length") and `content` is partial. Always false for user messages.
     truncated: Mapped[bool] = mapped_column(server_default=text("false"))
+    # On a reply: the stream's `done` event (timings, tokens, context use), for
+    # the reply's details after a reload. Null for user messages, replies cut
+    # short (they never got a `done`) and replies saved before this column.
+    stats: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     conversation: Mapped[Conversation] = relationship(back_populates="messages", lazy="raise")

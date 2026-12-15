@@ -947,6 +947,43 @@
           }
         }
       }
+    },
+    "/api/playground": {
+      "post": {
+        "tags": [
+          "playground"
+        ],
+        "summary": "Playground",
+        "operationId": "playground_api_playground_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaygroundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The agent's events as SSE",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1543,6 +1580,16 @@
             "type": "boolean",
             "title": "Truncated"
           },
+          "stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplyStats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -1609,6 +1656,93 @@
         ],
         "title": "ModelInfo",
         "description": "What llama-server is serving. Both null if it's down or still loading."
+      },
+      "PlaygroundRequest": {
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "maxLength": 20000,
+            "title": "Prompt",
+            "default": ""
+          },
+          "think": {
+            "type": "boolean",
+            "title": "Think",
+            "default": false
+          },
+          "files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Files"
+          },
+          "fix_error": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fix Error"
+          }
+        },
+        "type": "object",
+        "title": "PlaygroundRequest"
+      },
+      "ReplyStats": {
+        "properties": {
+          "finish_reason": {
+            "type": "string",
+            "title": "Finish Reason"
+          },
+          "ctx_used": {
+            "type": "integer",
+            "title": "Ctx Used"
+          },
+          "ctx_max": {
+            "type": "integer",
+            "title": "Ctx Max"
+          },
+          "ttft_ms": {
+            "type": "integer",
+            "title": "Ttft Ms"
+          },
+          "total_ms": {
+            "type": "integer",
+            "title": "Total Ms"
+          },
+          "decision_ms": {
+            "type": "integer",
+            "title": "Decision Ms"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens"
+          },
+          "prompt_per_sec": {
+            "type": "number",
+            "title": "Prompt Per Sec"
+          },
+          "gen_tokens": {
+            "type": "integer",
+            "title": "Gen Tokens"
+          },
+          "gen_per_sec": {
+            "type": "number",
+            "title": "Gen Per Sec"
+          },
+          "dropped_messages": {
+            "type": "integer",
+            "title": "Dropped Messages"
+          }
+        },
+        "type": "object",
+        "title": "ReplyStats",
+        "description": "A reply's stats: what the `done` event carries (app/events.py DoneEvent),\nalso saved on the reply. From llama-server's `timings` block; any field can\nbe missing if the server didn't report it."
       },
       "Stage": {
         "properties": {
@@ -2380,11 +2514,6 @@
       },
       "DoneEvent": {
         "properties": {
-          "type": {
-            "const": "done",
-            "title": "Type",
-            "type": "string"
-          },
           "finish_reason": {
             "title": "Finish Reason",
             "type": "string"
@@ -2428,6 +2557,11 @@
           "dropped_messages": {
             "title": "Dropped Messages",
             "type": "integer"
+          },
+          "type": {
+            "const": "done",
+            "title": "Type",
+            "type": "string"
           }
         },
         "required": [

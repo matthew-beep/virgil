@@ -297,6 +297,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/playground": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Playground */
+        post: operations["playground_api_playground_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -567,6 +584,7 @@ export interface components {
             stopped: boolean;
             /** Truncated */
             truncated: boolean;
+            stats?: components["schemas"]["ReplyStats"] | null;
             /**
              * Created At
              * Format: date-time
@@ -592,6 +610,55 @@ export interface components {
             name: string | null;
             /** Ctx Max */
             ctx_max: number | null;
+        };
+        /** PlaygroundRequest */
+        PlaygroundRequest: {
+            /**
+             * Prompt
+             * @default
+             */
+            prompt: string;
+            /**
+             * Think
+             * @default false
+             */
+            think: boolean;
+            /** Files */
+            files?: {
+                [key: string]: string;
+            };
+            /** Fix Error */
+            fix_error?: string | null;
+        };
+        /**
+         * ReplyStats
+         * @description A reply's stats: what the `done` event carries (app/events.py DoneEvent),
+         *     also saved on the reply. From llama-server's `timings` block; any field can
+         *     be missing if the server didn't report it.
+         */
+        ReplyStats: {
+            /** Finish Reason */
+            finish_reason?: string;
+            /** Ctx Used */
+            ctx_used?: number;
+            /** Ctx Max */
+            ctx_max?: number;
+            /** Ttft Ms */
+            ttft_ms?: number;
+            /** Total Ms */
+            total_ms?: number;
+            /** Decision Ms */
+            decision_ms?: number;
+            /** Prompt Tokens */
+            prompt_tokens?: number;
+            /** Prompt Per Sec */
+            prompt_per_sec?: number;
+            /** Gen Tokens */
+            gen_tokens?: number;
+            /** Gen Per Sec */
+            gen_per_sec?: number;
+            /** Dropped Messages */
+            dropped_messages?: number;
         };
         /**
          * Stage
@@ -878,11 +945,6 @@ export interface components {
         };
         /** DoneEvent */
         DoneEvent: {
-            /**
-             * Type
-             * @constant
-             */
-            type: "done";
             /** Finish Reason */
             finish_reason?: string;
             /** Ctx Used */
@@ -905,6 +967,11 @@ export interface components {
             gen_per_sec?: number;
             /** Dropped Messages */
             dropped_messages?: number;
+            /**
+             * Type
+             * @constant
+             */
+            type: "done";
         };
         /** EndEvent */
         EndEvent: {
@@ -1673,6 +1740,39 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Monitor messages as SSE */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    playground_api_playground_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaygroundRequest"];
+            };
+        };
+        responses: {
+            /** @description The agent's events as SSE */
             200: {
                 headers: {
                     [name: string]: unknown;

@@ -12,7 +12,7 @@ in `events.py`; the script adds them to the spec.
 """
 
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, TypedDict
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
@@ -142,6 +142,26 @@ class DecisionOut(BaseModel):
     latency_ms: int
 
 
+class ReplyStats(TypedDict, total=False):
+    """A reply's stats: what the `done` event carries (app/events.py DoneEvent),
+    also saved on the reply. From llama-server's `timings` block; any field can
+    be missing if the server didn't report it."""
+
+    finish_reason: str  # "stop" = natural end, "length" = ran out of context
+    ctx_used: int  # tokens now occupying the context window (history + reply)
+    ctx_max: int  # the server's context size (-c)
+    ttft_ms: int  # request start -> first thinking/token chunk
+    total_ms: int  # the reply call only; the decision call is decision_ms
+    decision_ms: int  # the turn's decision call. Absent if it failed
+    prompt_tokens: int  # prompt tokens actually processed (cache hits excluded)
+    prompt_per_sec: float
+    gen_tokens: int
+    gen_per_sec: float
+    # Oldest messages left out of the prompt because summarizing failed. Absent
+    # when none were.
+    dropped_messages: int
+
+
 class MessageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -151,6 +171,9 @@ class MessageOut(BaseModel):
     model: str | None
     stopped: bool
     truncated: bool
+    # On a reply that finished: the `done` event it ended with, so its details
+    # survive a reload. Null otherwise.
+    stats: ReplyStats | None = None
     created_at: datetime
     # On a user message: its images, without the image itself (GET
     # /api/attachments/{id}). Loaded by GET /api/conversations/{id}.
