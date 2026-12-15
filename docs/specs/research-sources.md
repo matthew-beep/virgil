@@ -1,0 +1,237 @@
+# Virgil research agent: sources layer handoff
+
+Dec 14, 2026 · @Matthew Herradura
+
+## Goal and scope
+
+Build the source layer of Virgil's research agent: pinned tools that pull Reddit posts and comments, TikTok transcripts and YouTube transcripts and comments, each returned as one normalized Evidence record, with every paid or rate-limited call logged and budgeted. The first use case is basketball shoe research. The layer is generic, though: the planner, extraction and synthesis stages come later and consume Evidence.
+
+The work has two milestones and a hard checkpoint between them:
+
+1. **Spike.** A standalone script inspects the Monid endpoints we plan to pin, makes one real run of each, and saves the inputs and outputs to JSON.
+2. **Checkpoint.** Matthew reviews the captured schemas and outputs before any adapter is written. Several facts about the API are still unverified (see Monid API reference).
+3. **Source layer.** The Monid client, `provider_calls` ledger, budget gate, pinned tools and per-endpoint adapters, all built against the captured outputs.
+
+## Context: Virgil today
+
+The repo is `matthew-beep/virgil`, a rebuild on FastAPI, PostgreSQL + ParadeDB, Qdrant, Redis, Celery and Next.js, with llama-server (llama.cpp) for inference. Read the repo's own CLAUDE.md and docs before writing code; where they disagree with this section, the repo wins.
+
+What the source layer plugs into:
+
+- **Tool registry.** Tools auto-register through a decorator and a directory scan of the tools package. Every `Tool` declares `mutating` and `provenance`. Source tools are read-only (`mutating = False`); provenance marks their output as external, untrusted content.
+- **Jobs.** `app/jobs.py` runs jobs with an SSE stream, cancel, deadline and an `events` log. A `decision_log` table records one row per step. A research run will be a job; this layer only needs a `job_id` to tag calls with.
+- **Existing web stack.** SearXNG and Crawl4AI already run as services. They handle discovery and articles and are not part of this handoff.
+- **Trust rule from the file architecture.** Fetched content is untrusted input. Tools return data only; nothing in a post, comment or transcript is ever treated as an instruction.
+
+Sourcing plan this layer serves: SearXNG finds URLs, yt-dlp pulls YouTube captions locally, and Monid's free social API covers Reddit and TikTok. Reddit's own API closed to new apps on October 31, 2026, so Monid is the sanctioned route there.
+
+## Monid API reference
+
+Base URL `https://api.monid.ai`, Bearer auth with a workspace key (`monid_live_...`), read from the `MONID_API_KEY` env var. Facts below come from Monid's docs ([API overview](https://monid.ai/docs/api/overview), [start a run](https://monid.ai/docs/api-reference/runs/start-an-endpoint-run.md)) unless marked unverified.
+
+| Call | What it does |
+| --- | --- |
+| `POST /v1/discover` | Natural-language endpoint search. Free. Not used at runtime. |
+| `POST /v1/inspect` | Schemas, pricing notes and docs for one provider + endpoint. Free. |
+| `POST /v1/run` | Runs an endpoint. Body: `provider`, `endpoint`, `input` (`body`, `queryParams`, `pathParams`), `maxCost`, `tag`. |
+| `GET /v1/runs/:runId` | Run status and result; poll after a 202. |
+| `POST /v1/runs/:runId/stop` | Stops a queued or running run. |
+| `GET /v1/usage` | Run count and billed cost by day, provider and endpoint. |
+| `GET /v1/wallet/balance` | Current balance. |
+
+**Run behavior (documented):**
+
+- Statuses: `READY`, `RUNNING`, `STOPPING`, `COMPLETED`, `FAILED`, `BLOCKED`, `STOPPED`, `TIMED_OUT`.
+- `COMPLETED` only means the provider answered. It can wrap a provider 404, 429 or 500, so always check `providerResponse.httpStatus` and `output`.
+- `maxCost: 0` allows only free runs. An estimate above `maxCost` returns 400 `MAX_COST_EXCEEDED` and charges nothing. `BLOCKED` is different: it comes from workspace budget and run-cap controls.
+- 429 means rate limited: wait `Retry-After` seconds. 402 means low wallet balance. 408 `TIMED_OUT` is not charged.
+- `idempotency-key` header: a repeated key returns the original run with no new charge. Keys are per workspace and last 7 days.
+- `tag` is free text, 1–128 printable ASCII characters, set at creation.
+- `output` is not normalized; it follows each provider's own schema.
+- There is no endpoint for free-tier allowance remaining. Usage only reports billed runs.
+
+**Free Social API ($0, launched December 7, 2026):**
+
+- Reddit: `/free/reddit/search`, `subreddit-posts`, `post`, `comments`, `user`
+- TikTok: `/free/tiktok/search`, `profile`, `videos`, `video`, `comments`, `transcript`
+- YouTube: `/free/youtube/search`, `video`, `transcript`, `comments`, `channel`, `channel-videos`
+- Published limits: 50 social calls per hour and 200 per day across all three platforms, 300 per day across all free tools, reset at 00:00 UTC (4pm Pacific). Empty results don't count. Free endpoints are throttled when over the limit, not billed.
+
+**Unverified (from a Gemini summary; the spike must confirm):**
+
+- Provider slug `sft` for the free endpoints
+- Comment caps: 25 per call on Reddit, 20 on TikTok and YouTube
+- Free `sft` runs are synchronous and take 3–7 seconds
+- Whether `inspect` shows output shapes (the docs list only input schemas)
+
+## Milestone 1: spike script
+
+A standalone script, `scripts/spikes/monid_spike.py`, captures real inputs and outputs for the 11 endpoints we plan to pin. It spends about 15 free calls and nothing else. It imports nothing from the app, so it can run before any app code changes.
+
+Endpoints to pin:
+
+| Platform | Endpoints |
+| --- | --- |
+| Reddit | `search`, `post`, `comments` |
+| TikTok | `search`, `video`, `transcript`, `comments` |
+| YouTube | `search`, `video`, `transcript`, `comments` |
+
+What the script does:
+
+1. Calls `discover` once with "free reddit tiktok youtube social" to confirm the provider slug, and saves the result.
+2. Calls `inspect` on each of the 11 endpoints and saves each response.
+3. Runs the three `search` endpoints with the query "best outdoor basketball shoes".
+4. Picks one result per platform for the detail endpoints. It looks for an ID or URL field in the search output; if it can't find one, it reads IDs from a `--ids` JSON file instead of guessing.
+5. Runs each detail endpoint once.
+6. Writes a `SUMMARY.md` (see below).
+
+Rules for every run call:
+
+- `maxCost: 0`, `tag: "spike"`, and an `idempotency-key` of sha256(provider + endpoint + canonical input JSON). Re-running the script must not spend new calls.
+- Run calls go one at a time, at least 2 seconds apart. On a 429, honor `Retry-After` once, then stop and report.
+- Handle a 202 by polling `GET /v1/runs/:runId` every 2 seconds for up to 60 seconds.
+- Record wall-clock latency, HTTP status, run `status`, `providerResponse.httpStatus` and `billing` for each run.
+- Hard stop after 20 run calls, whatever happens.
+- The API key never appears in output files or logs.
+
+Output goes to `scripts/spikes/out/monid/` (git-ignored): `discover.json`, `<platform>_<endpoint>.inspect.json` and `<platform>_<endpoint>.run.json`. `SUMMARY.md` gives, per endpoint:
+
+- the input fields and which are required
+- the top-level output keys, plus the item keys for list outputs
+- the item count returned and whether there is a pagination cursor
+- sort or limit parameters available (especially for comments)
+- latency, sync or async, and cost
+- for comments: the count returned and any cap
+- for transcripts: whether timestamps are included, and the length in characters
+
+The summary ends with a list of every unverified claim from the API reference, each marked confirmed, wrong or still unknown. **Stop after this milestone** and ask Matthew to review `SUMMARY.md`.
+
+## Milestone 2: source layer
+
+Six pieces, built in this order. Each is small and testable without the network. Follow the repo's existing layout and naming; the module names below are suggestions.
+
+### 1. Monid client
+
+An async client (httpx) with `run(provider, endpoint, input, *, max_cost=0, tag, idempotency_key)` and `get_run(run_id)`. It polls 202 runs internally, with the same limits as the spike. It maps every outcome to a typed result or exception:
+
+| Condition | Result |
+| --- | --- |
+| `COMPLETED` + provider 2xx | `RunResult` (output, cost, latency, run\_id) |
+| `COMPLETED` + provider 404 or empty output | `RunResult` with `empty=True` |
+| `COMPLETED` + provider 429 or 5xx | `ProviderError(http_status)` |
+| HTTP 429 | `RateLimited(retry_after)` |
+| 400 `MAX_COST_EXCEEDED` | `CostCeilingExceeded` |
+| `BLOCKED` | `BudgetBlocked(reason)` |
+| 402 | `WalletEmpty` |
+| 408, `FAILED`, 5xx | `MonidUnavailable` |
+
+### 2. `provider_calls` ledger
+
+A Postgres table, one row per attempted external call, cache hits included. Columns: `id`, `provider`, `endpoint`, `input_hash`, `job_id` (nullable), `run_id`, `status`, `provider_http_status`, `cost_micro_usd`, `cache_hit`, `result_count`, `latency_ms`, `error`, `created_at`. Add a migration the way the repo does. Free-quota counts are derived from this table, since Monid exposes no allowance-remaining endpoint.
+
+### 3. Cache
+
+A Postgres table keyed by `(provider, endpoint, input_hash)`, storing the raw output with an expiry. TTLs: search 24 hours; post, comments and video metadata 7 days; transcripts 30 days. A cache hit writes a ledger row with `cache_hit = true` and spends nothing.
+
+### 4. Budget gate
+
+Checked before every non-cached call:
+
+- **Free social quota:** counts non-cache, non-empty free calls in the last rolling hour and since 00:00 UTC. Stop at 45 per hour and 190 per day, leaving headroom for manual use. Make the limits configurable.
+- **Per-job cap:** default 80 calls per job.
+- **Paid spend:** `maxCost` is always 0 unless the job passes an explicit paid budget in USD. Nothing in this milestone sets one.
+
+When a limit is hit, the tool returns a structured `quota_exhausted` result with the reset time; it never raises into the orchestrator. The agent can then synthesize from what it already has.
+
+### 5. Evidence model and adapters
+
+One Pydantic `Evidence` model that every source maps into:
+
+- `platform` (reddit, tiktok, youtube) and `kind` (post, comment, transcript, video\_meta)
+- `external_id`, `url`, `parent_id` (a comment's post, a transcript's video)
+- `author`, `title`, `text`, `published_at`
+- `engagement`: score, likes, views and comment count, each optional
+- `segments`: optional timestamped transcript pieces
+- `sponsored_signals`: list of strings
+- `provider`, `run_id`, `fetched_at`
+
+One adapter per endpoint: a pure function from raw `output` to `list[Evidence]`, written against the spike's captured JSON. Copy those files into the test fixtures. A small pure function `detect_sponsored(text, description)` fills `sponsored_signals`: #ad, #sponsored, "paid partnership", discount codes ("use code", "code X for"), and affiliate or shortened links such as amzn.to.
+
+### 6. Pinned tools
+
+Registered through the normal decorator, `mutating = False`, provenance marked external and untrusted:
+
+| Tool | Calls | Returns |
+| --- | --- | --- |
+| `reddit_search(query, sort, time_range)` | search | posts |
+| `reddit_thread(post_id_or_url, comment_limit)` | post + comments | post + top comments |
+| `tiktok_search(query)` | search | video metadata |
+| `tiktok_video(video_id_or_url)` | video + transcript | metadata + transcript |
+| `tiktok_comments(video_id_or_url)` | comments | comments |
+| `youtube_search(query)` | search | video metadata |
+| `youtube_video(video_id_or_url)` | video + transcript | metadata + transcript |
+| `youtube_comments(video_id_or_url)` | comments | comments |
+
+Every tool goes through cache, then gate, then client, then adapter, and writes its ledger row. Each takes `job_id` from the execution context and sends it as the Monid `tag`. Tool calls emit the same `tool.call` events as other tools, so they appear in the job view for free. Input field names come from the spike, not from this doc.
+
+## Non-goals
+
+These are deliberately left for later handoffs:
+
+- The research planner, claim extraction, aggregation and the comparison page
+- yt-dlp captions and local Whisper transcription. The tool interface should let a YouTube or TikTok transcript come from a local source later without callers changing.
+- SearXNG discovery and Crawl4AI articles, which already exist
+- Runtime `discover` calls or letting the agent pick Monid endpoints itself
+- Any paid Monid endpoint, paid budget UI, or wallet top-up
+- The Monid MCP server, CLI or skill: the HTTP API only
+- Monid webhooks, since central isn't reachable from the public internet
+
+## Acceptance criteria and tests
+
+Tests follow the repo's TDD approach: pure logic is tested directly, and the network is mocked at the client boundary. No test may call Monid.
+
+**Milestone 1 is done when:**
+
+- [ ] One run of the spike produces every inspect and run file plus `SUMMARY.md`, using 20 or fewer run calls
+- [ ] A second run spends no new free calls (idempotency keys work)
+- [ ] `SUMMARY.md` marks each unverified claim confirmed, wrong or unknown
+- [ ] No API key appears in any output file
+
+**Milestone 2 is done when:**
+
+- [ ] Client tests cover every row of the outcome table, using recorded responses
+- [ ] Gate tests cover the hourly and daily free limits, the UTC-midnight reset, the per-job cap, and that cache hits and empty results don't count
+- [ ] Each adapter has a fixture test built from spike output, and returns valid `Evidence` for every item
+- [ ] `detect_sponsored` has table-driven tests, including negatives
+- [ ] A cache hit costs zero Monid calls and still writes a ledger row
+- [ ] Every tool writes exactly one ledger row per call
+- [ ] With the gate exhausted, a tool returns `quota_exhausted` instead of raising
+- [ ] One manual end-to-end check: `reddit_thread` on a real r/BBallShoes thread returns a post and its comments as `Evidence`, with ledger rows tagged by job ID
+
+## Open questions
+
+- Do the free comment endpoints take a sort parameter, and do they paginate past the reported caps of 20–25?
+- Is any free endpoint asynchronous?
+- Does the TikTok transcript come back for most videos, or often empty?
+- Should Evidence be persisted in its own table now, or only once extraction exists? The default is a model only, no table.
+- Where should job context come from when a tool runs outside a job, such as in a plain chat turn? The default is `job_id = null` and the tag `chat`.
+
+## Claude Code prompt
+
+Export this doc as Markdown to `docs/specs/research-sources.md` in the repo, set `MONID_API_KEY` in your local env, then paste:
+
+```markdown
+Read docs/specs/research-sources.md. It specs the source layer for Virgil's research agent: pinned Monid tools for Reddit, TikTok and YouTube, a provider_calls ledger, a cache, a budget gate, and adapters into one Evidence model.
+
+Before writing code, read CLAUDE.md and the repo's existing tool registry, jobs module and migrations, so new code follows their conventions. If the repo contradicts the spec's Context section, the repo wins; tell me where.
+
+Do Milestone 1 only:
+1. Write scripts/spikes/monid_spike.py exactly as specced. It must not import app code. Add scripts/spikes/out/ to .gitignore.
+2. Show me the script and wait for my go-ahead before running it. It calls a live API.
+3. After I say go, run it once, then run it again to confirm the second run spends no new calls.
+4. Show me SUMMARY.md, including the confirmed/wrong/unknown list for the unverified claims.
+
+Then stop. Do not start Milestone 2 until I've reviewed the summary. Rules throughout: maxCost 0 on every run, never log or write the API key, and stop on a second 429 instead of retrying.
+```
+
+After the review, start Milestone 2 with: "Milestone 1 reviewed. Corrections: \<notes>. Start Milestone 2, one piece at a time in the spec's order, with tests first for each piece. Stop after the client and ledger for a check-in."
