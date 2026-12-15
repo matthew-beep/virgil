@@ -29,7 +29,9 @@ function IssueLink({ event, className, children }: { event: EventOut; className:
 
 // Home's issues tile (board G8): what went wrong in the last week. What needs
 // a look gets a row each; what Virgil carried on from is a quiet line each.
-export default function HomeIssues({ feed, turns }: { feed: MonitorFeed; turns: Turn[] }) {
+// `turnsPending`: the turns haven't loaded yet. Until they have, an error whose
+// turn went on to finish would count as needing a look, so wait for both.
+export default function HomeIssues({ feed, turns, turnsPending }: { feed: MonitorFeed; turns: Turn[]; turnsPending: boolean }) {
   // Fixed while Home is open, so the query key holds still.
   const [since] = useState(() => new Date(Date.now() - DAYS * 86_400_000).toISOString());
   const query = useIssues(since);
@@ -54,6 +56,7 @@ export default function HomeIssues({ feed, turns }: { feed: MonitorFeed; turns: 
     void refetch();
   }, [signature, refetch]);
 
+  const pending = query.isPending || turnsPending;
   const issues = useMemo(() => groupIssues(query.data?.events ?? [], turns), [query.data, turns]);
   const { title, sub } = headline(issues);
   const hidden = [issues.look, issues.carriedOn]
@@ -68,10 +71,10 @@ export default function HomeIssues({ feed, turns }: { feed: MonitorFeed; turns: 
             <h2 className="card-title" id="issues">
               Issues
             </h2>
-            {!query.isPending && !query.isError && <p className="issues-headline">{title}</p>}
+            {!pending && !query.isError && <p className="issues-headline">{title}</p>}
           </div>
         </div>
-        {query.isPending ? (
+        {pending ? (
           <div className="issues-list" aria-busy="true">
             <span className="visually-hidden">Looking for issues…</span>
             {[70, 52].map((w) => (

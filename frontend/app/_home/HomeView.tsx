@@ -47,7 +47,7 @@ export default function HomeView() {
             show when one is down. */}
         <div className="home-rail">
           <ServiceDown />
-          <HomeIssues feed={feed} turns={turns.data ?? []} />
+          <HomeIssues feed={feed} turns={turns.data ?? []} turnsPending={turns.isPending} />
         </div>
       </div>
       {/* Details for ?turn={id}, over Home (docs/specs/Monitor.md §13.1). */}
