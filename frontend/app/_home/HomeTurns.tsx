@@ -10,6 +10,7 @@ import type { MonitorFeed } from "@/hooks/useMonitorFeed";
 import type { Turn } from "@/lib/api";
 
 import Card from "@/components/ui/Card";
+import Skeleton from "@/components/ui/Skeleton";
 import { formatWhen } from "@/lib/format/formatWhen";
 import { liveLabel } from "@/lib/format/liveLabel";
 import KindIcon, { agentIcon, type Icon } from "../jobs/KindIcon";
@@ -59,7 +60,7 @@ export default function HomeTurns({ query, feed }: { query: UseQueryResult<Turn[
           )}
         </div>
         {query.isPending ? (
-          <p className="server-empty home-turns-empty">Loading turns…</p>
+          <TurnsSkeleton />
         ) : query.isError ? (
           <p className="server-empty home-turns-empty">Couldn&apos;t load turns: {query.error.message}</p>
         ) : shown.length ? (
@@ -75,6 +76,31 @@ export default function HomeTurns({ query, feed }: { query: UseQueryResult<Turn[
         )}
       </Card>
     </section>
+  );
+}
+
+// Placeholder rows the shape of real ones, so the card holds its height while turns load.
+const SKELETON_TITLES = ["46%", "34%", "58%", "40%"];
+
+function TurnsSkeleton() {
+  return (
+    <div aria-busy="true">
+      <span className="visually-hidden">Loading turns…</span>
+      <ol className="home-turn-list" aria-hidden="true">
+        {SKELETON_TITLES.map((w) => (
+          <li key={w}>
+            <div className="home-turn skeleton-row">
+              <span className="home-turn-open">
+                <Skeleton shape="block" width={24} height={24} />
+                <Skeleton width={w} height={12} />
+                <Skeleton width={40} height={10} />
+              </span>
+              <Skeleton shape="block" className="home-turn-details-skeleton" width={32} height={32} />
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 

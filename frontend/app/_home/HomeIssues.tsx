@@ -9,6 +9,7 @@ import type { EventOut, Turn } from "@/lib/api";
 
 import Card from "@/components/ui/Card";
 import Pill from "@/components/ui/Pill";
+import Skeleton from "@/components/ui/Skeleton";
 import { formatWhen } from "@/lib/format/formatWhen";
 import { carriedOnLine, describeIssue, groupIssues, headline } from "./issues";
 
@@ -71,7 +72,15 @@ export default function HomeIssues({ feed, turns }: { feed: MonitorFeed; turns: 
           </div>
         </div>
         {query.isPending ? (
-          <p className="server-empty">Looking…</p>
+          <div className="issues-list" aria-busy="true">
+            <span className="visually-hidden">Looking for issues…</span>
+            {[70, 52].map((w) => (
+              <div key={w} className="issue-skeleton" aria-hidden="true">
+                <Skeleton width={`${w}%`} height={12} />
+                <Skeleton width="38%" height={10} />
+              </div>
+            ))}
+          </div>
         ) : query.isError ? (
           <p className="server-empty">Couldn&apos;t load them: {query.error.message}</p>
         ) : (

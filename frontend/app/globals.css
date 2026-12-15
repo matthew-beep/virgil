@@ -889,8 +889,28 @@ label:has(input:focus-visible) {
   padding: 0;
 }
 
-.home-turns-empty {
+/* Beats .server-empty's horizontal 0, which comes later in this file. */
+.server-empty.home-turns-empty {
   padding: 16px 18px;
+}
+
+/* Loading rows: same box as a real row, but nothing to hover. */
+.home-turn.skeleton-row:hover {
+  background: none;
+}
+
+.home-turn-details-skeleton {
+  flex: none;
+  border-radius: var(--r-well);
+}
+
+.issue-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r-well);
+  background: var(--wash-soft);
 }
 
 .home-turn-list {
@@ -3998,4 +4018,37 @@ a.issue-quiet:hover {
 
 .logs-key-dot.attention {
   background: var(--attention);
+}
+
+/* Skeleton (components/ui/Skeleton.tsx): a placeholder that shimmers while content loads. */
+.skeleton {
+  display: block;
+  max-width: 100%;
+  background: linear-gradient(90deg, var(--wash) 0%, var(--wash) 35%, var(--line-strong) 50%, var(--wash) 65%, var(--wash) 100%);
+  background-size: 300% 100%;
+  animation: skeleton-shimmer 1.8s ease-in-out infinite;
+}
+
+.skeleton.line {
+  height: 12px;
+  border-radius: var(--r-pill);
+}
+
+.skeleton.block {
+  border-radius: 7px;
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
 }
