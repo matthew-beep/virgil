@@ -298,3 +298,50 @@ class SiteIcon(Base):
     fetched_at: Mapped[datetime | None]
     # Until then, answer from this row; after it, try the icon services again.
     check_after: Mapped[datetime]
+
+
+class ProviderCall(Base):
+    """One call to an outside service that costs money or spends a quota, cache
+    hits included: the ledger the budget gate counts from.
+
+    Generic on purpose: Monid is the first provider; a hosted LLM or another paid
+    API writes here too. What a provider meters goes in `usage`; typed fields a
+    provider needs indexed go in a one-to-one extension table keyed by this id,
+    not in new columns. See app/provider_calls.py and
+    docs/specs/research-sources.md, Milestone 2 §2.
+    """
+
+    __tablename__ = "provider_calls"
+    __table_args__ = (
+        # The budget gate: WHERE provider = ... AND created_at >= <an hour ago>.
+        Index(None, "provider", "created_at"),
+        # The per-job cap, and a job's calls in the Monitor.
+        Index(None, "job_id"),
+    )
+
+    # uuid7, made by record(): time-ordered, so ORDER BY id is time order.
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    # 'monid', later 'deepseek', ...
+    provider: Mapped[str]
+    # The endpoint path, or the model for an LLM.
+    endpoint: Mapped[str]
+    # sha256 of provider + endpoint + canonical input; also the cache key.
+    input_hash: Mapped[str]
+    # No foreign key, as in events: the row outlives its job.
+    job_id: Mapped[uuid.UUID | None]
+    # The service's own id for the call (Monid's runId, an LLM response id).
+    external_id: Mapped[str | None]
+    # Our outcome, not the provider's: provider_calls.STATUSES. Unconstrained,
+    # so a new one needs no migration.
+    status: Mapped[str]
+    provider_http_status: Mapped[int | None]
+    # Stored at call time, so a later price change doesn't rewrite history.
+    # Null: the provider didn't say.
+    cost_micro_usd: Mapped[int | None] = mapped_column(BigInteger)
+    cache_hit: Mapped[bool] = mapped_column(server_default=text("false"))
+    # What the provider meters: {"results": 6}; {"input_tokens": ..., ...}.
+    usage: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    latency_ms: Mapped[int]
+    # Why, when status isn't ok or empty. Short; detail goes to the log.
+    error: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

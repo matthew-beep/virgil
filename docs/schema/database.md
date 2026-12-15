@@ -30,6 +30,22 @@ erDiagram
         text request_id
         jsonb data
     }
+    provider_calls {
+        uuid id PK
+        text provider
+        text endpoint
+        text input_hash
+        uuid job_id
+        text external_id
+        text status
+        integer provider_http_status
+        bigint cost_micro_usd
+        boolean cache_hit
+        jsonb usage
+        integer latency_ms
+        text error
+        timestamptz created_at
+    }
     site_icons {
         text host PK
         bytea image
@@ -146,6 +162,55 @@ CREATE INDEX ix_events_conversation_id ON events (conversation_id);
 CREATE INDEX ix_events_job_id ON events (job_id);
 CREATE INDEX ix_events_level_at ON events (level, at);
 CREATE INDEX ix_events_request_id ON events (request_id);
+```
+
+</details>
+
+### `provider_calls`
+
+| Column | Type | Null | Default | Keys |
+|---|---|---|---|---|
+| `id` | UUID |  |  | PK |
+| `provider` | TEXT |  |  |  |
+| `endpoint` | TEXT |  |  |  |
+| `input_hash` | TEXT |  |  |  |
+| `job_id` | UUID | yes |  |  |
+| `external_id` | TEXT | yes |  |  |
+| `status` | TEXT |  |  |  |
+| `provider_http_status` | INTEGER | yes |  |  |
+| `cost_micro_usd` | BIGINT | yes |  |  |
+| `cache_hit` | BOOLEAN |  | `false` |  |
+| `usage` | JSONB |  | `'{}'::jsonb` |  |
+| `latency_ms` | INTEGER |  |  |  |
+| `error` | TEXT | yes |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
+
+Indexes:
+- `ix_provider_calls_job_id` on (job_id)
+- `ix_provider_calls_provider_created_at` on (provider, created_at)
+
+<details><summary>DDL</summary>
+
+```sql
+CREATE TABLE provider_calls (
+	id UUID NOT NULL,
+	provider TEXT NOT NULL,
+	endpoint TEXT NOT NULL,
+	input_hash TEXT NOT NULL,
+	job_id UUID,
+	external_id TEXT,
+	status TEXT NOT NULL,
+	provider_http_status INTEGER,
+	cost_micro_usd BIGINT,
+	cache_hit BOOLEAN DEFAULT false NOT NULL,
+	usage JSONB DEFAULT '{}'::jsonb NOT NULL,
+	latency_ms INTEGER NOT NULL,
+	error TEXT,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	CONSTRAINT pk_provider_calls PRIMARY KEY (id)
+);
+CREATE INDEX ix_provider_calls_job_id ON provider_calls (job_id);
+CREATE INDEX ix_provider_calls_provider_created_at ON provider_calls (provider, created_at);
 ```
 
 </details>

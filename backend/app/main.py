@@ -14,6 +14,7 @@ from starlette.routing import Route
 
 from app import attachments, db, event_log, jobs, llm, mcp, monitor
 from app.tools.github import client as github_client
+from app.tools.sources import monid
 from app.api import agents, chat, conversations, health, icons, model, playground
 from app.api import monitor as monitor_api
 # Aliased: app.attachments (storage) and app.api.attachments (routes) share a name.
@@ -65,6 +66,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Close shared HTTP/OpenAI clients after jobs stop using them.
     await llm.close()
     await github_client.close()
+    await monid.close()
     # After the jobs, so their last events are queued; before the pool closes,
     # so the writer can still write them.
     await event_log.shutdown()

@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     # Blank: web_search says it isn't set up.
     searxng_url: str = ""
 
+    # Monid workspace key for the Reddit, TikTok and YouTube sources
+    # (docs/specs/research-sources.md). Blank: those tools say they aren't set up.
+    monid_api_key: str = ""
+
     # Stand-in for real auth until Phase 6: every request is treated as this
     # user. Must match a row created with `python -m app.scripts.create_user`.
     dev_username: str

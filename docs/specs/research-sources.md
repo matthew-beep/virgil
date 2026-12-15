@@ -106,6 +106,19 @@ Output goes to `scripts/spikes/out/monid/` (git-ignored): `discover.json`, `<pla
 
 The summary ends with a list of every unverified claim from the API reference, each marked confirmed, wrong or still unknown. **Stop after this milestone** and ask Matthew to review `SUMMARY.md`.
 
+## Spike findings (Dec 14, 2026)
+
+From `backend/scripts/spikes/monid_spike.py`; the captures are in `backend/scripts/spikes/out/monid/` (git-ignored). These override the guesses above.
+
+- Provider slug is `sft`. Every endpoint is `POST` with a JSON `body`; no query or path params.
+- All runs were synchronous (HTTP 200), 2.6–7.3 s by Monid's `createdAt`→`completedAt`, billed `billing.reportedCost = {value: 0, unit: "MICRO_DOLLAR"}`.
+- Inputs: searches take `query` and `limit` (max 10; TikTok 20). Reddit search has `postedWithin` (`yesterday` … `all-time`), TikTok search has `postedWithin` and `sortBy`. Detail endpoints take one field, `post` or `video`, that accepts a URL or an ID. YouTube transcript takes an optional `language`.
+- Reddit search needs every keyword in the post and defaults to the past month: the spike's query came back as a provider 404 until `postedWithin` was widened. `reddit_search` defaults to `this-year`.
+- Comment caps are confirmed by the schemas: Reddit 25, TikTok and YouTube 20. No endpoint paginates and no comment endpoint sorts. Reddit comments are a flat list with `depth` and `parentId`.
+- Transcripts return `segments[]` of `{startMs, durationMs, text}` plus the full `text` and `language`.
+- The free tier's limits are shared with Monid's Instagram, X and LinkedIn tools: 50/hour, 200/day, 300/day across all `sft` endpoints. A private, deleted or unavailable target is a 404.
+- `inspect` shows only input schemas, never output shapes.
+
 ## Milestone 2: source layer
 
 Six pieces, built in this order. Each is small and testable without the network. Follow the repo's existing layout and naming; the module names below are suggestions.
@@ -124,10 +137,32 @@ An async client (httpx) with `run(provider, endpoint, input, *, max_cost=0, tag,
 | `BLOCKED` | `BudgetBlocked(reason)` |
 | 402 | `WalletEmpty` |
 | 408, `FAILED`, 5xx | `MonidUnavailable` |
+| Other 4xx (bad key, bad input, retired endpoint) | `MonidRequestError` |
+
+Monid mirrors a provider's status as its own HTTP status (a provider 404 arrives as HTTP 404 with a `COMPLETED` run body), so the client reads the body's run `status` first and only falls back to the HTTP status for error bodies.
 
 ### 2. `provider_calls` ledger
 
-A Postgres table, one row per attempted external call, cache hits included. Columns: `id`, `provider`, `endpoint`, `input_hash`, `job_id` (nullable), `run_id`, `status`, `provider_http_status`, `cost_micro_usd`, `cache_hit`, `result_count`, `latency_ms`, `error`, `created_at`. Add a migration the way the repo does. Free-quota counts are derived from this table, since Monid exposes no allowance-remaining endpoint.
+A Postgres table, one row per attempted call to an outside service that costs money or spends a quota, cache hits included. It is generic: Monid is its first provider, and a hosted LLM (DeepSeek or similar) or any other paid API can write to it later without a migration. Free services on central (SearXNG, Crawl4AI, llama-server) don't go here; the `events` log already covers them.
+
+| Column | Meaning |
+| --- | --- |
+| `id` | uuid7, time-ordered |
+| `provider` | `monid`, later `deepseek`, … |
+| `endpoint` | the endpoint path, or the model for an LLM |
+| `input_hash` | sha256 of provider + endpoint + canonical input JSON; also the cache key |
+| `job_id` | nullable; no foreign key, so the row outlives its job |
+| `external_id` | the service's own ID for the call (Monid's `runId`, an LLM response ID); nullable |
+| `status` | our own outcome, not the provider's: `ok`, `empty`, `error`, `rate_limited`, `blocked`, `quota_exhausted` |
+| `provider_http_status` | the upstream HTTP status, if any |
+| `cost_micro_usd` | what the call cost, stored at call time; null when unknown |
+| `cache_hit` | answered from the cache; spent nothing |
+| `usage` | JSONB, what the provider meters: `{"results": 6}` for Monid, `{"input_tokens", "cached_tokens", "output_tokens"}` for an LLM |
+| `latency_ms` | wall clock |
+| `error` | short reason when status isn't `ok` or `empty` |
+| `created_at` | |
+
+Free-quota counts are derived from this table, since Monid exposes no allowance-remaining endpoint. When a provider needs typed, indexed fields that `usage` can't serve well, they go in a one-to-one extension table keyed by `provider_call_id` (e.g. `llm_call_details`), not in new columns here. Add the migration the way the repo does.
 
 ### 3. Cache
 
