@@ -2,8 +2,9 @@
 
 Dec 6, 2026 · @Matthew Herradura
 
-Status: concept, nothing built. Records the idea and its shape so it can be specced properly later; the tables and endpoints below are a first sketch, not decided. The open questions are in §9.
-Depends on: [Users](Users.md) (every task belongs to a user), [Agent Loop](Agent%20Loop.md) (`tasks_agent`), Phase 4 in the [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md) (propose → approve → act, for agent writes)
+Status: nothing built. Phase A1 (§5.1) is specced and next to build, on its own branch: a task list Claude Code can use over MCP, holding Virgil's own roadmap work. Everything after A1 is still a concept; its tables and endpoints are a first sketch, not decided. The open questions are in §9.
+Updated Dec 14, 2026: Phase A split into A1 (MCP first) and A2 (the rest).
+Depends on: [Users](Users.md) (every task belongs to a user), [MCP Server](MCP%20Server.md) §4.4 and §5 (the task tools, and the exception that lets them write), [Agent Loop](Agent%20Loop.md) (`tasks_agent`), Phase 4 in the [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md) (propose → approve → act, for agent writes)
 Related: [Errands](Errands.md) (morning plan, weekly review), [Connectors](Connectors.md) (GitHub issues as tasks), [Paper and Key](Paper%20and%20Key.md) (how it looks), [Monitor](Monitor.md) (Home)
 Mockup: *Virgil Tasks — Paper & Key* (https://claude.ai/artifact/K5c29kXUkTaWWxcdgpuiFC), the Today screen in the current tokens
 
@@ -55,7 +56,7 @@ Rules the mockup follows, from Paper and Key §2:
 
 ## 4. Data (sketch)
 
-New tables, each with `user_id` (FK `users.id`, on delete cascade), every query filtered by it as Conversations and Chat §1 requires.
+The full sketch; §5.1 has the exact subset A1 builds, and wins where the two differ. New tables, each with `user_id` (FK `users.id`, on delete cascade), every query filtered by it as Conversations and Chat §1 requires.
 
 | Table | Columns |
 |---|---|
@@ -70,17 +71,63 @@ Tracked time is summed from `time_entries`, never stored on the task.
 
 | Phase | What | Exit |
 |---|---|---|
-| **A — Tasks** | The tables except `time_entries`; CRUD endpoints; Inbox, Today and Project views; quick add | Day-to-day tasks can live in Virgil |
+| **A1 — Task list over MCP** (§5.1) | `projects`, `tasks`, `task_changes`; the MCP task tools; the roadmap imported; a plain `/tasks` page | Roadmap status lives in Virgil, and Claude Code reads and updates it |
+| **A2 — Tasks** | Tags, due dates, `planned_for`; Inbox, Today and Project views | Day-to-day tasks can live in Virgil |
 | **B — Time tracking** | `time_entries`, start / stop on a row and in the tracking card, the Worklog, Pomodoro and break reminders | A day's tracked time is right without editing it |
 | **C — Day planning** | `planned_start`, the timeline, estimate against tracked, what's left today | A day can be planned on the timeline |
 | **D — `tasks_agent`** | Read tools first ("what's on today", "where did my time go"); writes next (§6); errands on top | Virgil's suggestion card shows real suggestions |
+
+### 5.1 Phase A1: a task list over MCP
+
+Claude Code is the first user: it can ask what's next, and mark work done as it finishes it. The first project is Virgil itself.
+
+**What moves out of the docs**
+
+| Moves to tasks | Stays in git |
+|---|---|
+| Roadmap checkboxes, specs' build-order steps, open items in [Bugs and Issues](Bugs%20and%20Issues.md) | The specs: design, reasons, decisions, exit criteria |
+
+Status has one home. Once an item is a task, its checkbox or status leaves the doc, which links to the project instead. A bug keeps its id (`B5`) in the task's title, since code and commits refer to it.
+
+**Tables**
+
+| Table | Columns |
+|---|---|
+| `projects` | `id`, `user_id`, `key` (`VIR`, unique per user), `name`, `next_number`, `archived_at`, `created_at` |
+| `tasks` | `id`, `user_id`, `project_id` (required), `number` (unique per project), `parent_id` (one level), `title`, `notes` (markdown), `status`, `position`, `spec_path`, `spec_section`, `external_ref`, `created_at`, `updated_at`, `done_at` |
+| `task_changes` | `id`, `user_id`, `task_id`, `source` (`web` / `mcp`), `before` and `after` (JSONB, only the fields that changed), `at` |
+
+- **`VIR-42`** is the project's key plus the task's number. It's what people and commits use. The number comes from `projects.next_number`, taken in the same transaction as the insert, and is never reused.
+- **`status`** is `todo`, `doing`, `done` or `dropped`, with a CHECK. `done_at` is set when it becomes `done` and cleared if it's reopened.
+- **No deletes.** Work that won't happen is `dropped`, with the reason in its notes.
+- **`task_changes` is what makes a bad write undoable.** Each row is written in the same transaction as its change. The event log doesn't fit: it writes in batches after the fact.
+- **`external_ref`** says where an imported task came from (`roadmap:phase-2:F1`, `bugs:B5`), unique per user. Creating a task whose ref exists returns the existing one, so an import can be re-run.
+- **`spec_path` and `spec_section`** are plain text (`docs/specs/RAG.md`, `§8`). Claude Code opens the file itself; Virgil doesn't read it.
+- **What a task waits on** goes in its notes for now. `position` holds the order.
+
+**Build order**
+
+| # | Step | How to check it |
+|---|---|---|
+| 1 | Tables, migration and `app/tasks.py`: the queries and writes that the MCP tools and the endpoints share | Tests: numbers don't collide when two creates overlap; another user's task is "Not found"; a subtask can't have subtasks; every write leaves a `task_changes` row |
+| 2 | `McpAuth` with `MCP_TOKEN` ([MCP Server](MCP%20Server.md) §9 step 2) | As listed there. No task tool is served before this |
+| 3 | The four task tools (MCP Server §4.4) and the adapter's write list (§5) | From Claude Code: create a task, mark it done, see both in `task_changes`. Test: a mutating tool that isn't on the list still stops startup |
+| 4 | `app/scripts/export_tasks.py`: every task as markdown in `docs/planning/`, committed like any doc | The export of a test project matches its tasks |
+| 5 | Import: Claude Code reads the roadmap, then Bugs and Issues, and creates the tasks through the tools | The owner reviews the list. Running it again creates nothing |
+| 6 | Remove the moved checkboxes from the docs | Only after step 5's review and a committed export (step 4) |
+| 7 | `GET` / `POST` / `PATCH /api/tasks` and a `/tasks` page: list by project and status, check off, reorder, quick add | A task made by Claude Code shows on the page; one checked off there reads as done over MCP |
+
+**Limits to know about**
+
+- **It works only while a backend is running.** Until the first deploy that's the dev backend on the Mac, so Claude Code has no tasks when it's down.
+- **Postgres becomes the only place status lives**, which is why the export comes before anything leaves the docs. It's a readable copy, not a backup of the database.
 
 ## 6. Virgil's part
 
 **`tasks_agent`**, a model-loop agent with its own spec under [agents/](agents/README.md) when Phase D starts.
 
 - **Read tools**: tasks by day, project or tag; time by task, project and range.
-- **Write tools**: create, plan, reschedule, complete. How these are allowed before Phase 4's approval exists is open (§9).
+- **Write tools**: create, plan, reschedule, complete. How these are allowed before Phase 4's approval exists is open (§9). A1's MCP exception doesn't cover them: it's for Claude Code, not Virgil's agents.
 - **Suggestions**: the card on Today. A suggestion names what it would change and offers it ("Move them" / "Not now"); accepting is the user's action, not the agent's.
 
 **Errands** ([Errands](Errands.md)) that use it:
@@ -97,7 +144,8 @@ What to take, and when.
 
 | Feature | Plan |
 |---|---|
-| Tasks, subtasks, projects, tags | A |
+| Tasks, subtasks, projects | A1 |
+| Tags | A2 |
 | Time tracking, worklog | B |
 | Pomodoro, break reminders | B |
 | Timeboxing / day schedule | C |
@@ -109,14 +157,15 @@ What to take, and when.
 
 ## 8. Where it goes in the roadmap
 
-Not on the near-term Security and Accounts track. Tasks need only `user_id`, which exists, so Phase A could run alongside it; a productivity app holds personal data, which is another reason not to leave login (6b) long.
+A1 is next, decided Dec 14, 2026, on its own branch off `main`. It needs only `user_id`, which exists, and MCP step 2. A2 onward isn't on the near-term track; a productivity app holds personal data, which is another reason not to leave login (6b) long.
 
 ## 9. Open questions
 
-- [ ] **When to start**: alongside the security track, or after the first deploy
-- [ ] **Agent writes before approval**: allow them only when asked directly in chat ("add X to today") with errands read-only (leaning), or wait for Phase 4
+- [x] **When to start**: A1 now (Dec 14, 2026). A2 onward: still open
+- [x] **Claude Code's writes before approval**: allowed for the task tools only (Dec 14, 2026; MCP Server §5)
+- [ ] **Virgil's agents' writes before approval**: allow them only when asked directly in chat ("add X to today") with errands read-only (leaning), or wait for Phase 4
 - [ ] **Online-only** acceptable, with no offline or phone app
 - [ ] **Import from Super Productivity**: is there real SP data worth importing
-- [ ] **Which features matter most**, to order A–C: tasks, time tracking, timeboxing, Pomodoro
+- [ ] **Which features matter most**, to order A2–C: tasks, time tracking, timeboxing, Pomodoro
 - [ ] **Project colors**: a fixed set that leaves out the Virgil blue; needs tokens (and Paper and Key §5) when decided
-- [ ] **Subtask depth**: one level (as SP) or more
+- [x] **Subtask depth**: one level, as SP (§5.1)
