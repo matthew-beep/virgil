@@ -28,7 +28,7 @@ Build-order roadmap for the Virgil rebuild: the agent framework (`agents` repo) 
 | **Pages (living topics)** | **Next step 3.** Vision + architecture draft (Dec 9–10): persistent side chat widget with `ui_action` steering, hybrid typed primitives + saved artifacts | [Pages](../specs/Pages.md) |
 | Library (images and files) | Next step 8. Design pass not done | [Library Service](../specs/Library%20Service.md) |
 | Connectors, Errands, Observability Agent | Specced; Connectors step 1 only | [Connectors](../specs/Connectors.md), [Errands](../specs/Errands.md), [Observability Agent](../specs/agents/Observability%20Agent.md) |
-| Tasks (productivity) | Concept, Dec 6. Phases A–D; not on the near-term track | [Tasks](../specs/Tasks.md) |
+| Tasks (productivity) | Phase A1, a task list over MCP, is specced and next to build (Dec 15). A2–D are a concept, not on the near-term track | [Tasks](../specs/Tasks.md), [handoff](../specs/tasks-handoff.md), [Projects](../specs/Projects.md) |
 
 ## Next: Pages, RAG, Images and Files
 

@@ -4,8 +4,9 @@ Dec 6, 2026 · @Matthew Herradura
 
 Status: nothing built. Phase A1 (§5.1) is specced and next to build, on its own branch: a task list Claude Code can use over MCP, holding Virgil's own roadmap work. Everything after A1 is still a concept; its tables and endpoints are a first sketch, not decided. The open questions are in §9.
 Updated Dec 14, 2026: Phase A split into A1 (MCP first) and A2 (the rest).
+Updated Dec 15, 2026: a task's project is optional, and tasks are numbered `T-42` per user. A1 is described in full, with its tests, in the [handoff](tasks-handoff.md).
 Depends on: [Users](Users.md) (every task belongs to a user), [MCP Server](MCP%20Server.md) §4.4 and §5 (the task tools, and the exception that lets them write), [Agent Loop](Agent%20Loop.md) (`tasks_agent`), Phase 4 in the [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md) (propose → approve → act, for agent writes)
-Related: [Errands](Errands.md) (morning plan, weekly review), [Connectors](Connectors.md) (GitHub issues as tasks), [Paper and Key](Paper%20and%20Key.md) (how it looks), [Monitor](Monitor.md) (Home)
+Related: [Projects](Projects.md) (what a project is), [Errands](Errands.md) (morning plan, weekly review), [Connectors](Connectors.md) (GitHub issues as tasks), [Paper and Key](Paper%20and%20Key.md) (how it looks), [Monitor](Monitor.md) (Home)
 Mockup: *Virgil Tasks — Paper & Key* (https://claude.ai/artifact/K5c29kXUkTaWWxcdgpuiFC), the Today screen in the current tokens
 
 Turn Virgil into a personal productivity app in the spirit of [Super Productivity](https://github.com/johannesjo/super-productivity) (MIT): tasks, time tracking and day planning, built into Virgil with its own tables and pages, so the agents work on data Virgil owns instead of reading someone else's.
@@ -61,7 +62,7 @@ The full sketch; §5.1 has the exact subset A1 builds, and wins where the two di
 | Table | Columns |
 |---|---|
 | `projects` | `id`, `user_id`, `name`, `color`, `position`, `archived_at` |
-| `tasks` | `id`, `user_id`, `project_id` (nullable: Inbox), `parent_id` (subtasks; one level), `title`, `notes` (markdown), `due_date`, `planned_for` (a date), `planned_start` (a time on that day, for the timeline), `estimate_minutes`, `position`, `done_at`, `source` (`manual`, `github`, `agent`), `external_ref` |
+| `tasks` | `id`, `user_id`, `project_id` (nullable), `parent_id` (subtasks; one level), `title`, `notes` (markdown), `due_date`, `planned_for` (a date), `planned_start` (a time on that day, for the timeline), `estimate_minutes`, `position`, `done_at`, `source` (`manual`, `github`, `agent`), `external_ref` |
 | `tags`, `task_tags` | A user's tags and the join |
 | `time_entries` | `id`, `user_id`, `task_id`, `started_at`, `ended_at` (null while running). A partial unique index allows one running entry per user |
 
@@ -79,7 +80,9 @@ Tracked time is summed from `time_entries`, never stored on the task.
 
 ### 5.1 Phase A1: a task list over MCP
 
-Claude Code is the first user: it can ask what's next, and mark work done as it finishes it. The first project is Virgil itself.
+Claude Code is the first user: it can ask what's next, and mark work done as it finishes it. The first project is Virgil itself, but a task doesn't need one.
+
+This is slices 1 and 2 of the [handoff](tasks-handoff.md), plus the `/tasks` page. The handoff has the detail and wins where the two differ.
 
 **What moves out of the docs**
 
@@ -93,23 +96,26 @@ Status has one home. Once an item is a task, its checkbox or status leaves the d
 
 | Table | Columns |
 |---|---|
-| `projects` | `id`, `user_id`, `key` (`VIR`, unique per user), `name`, `next_number`, `archived_at`, `created_at` |
-| `tasks` | `id`, `user_id`, `project_id` (required), `number` (unique per project), `parent_id` (one level), `title`, `notes` (markdown), `status`, `position`, `spec_path`, `spec_section`, `external_ref`, `created_at`, `updated_at`, `done_at` |
-| `task_changes` | `id`, `user_id`, `task_id`, `source` (`web` / `mcp`), `before` and `after` (JSONB, only the fields that changed), `at` |
+| `projects` | `id`, `user_id`, `name` (unique per user, ignoring case), `archived_at`, `created_at` |
+| `tasks` | `id`, `user_id`, `number` (unique per user), `project_id` (nullable), `parent_id` (one level), `title`, `notes` (markdown), `status`, `position`, `spec_path`, `spec_section`, `external_ref`, `created_at`, `updated_at`, `done_at` |
+| `task_changes` | `id`, `user_id`, `task_id`, `source` (`mcp` / `web` / `script`), `before` and `after` (JSONB, only the fields that changed), `at` |
+| `task_counters` | `user_id` (primary key), `last_number` |
 
-- **`VIR-42`** is the project's key plus the task's number. It's what people and commits use. The number comes from `projects.next_number`, taken in the same transaction as the insert, and is never reused.
+- **`T-42`** is the task's number, one running count per user. It's what people and commits use, and it survives moving between projects. The number comes from `task_counters`, taken in the same transaction as the insert, and is never reused.
+- **The project is optional.** A task without one is a General task. A subtask always has its parent's project and moves with it.
 - **`status`** is `todo`, `doing`, `done` or `dropped`, with a CHECK. `done_at` is set when it becomes `done` and cleared if it's reopened.
 - **No deletes.** Work that won't happen is `dropped`, with the reason in its notes.
 - **`task_changes` is what makes a bad write undoable.** Each row is written in the same transaction as its change. The event log doesn't fit: it writes in batches after the fact.
 - **`external_ref`** says where an imported task came from (`roadmap:phase-2:F1`, `bugs:B5`), unique per user. Creating a task whose ref exists returns the existing one, so an import can be re-run.
 - **`spec_path` and `spec_section`** are plain text (`docs/specs/RAG.md`, `§8`). Claude Code opens the file itself; Virgil doesn't read it.
-- **What a task waits on** goes in its notes for now. `position` holds the order.
+- **What a task waits on** goes in its notes for now.
+- **`position`** is one order across all of a user's tasks, so filtering by project keeps it. Subtasks are ordered within their parent.
 
 **Build order**
 
 | # | Step | How to check it |
 |---|---|---|
-| 1 | Tables, migration and `app/tasks.py`: the queries and writes that the MCP tools and the endpoints share | Tests: numbers don't collide when two creates overlap; another user's task is "Not found"; a subtask can't have subtasks; every write leaves a `task_changes` row |
+| 1 | Tables, migration and `app/tasks.py`: the queries and writes that the MCP tools and the endpoints share | Tests: the handoff's list, against a separate `virgil_test` database |
 | 2 | `McpAuth` with `MCP_TOKEN` ([MCP Server](MCP%20Server.md) §9 step 2) | As listed there. No task tool is served before this |
 | 3 | The four task tools (MCP Server §4.4) and the adapter's write list (§5) | From Claude Code: create a task, mark it done, see both in `task_changes`. Test: a mutating tool that isn't on the list still stops startup |
 | 4 | `app/scripts/export_tasks.py`: every task as markdown in `docs/planning/`, committed like any doc | The export of a test project matches its tasks |
@@ -157,7 +163,7 @@ What to take, and when.
 
 ## 8. Where it goes in the roadmap
 
-A1 is next, decided Dec 14, 2026, on its own branch off `main`. It needs only `user_id`, which exists, and MCP step 2. A2 onward isn't on the near-term track; a productivity app holds personal data, which is another reason not to leave login (6b) long.
+A1 is next, decided Dec 14, 2026, on its own branch, `feat/tasks`, from whichever branch holds the latest migration (the handoff says which). It needs only `user_id`, which exists, and MCP step 2. A2 onward isn't on the near-term track; a productivity app holds personal data, which is another reason not to leave login (6b) long.
 
 ## 9. Open questions
 
@@ -169,3 +175,35 @@ A1 is next, decided Dec 14, 2026, on its own branch off `main`. It needs only `u
 - [ ] **Which features matter most**, to order A2–C: tasks, time tracking, timeboxing, Pomodoro
 - [ ] **Project colors**: a fixed set that leaves out the Virgil blue; needs tokens (and Paper and Key §5) when decided
 - [x] **Subtask depth**: one level, as SP (§5.1)
+- [x] **Does a task need a project**: no, and it has one at most (Dec 15, 2026)
+- [ ] **Links between tasks, projects and pages** (§10): whether to start without the `links` table. Finding `[[T-37]]` in notes by text search gives backlinks with nothing to keep in sync; the table can come when that's slow or links need to be made outside a note. Leaning yes
+- [ ] **How a note says one task waits on another** (§10's `blocks`): a plain `[[T-37]]` only mentions it. Leaning: a line that starts `Waits on [[T-37]]`, which needs no new MCP arguments
+
+
+---
+
+## 10. Exploration Notes: Vault Linking, General vs. Project Tasks & UI Patterns (Dec 15, 2026)
+
+> *Added separately as design exploration notes for future sessions (including Claude Code). Does not change or override anything above or in [tasks-handoff.md](tasks-handoff.md) Slice 1.*
+> *Interactive concept mockup:* [tasks-handoff-concept.html](mockups/tasks-handoff-concept.html)
+
+### Data model direction: Tasks + Projects + Obsidian-style Vault Links
+
+To support **general tasks** (`project_id IS NULL`), **project tasks** (`project_id IS NOT NULL`), **1-level subtasks**, and **Obsidian-style notes that link to each other across the vault** (tasks, projects, [Pages](Pages.md) topics, and git specs):
+
+- **Core entities:**
+  - **Projects** (`projects`): optional umbrella over tasks (and later chats/jobs), with an owner-maintained markdown context/overview note.
+  - **General Tasks** (`tasks` where `project_id IS NULL`): standalone/inbox tasks that don't require a project, still supporting 1-level subtasks and markdown notes.
+  - **Project Tasks** (`tasks` where `project_id IS NOT NULL`): tasks inside one project, with 1-level subtasks that inherit and move with their parent's project.
+  - **Pages / Living Topics** (`topics` from [Pages](Pages.md)): independent living subjects (no single `project_id`) that can link to 0, 1, or many projects and tasks via `links` (e.g., a `3d-modeling` Page linked to two separate WebGL projects).
+- **Vault linking table (`links` — future additive table, zero changes to Slice 1 MCP tools):**
+  - Columns: `id`, `user_id`, `source_kind` (`task | project | topic`), `source_id`, `target_kind` (`task | project | topic | spec`), `target_id` (nullable for specs), `target_ref` (e.g. `T-37`, `homelab-network`, `docs/specs/RAG.md#§8`), `relation` (`mentions | blocks | relates_to`), `excerpt` (surrounding line for backlink previews), `origin` (`wikilink | explicit`).
+  - **How it works with MCP & markdown notes:** Writing `[[T-37]]`, `[[Virgil]]`, or `[[Page:homelab-network]]` inside `tasks.notes` stays plain markdown (so Claude Code's `create_tasks` / `update_task` need no extra arguments). On save, a small parser syncs `origin = 'wikilink'` rows in `links` within the same transaction, giving instant **clickable wikilinks**, **automatic Backlinks (Linked Mentions)**, and a **1-hop local graph** with no manual two-way upkeep. Distinct from [Pages](Pages.md)'s `topic_edges` (which track Virgil's async unreviewed ripples between topics), though the two can stay separate or unify when Pages is built.
+
+### UI & interaction patterns researched (Linear, Things 3, Apple Reminders, Super Productivity)
+
+- **Navigation & Project Home:** Sidebar splits **All Tasks**, **General / Inbox** (`project_id IS NULL`), **Projects** (with Things 3–style miniature progress rings), and **Linked Pages**. Selecting a Project shows a collapsible **Project Note / Context** banner above its tasks; **All Tasks** supports toggling between `Group: Status` (`Doing` / `Todo`) and `Group: Project` (`General` vs. each project).
+- **Calm rows & progressive disclosure (Things 3 + Linear):** Rows stay quiet — status toggle, `T-*` ref, title, inline subtask count (`1/2`) with collapsible `▸` chevron, and a subtle `⇄ N` link count cue. `Alt+Click` (or `X`) marks a task `dropped` (never deleted).
+- **Obsidian-style right pane:** Clicking a task (or pressing `Space`) slides open a note pane with compact frontmatter properties (`status`, `project`, `parent`, `spec`), an editable Markdown Note with clickable `[[wikilink]]` chips, inline 1-level subtasks, **Backlinks (Linked Mentions)** with sentence excerpts, a **1-hop Local Graph**, and a separate **History** tab for `task_changes`.
+- **Keyboard ergonomics & quick-add (Linear + Super Productivity):** `J`/`K` navigation, `Space`/`Enter` peek drawer, `S` cycle status, `→`/`←` expand/collapse subtasks, `C` quick-add with Super Productivity–style `+Project` inline parsing (e.g. `+Virgil Check migration` vs. plain text for a General task), `/` filter, `?` shortcuts modal.
+- **Later (Phases A2–C from Super Productivity):** Worth keeping in mind for time tracking and day planning: configurable logical day rollover (for late-night work), active-timer-only break reminders, and an optional per-project Backlog toggle.
