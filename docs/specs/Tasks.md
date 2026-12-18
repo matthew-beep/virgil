@@ -4,7 +4,7 @@ Dec 6, 2026 · @Matthew Herradura
 
 Status: nothing built. Phase A1 (§5.1) is specced and next to build, on its own branch: a task list Claude Code can use over MCP, holding Virgil's own roadmap work. Everything after A1 is still a concept; its tables and endpoints are a first sketch, not decided. The open questions are in §9.
 Updated Dec 14, 2026: Phase A split into A1 (MCP first) and A2 (the rest).
-Updated Dec 15, 2026: a task's project is optional, and tasks are numbered `T-42` per user. A1 is described in full, with its tests, in the [handoff](tasks-handoff.md).
+Updated Dec 15, 2026: a task's project is optional, and tasks are numbered `T-42`. Dec 17: `T-42` comes from an identity column rather than a per-user counter, `doing` became `in_progress`, and a later cleanup script may delete old finished tasks. A1 is described in full, with its tests, in the [handoff](tasks-handoff.md).
 Depends on: [Users](Users.md) (every task belongs to a user), [MCP Server](MCP%20Server.md) §4.4 and §5 (the task tools, and the exception that lets them write), [Agent Loop](Agent%20Loop.md) (`tasks_agent`), Phase 4 in the [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md) (propose → approve → act, for agent writes)
 Related: [Projects](Projects.md) (what a project is), [Errands](Errands.md) (morning plan, weekly review), [Connectors](Connectors.md) (GitHub issues as tasks), [Paper and Key](Paper%20and%20Key.md) (how it looks), [Monitor](Monitor.md) (Home)
 Mockup: *Virgil Tasks — Paper & Key* (https://claude.ai/artifact/K5c29kXUkTaWWxcdgpuiFC), the Today screen in the current tokens
@@ -97,14 +97,13 @@ Status has one home. Once an item is a task, its checkbox or status leaves the d
 | Table | Columns |
 |---|---|
 | `projects` | `id`, `user_id`, `name` (unique per user, ignoring case), `archived_at`, `created_at` |
-| `tasks` | `id`, `user_id`, `number` (unique per user), `project_id` (nullable), `parent_id` (one level), `title`, `notes` (markdown), `status`, `position`, `spec_path`, `spec_section`, `external_ref`, `created_at`, `updated_at`, `done_at` |
+| `tasks` | `id`, `user_id`, `number` (identity, unique), `project_id` (nullable), `parent_id` (one level), `title`, `notes` (markdown), `status`, `position`, `spec_path`, `spec_section`, `external_ref`, `created_at`, `updated_at`, `done_at` |
 | `task_changes` | `id`, `user_id`, `task_id`, `source` (`mcp` / `web` / `script`), `before` and `after` (JSONB, only the fields that changed), `at` |
-| `task_counters` | `user_id` (primary key), `last_number` |
 
-- **`T-42`** is the task's number, one running count per user. It's what people and commits use, and it survives moving between projects. The number comes from `task_counters`, taken in the same transaction as the insert, and is never reused.
+- **`T-42`** is the task's number, numbered by Postgres (an identity column, like `messages.id`). It's what Claude, links and commits use, and it survives moving between projects. It's never reused, even after a delete; a failed insert can leave a gap, which is harmless.
 - **The project is optional.** A task without one is a General task. A subtask always has its parent's project and moves with it.
-- **`status`** is `todo`, `doing`, `done` or `dropped`, with a CHECK. `done_at` is set when it becomes `done` and cleared if it's reopened.
-- **No deletes.** Work that won't happen is `dropped`, with the reason in its notes.
+- **`status`** is `todo`, `in_progress`, `done` or `dropped`, with a CHECK. The app shows `in_progress` as "In progress". `done_at` is set when it becomes `done` and cleared if it's reopened.
+- **No deletes from Claude or the app.** Work that won't happen is `dropped`, with the reason in its notes. A later owner-run cleanup script may export and delete old finished tasks; `task_changes` and subtasks cascade with them.
 - **`task_changes` is what makes a bad write undoable.** Each row is written in the same transaction as its change. The event log doesn't fit: it writes in batches after the fact.
 - **`external_ref`** says where an imported task came from (`roadmap:phase-2:F1`, `bugs:B5`), unique per user. Creating a task whose ref exists returns the existing one, so an import can be re-run.
 - **`spec_path` and `spec_section`** are plain text (`docs/specs/RAG.md`, `§8`). Claude Code opens the file itself; Virgil doesn't read it.

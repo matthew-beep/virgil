@@ -40,7 +40,7 @@ A `/tasks` page (all tasks, with a project filter) comes before or after slice 3
 | Decision | Why |
 |---|---|
 | One project at most per task, chat or job | With two, it's unclear whose context applies to a chat. Tags can cover overlap later |
-| One running number per user: `T-42` | The ref survives moving between projects |
+| A short number per task: `T-42`, auto-numbered by Postgres | The ref survives moving between projects. Decided Dec 17, 2026, in place of a per-user counter: one user, so a shared count and the odd gap after a failed insert cost nothing |
 | A blank `MCP_TOKEN` turns MCP off (503), and the rest of Virgil runs | A forgotten setting never leaves writes open, and never takes chat down |
 | A project is an optional umbrella over tasks, chats and jobs (Virgil, Homelab). A [Pages](Pages.md) topic belongs to no project and can link to any number of them | Shared knowledge, such as 3D modeling across two WebGL projects, shouldn't be locked to one project. The owner maintains a project's context; Virgil maintains a topic's |
 | Only the owner edits a project's context, never an MCP tool | It steers every chat in the project |
@@ -66,14 +66,13 @@ New tables only. Nothing existing changes until slice 3.
 | Table | Columns |
 |---|---|
 | `projects` | `id`, `user_id`, `name` (unique per user, ignoring case; some names are refused, below), `archived_at`, `created_at` |
-| `tasks` | `id`, `user_id`, `number`, `project_id` (nullable), `parent_id` (nullable), `title`, `notes` (markdown), `status`, `position`, `spec_path`, `spec_section`, `external_ref`, `created_at`, `updated_at`, `done_at` |
-| `task_changes` | `id`, `user_id`, `task_id`, `source` (`mcp` / `web` / `script`), `before`, `after` (JSONB, changed fields only), `at` |
-| `task_counters` | `user_id` (primary key), `last_number` |
+| `tasks` | `id`, `user_id`, `number` (identity, unique), `project_id` (nullable), `parent_id` (nullable), `title`, `notes` (markdown), `status`, `position`, `spec_path`, `spec_section`, `external_ref`, `created_at`, `updated_at`, `done_at` |
+| `task_changes` | `id`, `user_id`, `task_id` (on delete cascade), `source` (`mcp` / `web` / `script`), `before`, `after` (JSONB, changed fields only), `at` |
 
 **Rules**
 
-- **Status** is `todo`, `doing`, `done` or `dropped`, with a CHECK. `done_at` is set on `done` and cleared when a task is reopened.
-- **No deletes.** Work that won't happen is `dropped`, with the reason in its notes.
+- **Status** is `todo`, `in_progress`, `done` or `dropped`, with a CHECK. The app shows `in_progress` as "In progress". `done_at` is set on `done` and cleared when a task is reopened.
+- **No deletes from Claude or the app.** Work that won't happen is `dropped`, with the reason in its notes. The schema still allows a later cleanup script the owner runs: `task_changes.task_id` and `tasks.parent_id` are `ON DELETE CASCADE`, so deleting a task removes its history and subtasks. Numbers are never reused.
 - **Subtasks go one level deep** and always share their parent's project. Moving a parent moves them in the same transaction. Moving a subtask on its own is an error.
 - **One order for all of a user's tasks.** `position` isn't per project, so filtering by project keeps the order and moving a task between projects doesn't change it. Subtasks are ordered within their parent. New tasks go last, in the order given.
 - **Finishing or dropping a parent leaves its subtasks alone.** It's allowed while some are open, and `update_task` lists the ones that still are.
@@ -82,10 +81,13 @@ New tables only. Nothing existing changes until slice 3.
 - **`external_ref`** records where an imported task came from (`roadmap:phase-2:F1`, `bugs:B5`). It's unique per user, so an import can be re-run safely.
 - **Archiving a project** leaves its tasks alone.
 
-**Two traps**
+**Numbers and duplicates**
 
-- **Number allocation.** Make sure the user's `task_counters` row exists, lock it with `SELECT ... FOR UPDATE`, check `external_ref`s, then advance the counter by the number of new tasks. Two overlapping creates then can't share a number or import the same item twice.
-- **Constraint names.** The naming convention in `models.py` names a unique constraint after its first column only. `(user_id, number)` and `(user_id, external_ref)` would both become `uq_tasks_user_id`, so name them explicitly.
+- **No counter.** `number` is an identity column, so overlapping creates can't share one and there's no counter to lock. `create_tasks` checks every item before inserting, so a bad item uses up no numbers, and inserts with `ON CONFLICT (user_id, external_ref) DO NOTHING` so a re-run adds nothing.
+
+**One trap**
+
+- **Constraint names.** The naming convention in `models.py` names a unique constraint after its first column only, so `(user_id, external_ref)` would become `uq_tasks_user_id`. Name it explicitly.
 
 ### MCP token
 
@@ -101,7 +103,7 @@ In `app/tools/tasks.py`, over functions in `app/tasks.py` that the web endpoints
 
 | Tool | Arguments | Returns | Writes |
 |---|---|---|---|
-| `list_tasks` | optional `project` (a name, or `none` for tasks without one), `status` (default `todo` and `doing`), `text` (searches titles and notes), `limit` (default 50, max 200) | Ref, title, status, project, parent and spec link, in order; `more: true` when cut short; the names of active projects | No |
+| `list_tasks` | optional `project` (a name, or `none` for tasks without one), `status` (default `todo` and `in_progress`), `text` (searches titles and notes), `limit` (default 50, max 200) | Ref, title, status, project, parent and spec link, in order; `more: true` when cut short; the names of active projects | No |
 | `get_task` | `task` | Everything on it, with notes and subtasks | No |
 | `create_tasks` | up to 50 of `title`, with optional `project`, `notes`, `parent`, `spec_path`, `spec_section`, `external_ref` | Each ref, and whether it was created or already existed | Yes |
 | `update_task` | `task`, and any of `title`, `notes`, `status`, `project` (`null` removes it), `spec_path`, `spec_section`, `move_after` (a ref, or `top`) | The task after the change, and any subtasks still open if it was finished or dropped | Yes |
@@ -139,6 +141,7 @@ After the migration, run `python -m app.scripts.gen_schema_docs` and commit `doc
 These need real Postgres, so they run on `virgil_test` and must never fall back to the dev database:
 
 - [ ] Overlapping creates get different numbers
+- [ ] Deleting a task (as the cleanup script would) removes its `task_changes` rows and its subtasks
 - [ ] Re-running a create with the same `external_ref`s adds nothing
 - [ ] One bad item in `create_tasks` saves none of them
 - [ ] Another user's task, project or parent is "Not found"
@@ -180,6 +183,7 @@ An outline only; [Projects](Projects.md) holds the design and gets the rest of t
 - Virgil's own agents reading or changing tasks
 - Sharing chat history or files between chats in a project
 - Claude on the web or phone, which can't reach the tailnet
+- A cleanup script (later, owner-run): export finished and dropped tasks older than a chosen age to markdown in `docs/planning/`, delete them, and optionally trim `task_changes` older than a year for tasks that are kept
 - Deleting anything
 
 ## Claude Code prompt
