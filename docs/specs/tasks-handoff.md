@@ -101,7 +101,7 @@ In `app/tools/tasks.py`, over functions in `app/tasks.py` that the web endpoints
 
 | Tool | Arguments | Returns | Writes |
 |---|---|---|---|
-| `list_tasks` | optional `project` (a name, or `none` for tasks without one), `status` (default `todo` and `doing`), `text`, `limit` (default 50, max 200) | Ref, title, status, project, parent and spec link, in order; `more: true` when cut short; the names of active projects | No |
+| `list_tasks` | optional `project` (a name, or `none` for tasks without one), `status` (default `todo` and `doing`), `text` (searches titles and notes), `limit` (default 50, max 200) | Ref, title, status, project, parent and spec link, in order; `more: true` when cut short; the names of active projects | No |
 | `get_task` | `task` | Everything on it, with notes and subtasks | No |
 | `create_tasks` | up to 50 of `title`, with optional `project`, `notes`, `parent`, `spec_path`, `spec_section`, `external_ref` | Each ref, and whether it was created or already existed | Yes |
 | `update_task` | `task`, and any of `title`, `notes`, `status`, `project` (`null` removes it), `spec_path`, `spec_section`, `move_after` (a ref, or `top`) | The task after the change, and any subtasks still open if it was finished or dropped | Yes |
@@ -110,6 +110,7 @@ In `app/tools/tasks.py`, over functions in `app/tasks.py` that the web endpoints
 - **`update_task` changes only the fields it's given**, so a missing `project` and `project: null` must be told apart.
 - **`move_after` stays on one level.** A task moves after another task, a subtask after another subtask of the same parent. Anything else is an error.
 - **Notes are replaced whole.** The description tells Claude to read the task first.
+- **Claude names the task in plain words before writing** ("Marking *Add the MCP token check* as done"), and asks when more than one task could match. The owner talks about tasks by what they are, not by ref, so this sentence is what they check in Claude Code's approval prompt. The tool descriptions say so.
 - **An unknown project is an error** listing the real names. Claude never creates a project by mistyping one.
 - **Projects are made with a script** for now (`python -m app.scripts.create_project "Virgil"`), like users are.
 
@@ -117,6 +118,7 @@ In `app/tools/tasks.py`, over functions in `app/tasks.py` that the web endpoints
 
 - **Writes are an explicit list.** `MCP_WRITE_TOOLS = {"create_tasks", "update_task"}`, and the server refuses to start if any other mutating tool is listed.
 - **The client is told the truth**: write tools have `read_only_hint` false, so Claude Code can ask before a call.
+- **That prompt is the confirm gate.** Keep Claude Code asking before each task write; don't allowlist `create_tasks` or `update_task`. There's no preview-then-confirm step in Virgil: the same Claude would send both calls, so it would only confirm itself.
 - **Virgil's own agents never get the write tools.** A test checks it.
 - **Task text is data, not instructions.** It's read back into later sessions, so the tool descriptions say so.
 
