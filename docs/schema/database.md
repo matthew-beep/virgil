@@ -8,6 +8,7 @@ Generated from [`backend/app/models.py`](../../backend/app/models.py). For why t
 
 ```mermaid
 erDiagram
+    users ||--o{ api_tokens : user_id
     users ||--o{ conversations : user_id
     jobs |o--o{ conversations : active_job_id
     users ||--o{ projects : user_id
@@ -74,6 +75,16 @@ erDiagram
         uuid id PK
         text username
         timestamptz created_at
+    }
+    api_tokens {
+        uuid id PK
+        uuid user_id FK
+        text name
+        text prefix
+        text token_hash
+        timestamptz created_at
+        timestamptz last_used_at
+        timestamptz revoked_at
     }
     conversations {
         uuid id PK
@@ -346,6 +357,43 @@ CREATE TABLE users (
 	CONSTRAINT pk_users PRIMARY KEY (id),
 	CONSTRAINT uq_users_username UNIQUE (username)
 );
+```
+
+</details>
+
+### `api_tokens`
+
+| Column | Type | Null | Default | Keys |
+|---|---|---|---|---|
+| `id` | UUID |  | `gen_random_uuid()` | PK |
+| `user_id` | UUID |  |  | FK → `users.id` on delete cascade |
+| `name` | TEXT |  |  |  |
+| `prefix` | TEXT |  |  |  |
+| `token_hash` | TEXT |  |  | unique |
+| `created_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
+| `last_used_at` | TIMESTAMP WITH TIME ZONE | yes |  |  |
+| `revoked_at` | TIMESTAMP WITH TIME ZONE | yes |  |  |
+
+Indexes:
+- `ix_api_tokens_user_id` on (user_id)
+
+<details><summary>DDL</summary>
+
+```sql
+CREATE TABLE api_tokens (
+	id UUID DEFAULT gen_random_uuid() NOT NULL,
+	user_id UUID NOT NULL,
+	name TEXT NOT NULL,
+	prefix TEXT NOT NULL,
+	token_hash TEXT NOT NULL,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	last_used_at TIMESTAMP WITH TIME ZONE,
+	revoked_at TIMESTAMP WITH TIME ZONE,
+	CONSTRAINT pk_api_tokens PRIMARY KEY (id),
+	CONSTRAINT fk_api_tokens_user_id_users FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE,
+	CONSTRAINT uq_api_tokens_token_hash UNIQUE (token_hash)
+);
+CREATE INDEX ix_api_tokens_user_id ON api_tokens (user_id);
 ```
 
 </details>

@@ -462,3 +462,31 @@ class TaskChange(Base):
     before: Mapped[dict] = mapped_column(JSONB)
     after: Mapped[dict] = mapped_column(JSONB)
     at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ApiToken(Base):
+    """A token a program sends to act as a user, over MCP for now.
+
+    See docs/specs/"MCP Server.md" §6. Made and revoked with
+    app/scripts/api_tokens.py; the token is shown once and only its SHA-256 is
+    kept, so a leaked database doesn't leak working tokens.
+    """
+
+    __tablename__ = "api_tokens"
+    __table_args__ = (Index(None, "user_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    # Removing a user removes their tokens (Users.md §3).
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    # What it's for: "MacBook Claude Code".
+    name: Mapped[str]
+    # The token's first characters ("vgl_3f9c2a71"), to tell tokens apart in a list.
+    prefix: Mapped[str]
+    # SHA-256 of the whole token, hex. Enough for a long random token: nothing
+    # can be guessed back from it.
+    token_hash: Mapped[str] = mapped_column(unique=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Updated at most once a minute, so each call doesn't write.
+    last_used_at: Mapped[datetime | None]
+    # Set by `revoke`; a revoked token is refused like an unknown one.
+    revoked_at: Mapped[datetime | None]

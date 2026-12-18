@@ -6,11 +6,13 @@ the same `Tool` shape could serve its own list the same way.
 """
 
 import json
+import time
 from typing import Any
 
 from mcp import types
 from mcp.server import Server, ServerRequestContext
 
+from app.event_log import record_event
 from app.tools.base import Tool, run_tool
 
 
@@ -46,9 +48,22 @@ def build_server(name: str, tools: list[Tool], *, instructions: str | None = Non
         tool = by_name.get(params.name)
         if tool is None:
             return _error(f"Unknown tool: {params.name}")
+        started = time.monotonic()
         # Same path as an agent's call: a failure (bad arguments included) comes
         # back as ok=False with the error text, never an exception.
         result = await run_tool(tool, params.arguments or {})
+        # Never the arguments, nor the error text, which can quote them: task
+        # changes are kept in task_changes, and nothing else needs keeping (§7).
+        # The client is the HTTP User-Agent: stateless calls don't carry the
+        # MCP handshake's clientInfo.
+        request = getattr(ctx, "request", None)
+        record_event(
+            "mcp.call",
+            tool=tool.name,
+            status="ok" if result.ok else "error",
+            ms=round((time.monotonic() - started) * 1000),
+            client=(request.headers.get("user-agent", "") if request is not None else "")[:100],
+        )
         if not result.ok:
             return _error(result.error or "The tool failed")
         content = result.content or {}

@@ -24,6 +24,7 @@ from app.api import attachments as attachments_api
 from app.api import events as events_api
 from app.api import jobs as jobs_api
 from app.config import get_settings
+from app.mcp.auth import McpAuth
 from app.models import User
 from app.request_context import RequestContextMiddleware, setup_logging
 
@@ -112,5 +113,6 @@ api.include_router(playground.router)
 app.include_router(api)
 # The MCP server (MCP Server.md §3). A raw ASGI route rather than a mount, so the
 # URL is exactly /api/mcp (a mount only matches /api/mcp/...). FastAPI's
-# dependencies don't run for it; step 2's McpAuth does auth's job here.
-app.router.routes.append(Route("/api/mcp", endpoint=mcp.asgi_app, methods=["GET", "POST", "DELETE"]))
+# dependencies don't run for it, so McpAuth does auth's job: it decides who is
+# calling from the request's API token (§6).
+app.router.routes.append(Route("/api/mcp", endpoint=McpAuth(mcp.asgi_app), methods=["GET", "POST", "DELETE"]))
