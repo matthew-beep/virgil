@@ -386,3 +386,79 @@ class FetchCache(Base):
     external_id: Mapped[str | None]
     fetched_at: Mapped[datetime]
     expires_at: Mapped[datetime]
+
+
+# Tasks (docs/specs/tasks-handoff.md, slice 1).
+
+
+class Project(Base):
+    """An optional umbrella over tasks; chats and jobs join in slice 3. See docs/specs/Projects.md."""
+
+    __tablename__ = "projects"
+    __table_args__ = (
+        # One "Virgil" per user, however it's capitalised.
+        Index("uq_projects_user_id_lower_name", "user_id", text("lower(name)"), unique=True),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    name: Mapped[str]
+    archived_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Task(Base):
+    """One piece of work, shown as T-<number>. Never deleted, only dropped."""
+
+    __tablename__ = "tasks"
+    __table_args__ = (
+        CheckConstraint("status IN ('todo', 'in_progress', 'done', 'dropped')", name="status"),
+        # Named by hand: the convention would call it uq_tasks_user_id.
+        UniqueConstraint("user_id", "external_ref", name="uq_tasks_user_id_external_ref"),
+        # The list: one user's open tasks, in order.
+        Index(None, "user_id", "status", "position"),
+        # A task's subtasks.
+        Index(None, "parent_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    # The 42 in T-42, numbered by Postgres. Never changes or gets reused.
+    number: Mapped[int] = mapped_column(Identity(always=True), unique=True)
+    # Null: the task belongs to no project.
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id"))
+    # Null: a top-level task. One level deep; app/tasks.py enforces it.
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"))
+    title: Mapped[str]
+    notes: Mapped[str] = mapped_column(server_default=text("''"))
+    status: Mapped[str] = mapped_column(server_default=text("'todo'"))
+    # Order among tasks with the same parent, across every project.
+    position: Mapped[int]
+    spec_path: Mapped[str | None]
+    spec_section: Mapped[str | None]
+    # Where an import found it ('bugs:B5'), so importing twice adds nothing.
+    external_ref: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Not automatic: app/tasks.py bumps it with each change.
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    done_at: Mapped[datetime | None]
+
+
+class TaskChange(Base):
+    """What one write changed, saved in the same transaction as the write."""
+
+    __tablename__ = "task_changes"
+    __table_args__ = (
+        CheckConstraint("source IN ('mcp', 'web', 'script')", name="source"),
+        # One task's history, in order.
+        Index(None, "task_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"))
+    source: Mapped[str]
+    # Changed fields only. A new task has an empty `before`.
+    before: Mapped[dict] = mapped_column(JSONB)
+    after: Mapped[dict] = mapped_column(JSONB)
+    at: Mapped[datetime] = mapped_column(server_default=func.now())

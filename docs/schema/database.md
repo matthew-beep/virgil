@@ -10,15 +10,21 @@ Generated from [`backend/app/models.py`](../../backend/app/models.py). For why t
 erDiagram
     users ||--o{ conversations : user_id
     jobs |o--o{ conversations : active_job_id
+    users ||--o{ projects : user_id
     users ||--o{ jobs : user_id
     conversations |o--o{ jobs : conversation_id
     conversations ||--o{ messages : conversation_id
+    users ||--o{ tasks : user_id
+    projects |o--o{ tasks : project_id
+    tasks |o--o{ tasks : parent_id
     users ||--o{ attachments : user_id
     messages |o--o{ attachments : message_id
     jobs ||--o{ decision_log : job_id
     users ||--o{ decision_log : user_id
     conversations |o--o{ decision_log : conversation_id
     messages |o--o{ decision_log : message_id
+    users ||--o{ task_changes : user_id
+    tasks ||--o{ task_changes : task_id
     events {
         uuid id PK
         timestamptz at
@@ -80,6 +86,13 @@ erDiagram
         bigint summarized_up_to_id
         timestamptz last_summarized_at
     }
+    projects {
+        uuid id PK
+        uuid user_id FK
+        text name
+        timestamptz archived_at
+        timestamptz created_at
+    }
     jobs {
         uuid id PK
         uuid user_id FK
@@ -101,6 +114,23 @@ erDiagram
         boolean truncated
         jsonb stats
         timestamptz created_at
+    }
+    tasks {
+        uuid id PK
+        uuid user_id FK
+        integer number
+        uuid project_id FK
+        uuid parent_id FK
+        text title
+        text notes
+        text status
+        integer position
+        text spec_path
+        text spec_section
+        text external_ref
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz done_at
     }
     attachments {
         uuid id PK
@@ -124,6 +154,15 @@ erDiagram
         jsonb decision
         integer latency_ms
         timestamptz created_at
+    }
+    task_changes {
+        bigint id PK
+        uuid user_id FK
+        uuid task_id FK
+        text source
+        jsonb before
+        jsonb after
+        timestamptz at
     }
 ```
 
@@ -349,6 +388,36 @@ CREATE INDEX ix_conversations_user_id_updated_at ON conversations (user_id, upda
 
 </details>
 
+### `projects`
+
+| Column | Type | Null | Default | Keys |
+|---|---|---|---|---|
+| `id` | UUID |  | `gen_random_uuid()` | PK |
+| `user_id` | UUID |  |  | FK → `users.id` |
+| `name` | TEXT |  |  |  |
+| `archived_at` | TIMESTAMP WITH TIME ZONE | yes |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
+
+Indexes:
+- `uq_projects_user_id_lower_name` on (user_id)
+
+<details><summary>DDL</summary>
+
+```sql
+CREATE TABLE projects (
+	id UUID DEFAULT gen_random_uuid() NOT NULL,
+	user_id UUID NOT NULL,
+	name TEXT NOT NULL,
+	archived_at TIMESTAMP WITH TIME ZONE,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	CONSTRAINT pk_projects PRIMARY KEY (id),
+	CONSTRAINT fk_projects_user_id_users FOREIGN KEY(user_id) REFERENCES users (id)
+);
+CREATE UNIQUE INDEX uq_projects_user_id_lower_name ON projects (user_id, lower(name));
+```
+
+</details>
+
 ### `jobs`
 
 | Column | Type | Null | Default | Keys |
@@ -430,6 +499,66 @@ CREATE TABLE messages (
 	CONSTRAINT fk_messages_conversation_id_conversations FOREIGN KEY(conversation_id) REFERENCES conversations (id) ON DELETE CASCADE
 );
 CREATE INDEX ix_messages_conversation_id_id ON messages (conversation_id, id);
+```
+
+</details>
+
+### `tasks`
+
+| Column | Type | Null | Default | Keys |
+|---|---|---|---|---|
+| `id` | UUID |  | `gen_random_uuid()` | PK |
+| `user_id` | UUID |  |  | FK → `users.id` |
+| `number` | INTEGER |  | identity (always) | unique |
+| `project_id` | UUID | yes |  | FK → `projects.id` |
+| `parent_id` | UUID | yes |  | FK → `tasks.id` on delete cascade |
+| `title` | TEXT |  |  |  |
+| `notes` | TEXT |  | `''` |  |
+| `status` | TEXT |  | `'todo'` |  |
+| `position` | INTEGER |  |  |  |
+| `spec_path` | TEXT | yes |  |  |
+| `spec_section` | TEXT | yes |  |  |
+| `external_ref` | TEXT | yes |  |  |
+| `created_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
+| `updated_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
+| `done_at` | TIMESTAMP WITH TIME ZONE | yes |  |  |
+
+Checks:
+- `ck_tasks_status`: `status IN ('todo', 'in_progress', 'done', 'dropped')`
+
+Indexes:
+- `ix_tasks_parent_id` on (parent_id)
+- `ix_tasks_user_id_status_position` on (user_id, status, position)
+
+<details><summary>DDL</summary>
+
+```sql
+CREATE TABLE tasks (
+	id UUID DEFAULT gen_random_uuid() NOT NULL,
+	user_id UUID NOT NULL,
+	number INTEGER GENERATED ALWAYS AS IDENTITY,
+	project_id UUID,
+	parent_id UUID,
+	title TEXT NOT NULL,
+	notes TEXT DEFAULT '' NOT NULL,
+	status TEXT DEFAULT 'todo' NOT NULL,
+	position INTEGER NOT NULL,
+	spec_path TEXT,
+	spec_section TEXT,
+	external_ref TEXT,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	done_at TIMESTAMP WITH TIME ZONE,
+	CONSTRAINT pk_tasks PRIMARY KEY (id),
+	CONSTRAINT ck_tasks_status CHECK (status IN ('todo', 'in_progress', 'done', 'dropped')),
+	CONSTRAINT uq_tasks_user_id_external_ref UNIQUE (user_id, external_ref),
+	CONSTRAINT fk_tasks_user_id_users FOREIGN KEY(user_id) REFERENCES users (id),
+	CONSTRAINT uq_tasks_number UNIQUE (number),
+	CONSTRAINT fk_tasks_project_id_projects FOREIGN KEY(project_id) REFERENCES projects (id),
+	CONSTRAINT fk_tasks_parent_id_tasks FOREIGN KEY(parent_id) REFERENCES tasks (id) ON DELETE CASCADE
+);
+CREATE INDEX ix_tasks_parent_id ON tasks (parent_id);
+CREATE INDEX ix_tasks_user_id_status_position ON tasks (user_id, status, position);
 ```
 
 </details>
@@ -519,6 +648,45 @@ CREATE TABLE decision_log (
 );
 CREATE INDEX ix_decision_log_conversation_id ON decision_log (conversation_id);
 CREATE INDEX ix_decision_log_message_id ON decision_log (message_id);
+```
+
+</details>
+
+### `task_changes`
+
+| Column | Type | Null | Default | Keys |
+|---|---|---|---|---|
+| `id` | BIGINT |  | identity (always) | PK |
+| `user_id` | UUID |  |  | FK → `users.id` |
+| `task_id` | UUID |  |  | FK → `tasks.id` on delete cascade |
+| `source` | TEXT |  |  |  |
+| `before` | JSONB |  |  |  |
+| `after` | JSONB |  |  |  |
+| `at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
+
+Checks:
+- `ck_task_changes_source`: `source IN ('mcp', 'web', 'script')`
+
+Indexes:
+- `ix_task_changes_task_id_id` on (task_id, id)
+
+<details><summary>DDL</summary>
+
+```sql
+CREATE TABLE task_changes (
+	id BIGINT GENERATED ALWAYS AS IDENTITY,
+	user_id UUID NOT NULL,
+	task_id UUID NOT NULL,
+	source TEXT NOT NULL,
+	before JSONB NOT NULL,
+	after JSONB NOT NULL,
+	at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	CONSTRAINT pk_task_changes PRIMARY KEY (id),
+	CONSTRAINT ck_task_changes_source CHECK (source IN ('mcp', 'web', 'script')),
+	CONSTRAINT fk_task_changes_user_id_users FOREIGN KEY(user_id) REFERENCES users (id),
+	CONSTRAINT fk_task_changes_task_id_tasks FOREIGN KEY(task_id) REFERENCES tasks (id) ON DELETE CASCADE
+);
+CREATE INDEX ix_task_changes_task_id_id ON task_changes (task_id, id);
 ```
 
 </details>
