@@ -188,23 +188,23 @@ Free-quota counts are derived from this table, since Monid exposes no allowance-
 `app/budget.py`, checked before every non-cached call. It keeps no state: each check counts rows in the `provider_calls` ledger.
 
 - **Free social quota:** Monid calls in the last rolling hour and since 00:00 UTC. Stop at 45 per hour and 190 per day, leaving headroom for manual use; both are settings.
-- **Per-job cap:** 80 outside calls per job, across all providers; a setting. A call with no job (a plain chat turn) has no cap.
 - **Paid spend:** `maxCost` is always 0 unless the job passes an explicit paid budget in USD. Nothing in this milestone sets one.
 
 What counts, by ledger status. Cache hits never count.
 
-| Status | Free quota | Per-job cap |
-| --- | --- | --- |
-| `ok` | yes | yes |
-| `error` | yes (Monid doesn't say; counted to be safe) | yes |
-| `empty` | no (Monid doesn't count it) | yes |
-| `rate_limited` | no | yes |
-| `blocked` | no | no |
-| `quota_exhausted` | no (our own refusal) | no |
+| Status | Counts toward the free quota |
+| --- | --- |
+| `ok` | yes |
+| `error` | yes (Monid doesn't say; counted to be safe) |
+| `empty` | no (Monid doesn't count it) |
+| `rate_limited`, `blocked` | no (Monid refused it) |
+| `quota_exhausted` | no (our own refusal) |
+
+The gate guards shared resources only. There is no per-job cap: how much to fetch in one run, and when to stop, is the research planner's call, with guardrails in its prompt or loop. A runaway job can spend at most the hourly limit each hour, and its deadline ends it.
 
 The gate is plain functions per provider (`check_monid`), with the decision a pure function of the counts and the time. A second provider gets its own check; a general rule model waits until two or three real ones show what they share. If the ledger can't be read, the call is allowed and the failure logged: Monid's own throttle is the backstop, and free calls over its limit are throttled, not billed. Revisit that for a paid provider.
 
-When a limit is hit, the check says which and when it resets: the hourly limit when enough calls age out of the hour, the daily one at 00:00 UTC, the per-job cap never. The tool returns that as a structured `quota_exhausted` result; it never raises into the orchestrator. The agent can then synthesize from what it already has.
+When a limit is hit, the check says which and when it resets: the hourly limit when enough calls age out of the hour, the daily one at 00:00 UTC. The tool returns that as a structured `quota_exhausted` result; it never raises into the orchestrator. The agent can then synthesize from what it already has.
 
 ### 5. Evidence model and adapters
 
@@ -241,7 +241,7 @@ Every tool goes through cache, then gate, then client, then adapter, and writes 
 
 These are deliberately left for later handoffs:
 
-- The research planner, claim extraction, aggregation and the comparison page
+- The research planner, claim extraction, aggregation and the comparison page. How much to fetch per run, and when to stop, is the planner's call, with guardrails in its prompt or loop, not in the source layer.
 - yt-dlp captions and local Whisper transcription. The tool interface should let a YouTube or TikTok transcript come from a local source later without callers changing.
 - SearXNG discovery and Crawl4AI articles, which already exist
 - Runtime `discover` calls or letting the agent pick Monid endpoints itself
@@ -263,7 +263,7 @@ Tests follow the repo's TDD approach: pure logic is tested directly, and the net
 **Milestone 2 is done when:**
 
 - [ ] Client tests cover every row of the outcome table, using recorded responses
-- [ ] Gate tests cover the hourly and daily free limits, the UTC-midnight reset, the per-job cap, and that cache hits and empty results don't count
+- [ ] Gate tests cover the hourly and daily free limits, the UTC-midnight reset, and that cache hits and empty results don't count
 - [ ] Each adapter has a fixture test built from spike output, and returns valid `Evidence` for every item
 - [ ] `detect_sponsored` has table-driven tests, including negatives
 - [ ] A cache hit costs zero Monid calls and still writes a ledger row

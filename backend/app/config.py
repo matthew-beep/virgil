@@ -59,10 +59,9 @@ class Settings(BaseSettings):
     monid_api_key: str = ""
     # The budget gate (app/budget.py). Monid's free social tier allows 50 calls
     # an hour and 200 a day, shared with its other free tools and manual use;
-    # these leave headroom. A job may make at most calls_per_job outside calls.
+    # these leave headroom.
     monid_free_per_hour: int = 45
     monid_free_per_day: int = 190
-    calls_per_job: int = 80
 
     # Stand-in for real auth until Phase 6: every request is treated as this
     # user. Must match a row created with `python -m app.scripts.create_user`.

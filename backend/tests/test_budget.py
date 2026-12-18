@@ -5,7 +5,6 @@ See app/budget.py and docs/specs/research-sources.md, Milestone 2 §4."""
 
 import asyncio
 import logging
-import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -15,18 +14,18 @@ from sqlalchemy.dialects import postgresql
 from app import budget
 
 NOW = datetime(2026, 12, 17, 12, 0, tzinfo=UTC)
-LIMITS = SimpleNamespace(monid_free_per_hour=45, monid_free_per_day=190, calls_per_job=80)
+LIMITS = SimpleNamespace(monid_free_per_hour=45, monid_free_per_day=190)
 
 
 def run(coro):
     return asyncio.run(coro)
 
 
-def used(hour: int = 0, day: int | None = None, job: int | None = None, oldest: datetime | None = None):
+def used(hour: int = 0, day: int | None = None, oldest: datetime | None = None):
     """`hour` calls spread over the last hour, oldest first, unless given."""
     first = oldest or NOW - timedelta(minutes=59)
     times = [first + timedelta(seconds=i) for i in range(hour)]
-    return budget.MonidUsage(hour_times=times, day=hour if day is None else day, job=job)
+    return budget.MonidUsage(hour_times=times, day=hour if day is None else day)
 
 
 def decide(u, now=NOW):
@@ -42,7 +41,7 @@ def test_nothing_used_is_allowed():
 
 
 def test_one_under_each_limit_is_allowed():
-    assert decide(used(hour=44, day=189, job=79)).allowed
+    assert decide(used(hour=44, day=189)).allowed
 
 
 def test_the_hourly_limit():
@@ -88,21 +87,6 @@ def test_day_start_is_utc_midnight_even_from_another_zone():
     assert budget.utc_day_start(pacific) == datetime(2026, 12, 17, tzinfo=UTC)
 
 
-def test_the_per_job_cap_never_lifts():
-    d = decide(used(job=80))
-    assert not d.allowed and d.reason == "job_cap" and d.resets_at is None
-    assert (d.used, d.limit) == (80, 80)
-
-
-def test_no_job_means_no_job_cap():
-    assert decide(used(job=None)).allowed
-
-
-def test_the_job_cap_is_reported_before_the_quota():
-    # It's final; the quota would only say "try later".
-    assert decide(used(hour=45, day=190, job=80)).reason == "job_cap"
-
-
 def test_when_both_quotas_block_the_later_reset_is_reported():
     # Nothing can go until both lift, so the answer is whichever lifts last.
     assert decide(used(hour=45, day=190)).reason == "monid_daily"
@@ -118,14 +102,9 @@ def test_statuses_that_spend_the_free_quota():
     assert set(budget.QUOTA_STATUSES) == {"ok", "error"}
 
 
-def test_statuses_that_count_against_a_job():
-    assert set(budget.SENT_STATUSES) == {"ok", "empty", "error", "rate_limited"}
-
-
 def test_our_own_refusals_never_count():
     # A gate refusal writes a quota_exhausted row; counting it would keep the gate shut.
-    for statuses in (budget.QUOTA_STATUSES, budget.SENT_STATUSES):
-        assert "quota_exhausted" not in statuses and "blocked" not in statuses
+    assert not {"quota_exhausted", "blocked", "rate_limited", "empty"} & set(budget.QUOTA_STATUSES)
 
 
 # ---------------------------------------------------------------- reading the ledger
@@ -170,8 +149,8 @@ def ledger(monkeypatch):
 def test_usage_reads_the_hour_and_day_from_monid_rows(ledger):
     t1, t2 = NOW - timedelta(minutes=50), NOW - timedelta(minutes=5)
     session = ledger([[(t1,), (t2,)], 12])
-    u = run(budget.monid_usage(None))
-    assert u.hour_times == [t1, t2] and u.day == 12 and u.job is None
+    u = run(budget.monid_usage())
+    assert u.hour_times == [t1, t2] and u.day == 12
     hour_sql, hour_params = session.queries[0]
     day_sql, day_params = session.queries[1]
     for sql in (hour_sql, day_sql):
@@ -185,37 +164,19 @@ def test_usage_reads_the_hour_and_day_from_monid_rows(ledger):
     assert set(hour_params["status_1"]) == set(day_params["status_1"]) == {"ok", "error"}
 
 
-def test_usage_counts_a_jobs_calls_across_providers(ledger):
-    job = uuid.uuid4()
-    session = ledger([[], 0, 7])
-    u = run(budget.monid_usage(job))
-    assert u.job == 7
-    job_sql, job_params = session.queries[2]
-    assert "provider_calls.provider" not in job_sql  # every provider
-    assert "provider_calls.cache_hit IS false" in job_sql
-    assert job_params["job_id_1"] == job
-    assert set(job_params["status_1"]) == {"ok", "empty", "error", "rate_limited"}
-
-
-def test_no_job_skips_the_job_query(ledger):
-    session = ledger([[], 0])
-    run(budget.monid_usage(None))
-    assert len(session.queries) == 2
-
-
 # ---------------------------------------------------------------- check
 
 
 def test_check_blocks_from_the_ledger(ledger):
     times = [(NOW - timedelta(minutes=59) + timedelta(seconds=i),) for i in range(45)]
     ledger([times, 45])
-    d = run(budget.check_monid(None))
+    d = run(budget.check_monid())
     assert not d.allowed and d.reason == "monid_hourly"
 
 
 def test_check_allows(ledger):
-    ledger([[], 0, 0])
-    assert run(budget.check_monid(uuid.uuid4())).allowed
+    ledger([[], 0])
+    assert run(budget.check_monid()).allowed
 
 
 def test_check_allows_when_the_ledger_cant_be_read(monkeypatch, caplog):
@@ -225,6 +186,6 @@ def test_check_allows_when_the_ledger_cant_be_read(monkeypatch, caplog):
 
     monkeypatch.setattr(budget, "get_sessionmaker", lambda: lambda: Broken([]))
     with caplog.at_level(logging.ERROR, logger="virgil.budget"):
-        d = run(budget.check_monid(None))
+        d = run(budget.check_monid())
     assert d.allowed
     assert [r.levelname for r in caplog.records if r.name == "virgil.budget"] == ["ERROR"]
