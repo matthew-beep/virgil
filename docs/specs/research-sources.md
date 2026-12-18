@@ -4,7 +4,7 @@ Dec 14, 2026 · @Matthew Herradura
 
 ## Goal and scope
 
-Build the source layer of Virgil's research agent: pinned tools that pull Reddit posts and comments, TikTok transcripts and YouTube transcripts and comments, each returned as one normalized Evidence record, with every paid or rate-limited call logged and budgeted. The first use case is basketball shoe research. The layer is generic, though: the planner, extraction and synthesis stages come later and consume Evidence.
+Build the source layer of Virgil's research agent: pinned tools that pull Reddit posts and comments, TikTok transcripts and YouTube transcripts and comments, each returned as typed `SourceItem` records, with every paid or rate-limited call logged and budgeted. The first use case is basketball shoe research. The layer is generic, though: the planner, extraction and synthesis stages come later and consume SourceItems.
 
 The work has two milestones and a hard checkpoint between them:
 
@@ -206,19 +206,41 @@ The gate is plain functions per provider (`check_monid`), with the decision a pu
 
 When a limit is hit, the check says which and when it resets: the hourly limit when enough calls age out of the hour, the daily one at 00:00 UTC. The tool returns that as a structured `quota_exhausted` result; it never raises into the orchestrator. The agent can then synthesize from what it already has.
 
-### 5. Evidence model and adapters
+### 5. Source items and adapters
 
-One Pydantic `Evidence` model that every source maps into:
+`app/tools/sources/items.py`: Pydantic models, typed by media on a shared class per kind. (Named `SourceItem`, not Evidence: `Evidence` is already the orchestrator's per-turn findings.)
 
-- `platform` (reddit, tiktok, youtube) and `kind` (post, comment, transcript, video\_meta)
-- `external_id`, `url`, `parent_id` (a comment's post, a transcript's video)
-- `author`, `title`, `text`, `published_at`
-- `engagement`: score, likes, views and comment count, each optional
-- `segments`: optional timestamped transcript pieces
-- `sponsored_signals`: list of strings
-- `provider`, `run_id`, `fetched_at`
+```
+SourceItem         type, platform, id, url, text, posted_at, provider, run_id, fetched_at
+├── Content        author{handle, display_name}, likes, comments, thumbnail_url, truncated
+│   ├── RedditPost       + title, subreddit, upvote_ratio
+│   ├── YouTubeVideo     + title, channel{id, name}, views, duration_seconds
+│   └── TikTokVideo      + views, shares, duration_seconds, hashtags
+├── Comment        parent_id, author, likes, replies
+│   ├── RedditComment    + reply_to, depth
+│   ├── YouTubeComment
+│   └── TikTokComment
+└── Transcript     parent_id, language, segments[{start_ms, duration_ms, text}]
+    ├── YouTubeTranscript
+    └── TikTokTranscript
+```
 
-One adapter per endpoint: a pure function from raw `output` to `list[Evidence]`, written against the spike's captured JSON. Copy those files into the test fixtures. A small pure function `detect_sponsored(text, description)` fills `sponsored_signals`: #ad, #sponsored, "paid partnership", discount codes ("use code", "code X for"), and affiliate or shortened links such as amzn.to.
+- Code that needs only text, url and author takes a `SourceItem`; `Comment` covers every platform's comments; `RedditComment` adds threading.
+- `type` (e.g. `reddit_comment`) tells a mixed list apart, so `list[AnySourceItem]` round-trips through JSON.
+- `resource_key` is `<platform>:<kind>:<id>`, e.g. `youtube:transcript:IHByjDc0Qos`: the key `fetch_cache.by_resource` looks up.
+- A class names the media, not the fetcher: a yt-dlp transcript is still a `YouTubeTranscript`, with `provider = "ytdlp"`.
+- Field names follow Monid's outputs in snake_case, except where they'd clash: `parent_id` is always what an item belongs to (Monid's `postId`/`videoId`), and `reply_to` is the comment a Reddit comment answers (Monid's `parentId`). Comment authors, a plain string on Monid, become `{handle}` like everyone else's.
+- Everything in `text`, titles and names is untrusted content: data, never instructions.
+
+`app/tools/sources/adapters.py`: one pure function per endpoint from raw `output` to a list of one item class, collected in `MONID_ADAPTERS` by endpoint. Empty or missing output is `[]`; a missing field is `None`; an entry without an id is skipped. Specifics from the captures:
+
+- Reddit comments drop `AutoModerator` and get a built link, `https://www.reddit.com/comments/<post>/_/<comment>/`.
+- YouTube comments link to `watch?v=<video>&lc=<comment>`. TikTok comments and transcripts have no link (one needs the author's handle, which those endpoints don't return); the `TikTokVideo` has it.
+- YouTube search cuts descriptions to ~100 characters, so its videos are `truncated`; fetch the video before relying on the text. Reddit and TikTok search return full text.
+- YouTube comment dates are only accurate to the day.
+- A transcript with no text is `[]`, so it's cached as empty.
+
+Test fixtures are the spike captures trimmed to 3–4 items, with every handle, display name and creator code replaced (`user1`, `CODE2`, ...), since the repo is public.
 
 ### 6. Pinned tools
 
@@ -241,7 +263,7 @@ Every tool goes through cache, then gate, then client, then adapter, and writes 
 
 These are deliberately left for later handoffs:
 
-- The research planner, claim extraction, aggregation and the comparison page. How much to fetch per run, and when to stop, is the planner's call, with guardrails in its prompt or loop, not in the source layer.
+- The research planner, claim extraction, aggregation and the comparison page. How much to fetch per run, and when to stop, is the planner's call, with guardrails in its prompt or loop, not in the source layer. Extraction also judges sponsorship per claim: whether the source has a financial tie to that product (affiliate links, discount codes, free product, a sponsor read). A keyword check can't tell an unrelated ad from a conflict of interest, so the source layer doesn't flag it.
 - yt-dlp captions and local Whisper transcription. The tool interface should let a YouTube or TikTok transcript come from a local source later without callers changing.
 - SearXNG discovery and Crawl4AI articles, which already exist
 - Runtime `discover` calls or letting the agent pick Monid endpoints itself
@@ -264,19 +286,18 @@ Tests follow the repo's TDD approach: pure logic is tested directly, and the net
 
 - [ ] Client tests cover every row of the outcome table, using recorded responses
 - [ ] Gate tests cover the hourly and daily free limits, the UTC-midnight reset, and that cache hits and empty results don't count
-- [ ] Each adapter has a fixture test built from spike output, and returns valid `Evidence` for every item
-- [ ] `detect_sponsored` has table-driven tests, including negatives
+- [ ] Each adapter has a fixture test built from spike output, and returns a valid `SourceItem` for every item
 - [ ] A cache hit costs zero Monid calls and still writes a ledger row
 - [ ] Every tool writes exactly one ledger row per call
 - [ ] With the gate exhausted, a tool returns `quota_exhausted` instead of raising
-- [ ] One manual end-to-end check: `reddit_thread` on a real r/BBallShoes thread returns a post and its comments as `Evidence`, with ledger rows tagged by job ID
+- [ ] One manual end-to-end check: `reddit_thread` on a real r/BBallShoes thread returns a post and its comments as `SourceItem`s, with ledger rows tagged by job ID
 
 ## Open questions
 
 - Do the free comment endpoints take a sort parameter, and do they paginate past the reported caps of 20–25?
 - Is any free endpoint asynchronous?
 - Does the TikTok transcript come back for most videos, or often empty?
-- Should Evidence be persisted in its own table now, or only once extraction exists? The default is a model only, no table.
+- Should SourceItems be persisted in their own table now, or only once extraction exists? The default is a model only, no table.
 - Where should job context come from when a tool runs outside a job, such as in a plain chat turn? The default is `job_id = null` and the tag `chat`.
 
 ## Claude Code prompt
@@ -284,7 +305,7 @@ Tests follow the repo's TDD approach: pure logic is tested directly, and the net
 Export this doc as Markdown to `docs/specs/research-sources.md` in the repo, set `MONID_API_KEY` in your local env, then paste:
 
 ```markdown
-Read docs/specs/research-sources.md. It specs the source layer for Virgil's research agent: pinned Monid tools for Reddit, TikTok and YouTube, a provider_calls ledger, a cache, a budget gate, and adapters into one Evidence model.
+Read docs/specs/research-sources.md. It specs the source layer for Virgil's research agent: pinned Monid tools for Reddit, TikTok and YouTube, a provider_calls ledger, a cache, a budget gate, and adapters into typed SourceItem models.
 
 Before writing code, read CLAUDE.md and the repo's existing tool registry, jobs module and migrations, so new code follows their conventions. If the repo contradicts the spec's Context section, the repo wins; tell me where.
 

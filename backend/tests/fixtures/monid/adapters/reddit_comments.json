@@ -1,0 +1,45 @@
+{
+  "postId": "1xr8dci",
+  "comments": [
+    {
+      "id": "19sccmfq90uh0",
+      "author": "AutoModerator",
+      "text": "For better shoe recommendations please include as much as possible of the following information:\n\n Height & Weight (approximate)\n\n Age Range (approximate: child, teenager, young adult, adult, etc.)\n\n Foot Type Requirements & Sizing (Wide/Narrow, Flat/High-Arched, etc.)\n\n Playing Style & Surface Type & Level of Competition\n\n Brand Preferences & Price Range\n\n Miscellaneous (e.g. colors)\n\n I am a bot, and this action was performed automatically. Please contact the moderators of this subreddit if you have any questions or concerns.",
+      "likes": 1,
+      "replies": 0,
+      "postedAt": "2026-11-08T20:33:22.000Z",
+      "parentId": null,
+      "depth": 0
+    },
+    {
+      "id": "19scea3c9r51f",
+      "author": "user1",
+      "text": "Try Li-ning Badfive Aircontrol.",
+      "likes": 1,
+      "replies": 1,
+      "postedAt": "2026-11-08T21:10:31.000Z",
+      "parentId": null,
+      "depth": 0
+    },
+    {
+      "id": "19scgmpcnsaip",
+      "author": "user2",
+      "text": "Thank you!",
+      "likes": 1,
+      "replies": 0,
+      "postedAt": "2026-11-08T22:03:13.000Z",
+      "parentId": "19scea3c9r51f",
+      "depth": 1
+    },
+    {
+      "id": "19sceaawhxrnn",
+      "author": "user3",
+      "text": "Lining Liren 4",
+      "likes": 1,
+      "replies": 1,
+      "postedAt": "2026-11-08T21:10:39.000Z",
+      "parentId": null,
+      "depth": 0
+    }
+  ]
+}

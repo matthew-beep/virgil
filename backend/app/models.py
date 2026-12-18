@@ -319,7 +319,7 @@ class ProviderCall(Base):
     __table_args__ = (
         # The budget gate: WHERE provider = ... AND created_at >= <an hour ago>.
         Index(None, "provider", "created_at"),
-        # The per-job cap, and a job's calls in the Monitor.
+        # A job's calls, in the Monitor.
         Index(None, "job_id"),
     )
 
