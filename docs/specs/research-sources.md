@@ -166,7 +166,22 @@ Free-quota counts are derived from this table, since Monid exposes no allowance-
 
 ### 3. Cache
 
-A Postgres table keyed by `(provider, endpoint, input_hash)`, storing the raw output with an expiry. TTLs: search 24 hours; post, comments and video metadata 7 days; transcripts 30 days. A cache hit writes a ledger row with `cache_hit = true` and spends nothing.
+`fetch_cache`, a Postgres table keyed by `(provider, endpoint, input_hash)`, storing a fetcher's raw output with an expiry. It is generic, like the ledger: any fetcher can use it, free ones included (yt-dlp captions later, to save time and avoid YouTube blocking central's IP). In this milestone only Monid writes to it.
+
+| Column | Meaning |
+| --- | --- |
+| `provider`, `endpoint`, `input_hash` | the primary key; `endpoint` is the operation (a Monid path, later e.g. `captions` for yt-dlp) |
+| `resource_key` | nullable, indexed: what was fetched, independent of who fetched it, e.g. `youtube:transcript:<video id>`. Set by the tool, which knows the ID. |
+| `output` | JSONB, the raw output, before any adapter; null when empty |
+| `empty` | the source answered with nothing (a 404, no records) |
+| `external_id` | the fetcher's ID for the call that filled the row (Monid's `runId`) |
+| `fetched_at`, `expires_at` | |
+
+- **TTLs**, by operation: search 24 hours; post, comments and video metadata 7 days; transcripts 30 days. Empty results are cached with the same TTL, so a deleted post isn't fetched again every time.
+- **Raw output stays per provider.** Output formats differ by provider, so a row is only ever read by its own provider's adapter. "Do we already have this, from anyone?" is a lookup by `resource_key`, which returns the provider and endpoint so the caller picks the right adapter.
+- **Shared across users.** Every pinned endpoint returns public content, and the free quota belongs to the one workspace key. Who asked is in the ledger (`job_id` → the job's user). The cache is internal: no API route lists it. A source that uses a user's own credentials (a future connector) must key its rows per user, by putting the user's ID in the hashed input.
+- **Ledger.** The cache writes no ledger rows itself. On a hit, a Monid tool writes one with `cache_hit = true`, spending nothing; a free fetcher like yt-dlp writes none.
+- A fresh fetch upserts over an expired row. Nothing else deletes rows yet.
 
 ### 4. Budget gate
 

@@ -30,6 +30,17 @@ erDiagram
         text request_id
         jsonb data
     }
+    fetch_cache {
+        text provider PK
+        text endpoint PK
+        text input_hash PK
+        text resource_key
+        jsonb output
+        boolean empty
+        text external_id
+        timestamptz fetched_at
+        timestamptz expires_at
+    }
     provider_calls {
         uuid id PK
         text provider
@@ -88,6 +99,7 @@ erDiagram
         text model
         boolean stopped
         boolean truncated
+        jsonb stats
         timestamptz created_at
     }
     attachments {
@@ -162,6 +174,43 @@ CREATE INDEX ix_events_conversation_id ON events (conversation_id);
 CREATE INDEX ix_events_job_id ON events (job_id);
 CREATE INDEX ix_events_level_at ON events (level, at);
 CREATE INDEX ix_events_request_id ON events (request_id);
+```
+
+</details>
+
+### `fetch_cache`
+
+| Column | Type | Null | Default | Keys |
+|---|---|---|---|---|
+| `provider` | TEXT |  |  | PK |
+| `endpoint` | TEXT |  |  | PK |
+| `input_hash` | TEXT |  |  | PK |
+| `resource_key` | TEXT | yes |  |  |
+| `output` | JSONB | yes |  |  |
+| `empty` | BOOLEAN |  | `false` |  |
+| `external_id` | TEXT | yes |  |  |
+| `fetched_at` | TIMESTAMP WITH TIME ZONE |  |  |  |
+| `expires_at` | TIMESTAMP WITH TIME ZONE |  |  |  |
+
+Indexes:
+- `ix_fetch_cache_resource_key` on (resource_key)
+
+<details><summary>DDL</summary>
+
+```sql
+CREATE TABLE fetch_cache (
+	provider TEXT NOT NULL,
+	endpoint TEXT NOT NULL,
+	input_hash TEXT NOT NULL,
+	resource_key TEXT,
+	output JSONB,
+	empty BOOLEAN DEFAULT false NOT NULL,
+	external_id TEXT,
+	fetched_at TIMESTAMP WITH TIME ZONE NOT NULL,
+	expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+	CONSTRAINT pk_fetch_cache PRIMARY KEY (provider, endpoint, input_hash)
+);
+CREATE INDEX ix_fetch_cache_resource_key ON fetch_cache (resource_key);
 ```
 
 </details>
@@ -354,6 +403,7 @@ CREATE INDEX ix_jobs_conversation_id ON jobs (conversation_id);
 | `model` | TEXT | yes |  |  |
 | `stopped` | BOOLEAN |  | `false` |  |
 | `truncated` | BOOLEAN |  | `false` |  |
+| `stats` | JSONB | yes |  |  |
 | `created_at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
 
 Checks:
@@ -373,6 +423,7 @@ CREATE TABLE messages (
 	model TEXT,
 	stopped BOOLEAN DEFAULT false NOT NULL,
 	truncated BOOLEAN DEFAULT false NOT NULL,
+	stats JSONB,
 	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
 	CONSTRAINT pk_messages PRIMARY KEY (id),
 	CONSTRAINT ck_messages_role CHECK (role IN ('user', 'assistant')),

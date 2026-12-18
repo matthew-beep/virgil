@@ -349,3 +349,40 @@ class ProviderCall(Base):
     # Why, when status isn't ok or empty. Short; detail goes to the log.
     error: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class FetchCache(Base):
+    """A fetcher's raw output for one call, kept until it expires, so asking
+    again spends no quota and no time.
+
+    Generic, like provider_calls: Monid writes here first; free fetchers (yt-dlp
+    captions later) can too. Shared across users: every source so far returns
+    public content. See app/fetch_cache.py and docs/specs/research-sources.md,
+    Milestone 2 §3.
+    """
+
+    __tablename__ = "fetch_cache"
+    __table_args__ = (
+        # "Do we have this, from any provider?": by_resource().
+        Index(None, "resource_key"),
+    )
+
+    # 'monid', later 'ytdlp', ...
+    provider: Mapped[str] = mapped_column(primary_key=True)
+    # The operation: a Monid endpoint path, or a fetcher's own name for it.
+    endpoint: Mapped[str] = mapped_column(primary_key=True)
+    # provider_calls.input_hash(): the same key the ledger records.
+    input_hash: Mapped[str] = mapped_column(primary_key=True)
+    # What was fetched, whoever fetched it: 'youtube:transcript:<video id>'.
+    # Set by the tool, which knows the id. Null: no such identity (a search).
+    resource_key: Mapped[str | None]
+    # The raw output, before any adapter: only this provider's adapter reads it.
+    # SQL NULL when empty, not JSON null.
+    output: Mapped[dict | list | None] = mapped_column(JSONB(none_as_null=True))
+    # The source answered with nothing (a 404, no records). Kept, so a deleted
+    # post isn't asked for again until it expires.
+    empty: Mapped[bool] = mapped_column(server_default=text("false"))
+    # The fetcher's id for the call that filled this row (Monid's runId).
+    external_id: Mapped[str | None]
+    fetched_at: Mapped[datetime]
+    expires_at: Mapped[datetime]
