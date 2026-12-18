@@ -50,7 +50,7 @@ The near-term order (reordered Dec 8, updated Dec 9, 2026). Each step lists what
 
 **Portfolio checkpoints.** The Virgil case study ships in two passes: v1 after step 2, on what's already built (the agent loop, decision log and trace, the local model numbers in [LLM Server Baseline](../ops/LLM%20Server%20Baseline.md)); v2 after step 3, leading with pages.
 
-MCP steps 2–5 wait until after step 9, except MCP step 2 (`MCP_TOKEN`), which is small enough to go with step 1.
+MCP steps 2–5 wait until after step 9, except MCP step 2 (per-user API tokens, made by a script; Dec 18), which the task list needs and is being built with it.
 
 ## Then: Security and Accounts
 
@@ -62,7 +62,7 @@ The rest of the original near-term track, in this order. Fix now #1 and #11 move
 | 2 | **Users, steps 1–5**: roles, dev user switch, isolation tests, agent audience, `require_admin` | Nothing; can run alongside 1 | [Users](../specs/Users.md) §10, Phase 6a below |
 | 3 | **First deploy** to central, with a separate dev database | Step 1; step 2's production guard on `DEV_USER_SWITCH` | [Deployment](../ops/Deployment.md), Phase 0 below |
 | 4 | **Login** (Phase 6b): spec it, then build it | Step 3 gives the stable HTTPS hostname passkeys need | Phase 6b below |
-| 5 | **MCP stage 2**: per-user tokens | Step 4 | [MCP Server](../specs/MCP%20Server.md) §6, §8 |
+| 5 | **MCP stage 2**: making and revoking tokens in Settings (the tokens themselves came early, by script, Dec 18) | Step 4 | [MCP Server](../specs/MCP%20Server.md) §6, §8 |
 
 **Why this order.** Step 1 closes a confirmed hole (the model answers anyone on the tailnet, with or without a key). Step 2 needs no login and turns the isolation tests into something that runs today. The deploy comes before login because Tailscale Serve on central gives Virgil the HTTPS `*.ts.net` hostname that passkeys need, and because either login option assumes the backend is reached through Serve. Per-user MCP tokens need real users to belong to.
 
@@ -118,7 +118,7 @@ Decided elsewhere since Sep 22, and no longer open: the orchestrator calls agent
 - [ ] How dev gets its data (empty, a prod copy refreshed by hand, or a seed script; prod → dev only), and migrations run on dev first, then by `deploy.sh` on prod
 - [ ] `deploy.sh`: `git pull && docker compose up -d --build && docker compose exec backend alembic upgrade head`
 - [ ] llama-server for the server: `-m /path/to/file.gguf` instead of `-hf`, and the image pinned to a build tag ([LLM Server Baseline](../ops/LLM%20Server%20Baseline.md) "When Virgil moves onto the server")
-- [ ] MCP on central: the tailnet host in the DNS-rebinding allow-list (`app/mcp/__init__.py`), `MCP_TOKEN` in the server's `.env` ([MCP Server](../specs/MCP%20Server.md) §9 step 6)
+- [ ] MCP on central: the tailnet host in the DNS-rebinding allow-list (`app/mcp/__init__.py`), a token made on central with `app.scripts.api_tokens` ([MCP Server](../specs/MCP%20Server.md) §9 step 6)
 - [ ] CI/CD: deliberately deferred (Later / Parallel)
 
 **Exit criteria**: dev exit met Sep 28, 2026 (`GET /health` round-trips central's Postgres and Qdrant). Deploy exit: Virgil runs on central behind Tailscale Serve, reachable from a laptop off the home LAN; a dev backend on `virgil_dev` doesn't touch the server's jobs; `deploy.sh` applies a new migration.
@@ -269,7 +269,7 @@ Not this: the old line "Replace `core/security.py` (JWT + bcrypt)" referred to a
 
 **Exit criteria** (from the original Stage B): accounts only creatable via the CLI; cross-user isolation tests pass (6a step 3, now against real sessions); a new-device login alerts within a minute.
 
-**After 6b**: MCP stage 2, per-user tokens made in Settings, stored hashed and revocable ([MCP Server](../specs/MCP%20Server.md) §6, §8); per-user [Connectors](../specs/Connectors.md) (steps 2–5), which lets `github_agent` move from admin-only to everyone (Users §5); and [Errands](../specs/Errands.md), which run as their owner.
+**After 6b**: MCP stage 2, a Settings page for the per-user tokens that already exist (made by script since Dec 18) ([MCP Server](../specs/MCP%20Server.md) §6, §8); per-user [Connectors](../specs/Connectors.md) (steps 2–5), which lets `github_agent` move from admin-only to everyone (Users §5); and [Errands](../specs/Errands.md), which run as their owner.
 
 ## Phase 7 — Context Compiler & Provenance
 
@@ -314,11 +314,11 @@ Design: [Monitor](../specs/Monitor.md), [Event Log](../specs/Event%20Log.md). Co
 Design: [MCP Server](../specs/MCP%20Server.md). Lets Claude Code use Virgil's tools. Tailnet-only.
 
 - [x] Step 1 (Dec 1): `app/mcp/`, the `Tool` adapter, `get_service_health` at `/api/mcp`
-- [ ] Step 2: `McpAuth` with `MCP_TOKEN`, `mcp.call` / `mcp.rejected` events; decide Q6 (a blank token) first
+- [ ] Step 2: per-user API tokens (`api_tokens`, a script, `McpAuth`), `mcp.call` / `mcp.rejected` events. Changed Dec 18 from a single `MCP_TOKEN`
 - [ ] Step 3: the log tools (`recent_turns`, `turn_timeline`, `search_events`, `server_lines`), shared with the Observability Agent
 - [ ] Steps 4–5: `ask_virgil`, `get_reply`, `list_conversations`, `get_conversation`
 - [ ] Step 6: on central behind Tailscale Serve (with the first deploy)
-- [ ] Stage 2, per-user tokens: after Phase 6b. Stage 3, public: not scheduled; needs all of Security Cleanup plus OAuth
+- [ ] Stage 2, per-user tokens: the tokens come with step 2; their Settings page after Phase 6b. Stage 3, public: not scheduled; needs all of Security Cleanup plus OAuth
 
 ### Image Chat — steps 1–5 done
 

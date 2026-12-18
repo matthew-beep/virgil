@@ -115,7 +115,7 @@ Status has one home. Once an item is a task, its checkbox or status leaves the d
 | # | Step | How to check it |
 |---|---|---|
 | 1 | Tables, migration and `app/tasks.py`: the queries and writes that the MCP tools and the endpoints share | Tests: the handoff's list, against a separate `virgil_test` database |
-| 2 | `McpAuth` with `MCP_TOKEN` ([MCP Server](MCP%20Server.md) §9 step 2) | As listed there. No task tool is served before this |
+| 2 | `McpAuth` with per-user API tokens ([MCP Server](MCP%20Server.md) §6, §9 step 2) | As listed there. No task tool is served before this |
 | 3 | The four task tools (MCP Server §4.4) and the adapter's write list (§5) | From Claude Code: create a task, mark it done, see both in `task_changes`. Test: a mutating tool that isn't on the list still stops startup |
 | 4 | `app/scripts/export_tasks.py`: every task as markdown in `docs/planning/`, committed like any doc | The export of a test project matches its tasks |
 | 5 | Import: Claude Code reads the roadmap, then Bugs and Issues, and creates the tasks through the tools | The owner reviews the list. Running it again creates nothing |

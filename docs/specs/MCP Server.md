@@ -6,6 +6,7 @@ Status: step 1 built Dec 1, 2026 (§9): `app/mcp/`, serving `get_service_health`
 Updated Nov 30, 2026: tools are defined once as Virgil `Tool`s and shared with the agents (§4.1); the log tools from the [Observability Agent](agents/Observability%20Agent.md) are exposed here too (§4.3).
 Updated Dec 14, 2026: task tools (§4.4), the one exception to read-only (§5). Not built.
 Updated Dec 15, 2026: a task's project is optional, refs are `T-42`, and a blank `MCP_TOKEN` turns MCP off (Q6).
+Updated Dec 18, 2026: per-user API tokens, made with a script, replace the single `MCP_TOKEN` (§6). Stage 2's tokens arrive now; only the Settings page for them waits for login.
 Related: [Tasks](Tasks.md) §5.1 (the task list the write tools change), [Security Cleanup](../ops/Security%20Cleanup.md) (the rule that nothing goes public until its "Fix now" and "Before exposing" sections are done), [Users](Users.md) (who a call runs as), [Connectors](Connectors.md) §5 (tools never take a user id), [Agent Loop](Agent%20Loop.md) §3 (what a tool is), Phase 6 in the [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md)
 
 MCP (Model Context Protocol) is how Claude's apps find and call tools that live outside them. An MCP server lists its tools (each with a name, a description and a JSON schema for its arguments) and runs them when the client asks. It works like Virgil's own `Tool` (`app/tools/base.py`), with Claude playing the orchestrator.
@@ -144,15 +145,16 @@ A new write tool needs its own decision here. This exception isn't a precedent f
 
 | Stage | Who a call runs as | How |
 |---|---|---|
-| Now (before Phase 6) | The `DEV_USERNAME` user, like every request | `McpAuth` reads `app.state.dev_user_id` |
-| Also now, recommended | Same user, but the caller must send `Authorization: Bearer <MCP_TOKEN>` | A static token in `.env.local`, compared with `secrets.compare_digest`. Wrong or missing is 401 |
-| Phase 6 | The user who owns the token | Per-user tokens made in Settings, stored hashed, revocable, each with a name ("laptop Claude Code") and `last_used_at` |
+| Now (decided Dec 18, 2026) | The user who owns the token | `Authorization: Bearer <token>`. `McpAuth` hashes it, finds its row in `api_tokens`, and sets that user. Missing, unknown or revoked is 401 |
+| After login (6b) | The same | Tokens can also be made and revoked in Settings |
 
-**The token's setting** is `mcp_token` in `app/config.py` (`MCP_TOKEN` in `.env.local` and the server's `.env`, left blank in both examples), made with `openssl rand -hex 32`. Left blank, MCP is off and answers 503 (Q6).
+**Tokens** live in `api_tokens`: `id`, `user_id`, `name` ("MacBook Claude Code"), `prefix` (`vgl_3f9c2a71`, to tell them apart), `token_hash` (SHA-256 of the whole token, unique), `created_at`, `last_used_at` (updated at most once a minute), `revoked_at`. The token itself is `vgl_` plus 32 random bytes, shown once when it's made and never stored. A plain SHA-256 is enough because the token is long and random: nothing can be guessed back from the hash.
+
+**Made and revoked with a script**, like users: `python -m app.scripts.api_tokens create <username> "<name>"`, `list <username>`, `revoke <prefix>`. With no tokens, every call is 401, so there's no setting to forget and no "off" switch (Q6).
 
 **Why a token at all while it's tailnet-only?** `/api/chat` is open to the tailnet already, so for the read tools this protects nothing new today. The task tools (§4.4) are different: without a token, anything that can reach the port could change the list. It also costs a few lines, keeps tokens out of URLs from the start, and means Phase 6 only changes where tokens come from.
 
-**The log tools (§4.3) need the token, and later an admin.** Logs hold request paths, tool arguments and tracebacks, so the log tools aren't listed until `McpAuth` checks `MCP_TOKEN` (§9 step 2 before step 3). Server lines are the whole server's, not one user's (Monitor §11), so from stage 2 the §4.3 tools are offered only to an admin's token, like the lines on the Monitor page.
+**The log tools (§4.3) need the token, and later an admin.** Logs hold request paths, tool arguments and tracebacks, so the log tools aren't listed until `McpAuth` checks tokens (§9 step 2 before step 3). Server lines are the whole server's, not one user's (Monitor §11), so from stage 2 the §4.3 tools are offered only to an admin's token, like the lines on the Monitor page.
 
 **Connecting Claude Code:**
 
@@ -171,8 +173,8 @@ Each call records `mcp.call` with the tool name, `status` (`ok` or the error), `
 
 | # | Stage | Reachable by | Needs |
 |---|---|---|---|
-| 1 | Tailnet, dev user, `MCP_TOKEN` | Claude Code and Desktop on tailnet machines | This spec |
-| 2 | Tailnet, per-user tokens | Same, as each household member | Phase 6 auth, [Users](Users.md) roles |
+| 1 | Tailnet, dev user, no token | Claude Code and Desktop on tailnet machines | Built Dec 1 |
+| 2 | Tailnet, per-user tokens | Same, as each household member | Tokens: now, by script (§6). Settings page: Phase 6b. Members: [Users](Users.md) roles |
 | 3 | Public | claude.ai, mobile, the API | Everything below |
 
 **Stage 3 is the security buildout**, and it isn't scheduled. Before it:
@@ -187,7 +189,7 @@ Each call records `mcp.call` with the tool name, `status` (`ok` or the error), `
 | # | Step | How to check it |
 |---|---|---|
 | 1 | `mcp` dependency, the mount, lifespan wiring, the `Tool` adapter (§4.1), `get_service_health` only | `claude mcp add` from the Mac against `fastapi dev`; Claude Code lists the tool with its description and schema, and calls it. A test: a `mutating=True` tool in the list stops startup |
-| 2 | `McpAuth` with `MCP_TOKEN`, `mcp.call` and `mcp.rejected` events | No token or a wrong one is 401 and records `mcp.rejected`; a good call shows in the Monitor. Tests: a tool reached through `McpAuth` sees the dev user in `request_context` (§3); `mcp.call` has no arguments; a blank `MCP_TOKEN` is 503 and the rest of the backend runs (Q6) |
+| 2 | `api_tokens` and its script, `McpAuth`, `mcp.call` and `mcp.rejected` events | No token, an unknown one or a revoked one is 401 and records `mcp.rejected`; a good call shows in the Monitor. Tests: a tool reached through `McpAuth` sees the token's user in `request_context` (§3); `mcp.call` and `mcp.rejected` hold no arguments and no token |
 | 2b | The task tools (§4.4) and `MCP_WRITE_TOOLS` (§5). Comes before step 3; needs the tables from [Tasks](Tasks.md) §5.1 step 1 | From Claude Code: create a task, mark it done, and find both in `task_changes`. Tests: a mutating tool not in `MCP_WRITE_TOOLS` stops startup; no agent lists one that is; write tools have `read_only_hint` false |
 | 3 | The log tools (§4.3) in `app/tools/observability.py`, listed in `MCP_TOOLS` | From Claude Code: "what failed in the last day?" finds a failed turn with `recent_turns`, and `turn_timeline` on it shows the tool error and its server lines. Tests: an 8-character id resolves; `"previous"` without a job fails with a clear message; another user's job id is "Not found" |
 | 4 | `ask_virgil` and `get_reply` | A question comes back with its reply and citations; a long one returns `running`, then `get_reply` gets it; a busy conversation gives the 409 text |
@@ -203,4 +205,4 @@ Step 3 is also step 1 of the [Observability Agent](agents/Observability%20Agent.
 - **Q3. Library search as its own tool:** once Phase 2's `search_docs` exists, exposing it directly would let Claude read chunks itself instead of asking Virgil to summarize them. Cheaper per call; loses Virgil's citations and context work.
 - **Q4. Streaming progress:** MCP can send progress notifications during a long call. Worth it if `ask_virgil` often runs close to `MCP_ASK_WAIT_S`.
 - **Q5. More agent tools over MCP:** with the adapter, exposing any read-only `Tool` is one line in `MCP_TOOLS`. Candidates: `web_search` / `fetch_page` (Claude has its own, so probably not), the GitHub tools (Claude Code has `gh`, so probably not). Add a tool when Claude can't get the same thing better elsewhere.
-- **Q6. A blank `MCP_TOKEN`:** decided Dec 15, 2026: MCP is off. `/api/mcp` answers 503 "MCP_TOKEN isn't set" and the rest of the backend runs, so forgetting the setting never leaves an open endpoint and never takes chat down. The other two were refusing to start, like a missing `DEV_USERNAME`, and running open with no token.
+- **Q6. A blank `MCP_TOKEN`:** superseded Dec 18, 2026: there's no `MCP_TOKEN`; with no rows in `api_tokens` every call is 401. Earlier decision, Dec 15, 2026: MCP is off. `/api/mcp` answers 503 "MCP_TOKEN isn't set" and the rest of the backend runs, so forgetting the setting never leaves an open endpoint and never takes chat down. The other two were refusing to start, like a missing `DEV_USERNAME`, and running open with no token.

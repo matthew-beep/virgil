@@ -41,7 +41,7 @@ A `/tasks` page (all tasks, with a project filter) comes before or after slice 3
 |---|---|
 | One project at most per task, chat or job | With two, it's unclear whose context applies to a chat. Tags can cover overlap later |
 | A short number per task: `T-42`, auto-numbered by Postgres | The ref survives moving between projects. Decided Dec 17, 2026, in place of a per-user counter: one user, so a shared count and the odd gap after a failed insert cost nothing |
-| A blank `MCP_TOKEN` turns MCP off (503), and the rest of Virgil runs | A forgotten setting never leaves writes open, and never takes chat down |
+| Per-user API tokens, made by a script, instead of one `MCP_TOKEN`. Decided Dec 18, 2026 | Each machine gets its own token, revocable alone; nothing secret to copy between `.env.local` files; the token says whose it is, so nothing changes when more users come. With no tokens, every call is 401 |
 | A project is an optional umbrella over tasks, chats and jobs (Virgil, Homelab). A [Pages](Pages.md) topic belongs to no project and can link to any number of them | Shared knowledge, such as 3D modeling across two WebGL projects, shouldn't be locked to one project. The owner maintains a project's context; Virgil maintains a topic's |
 | Only the owner edits a project's context, never an MCP tool | It steers every chat in the project |
 
@@ -89,12 +89,13 @@ New tables only. Nothing existing changes until slice 3.
 
 - **Constraint names.** The naming convention in `models.py` names a unique constraint after its first column only, so `(user_id, external_ref)` would become `uq_tasks_user_id`. Name it explicitly.
 
-### MCP token
+### API tokens
 
-`McpAuth`, a small ASGI layer around the MCP route ([MCP Server](MCP%20Server.md) §3, §6):
+A table, a script and `McpAuth`, a small ASGI layer around the MCP route ([MCP Server](MCP%20Server.md) §3, §6, which has the details):
 
-- Checks `Authorization: Bearer <MCP_TOKEN>` with `secrets.compare_digest`. Wrong or missing is 401; a blank setting is 503.
-- Sets `request_context.user_id` to the dev user. A test must confirm that a tool sees it, since the MCP SDK runs each call in its own task.
+- **`api_tokens`**: `id`, `user_id`, `name`, `prefix`, `token_hash` (SHA-256, unique), `created_at`, `last_used_at`, `revoked_at`. The token is never stored.
+- **`python -m app.scripts.api_tokens create <username> "<name>"`** prints a new `vgl_...` token once. `list` and `revoke <prefix>` do the rest.
+- **`McpAuth`** reads `Authorization: Bearer <token>`, hashes it and looks it up. Missing, unknown or revoked is 401. Otherwise it sets `request_context.user_id` to the token's user, and `last_used_at` at most once a minute. A test must confirm that a tool sees the user, since the MCP SDK runs each call in its own task.
 - Records `mcp.call` (tool, status, time, client) and `mcp.rejected`, never the arguments or the token.
 
 ### Tools
@@ -131,7 +132,7 @@ In `app/tools/tasks.py`, over functions in `app/tasks.py` that the web endpoints
 | 1 | Update Tasks and MCP Server to match this doc; write a one-page [Projects](Projects.md). Written Dec 15, 2026 | **Owner reviews** |
 | 2 | Models and the generated migration | **Owner reviews before `alembic upgrade head`** |
 | 3 | `app/tasks.py`, tested against a separate `virgil_test` database | Tests below pass |
-| 4 | `McpAuth` and `MCP_TOKEN` (also added, blank, to both env examples) | 401 without the token; a good call reaches the tool as the dev user |
+| 4 | `api_tokens` (a migration: **owner reviews before applying**), the token script and `McpAuth` | 401 without a token, with an unknown one and with a revoked one; a good call reaches the tool as the token's user |
 | 5 | The tools, `MCP_WRITE_TOOLS` and the adapter change | Try the three requests in Goal from Claude Code |
 
 After the migration, run `python -m app.scripts.gen_schema_docs` and commit `docs/schema/database.md` with it.
@@ -155,7 +156,8 @@ These need real Postgres, so they run on `virgil_test` and must never fall back 
 These don't:
 
 - [ ] No token and a wrong token are 401; a blank setting is 503
-- [ ] A tool called through `McpAuth` sees the dev user
+- [ ] A tool called through `McpAuth` sees the token's user
+- [ ] A revoked token is 401, and the token itself appears in no event
 - [ ] A mutating tool outside `MCP_WRITE_TOOLS` stops startup, and no agent lists one inside it
 - [ ] `mcp.call` holds no arguments
 

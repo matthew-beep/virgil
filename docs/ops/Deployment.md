@@ -13,4 +13,4 @@ Related: Phase 0 "Deployment" in the [Virgil Rebuild Roadmap](../planning/Virgil
 - [ ] **Migrations across the two.** Write a migration, run it on `virgil_dev`, test, commit; `deploy.sh` runs it on prod. Dev is the same as prod or ahead.
 - [ ] **The update loop.** Push → `ssh central` → `./deploy.sh`. What restarts, the few seconds of downtime, running replies ended as "The backend restarted.", deploying when nothing is running.
 - [ ] **Qdrant.** A separate dev collection once RAG (Phase 2) writes vectors.
-- [ ] **MCP on central.** Add the tailnet hostname to the DNS-rebinding allow-list in `app/mcp/__init__.py`; `MCP_TOKEN` in the server's `.env`; reconnecting Claude Code to the new URL (MCP Server §9 step 6).
+- [ ] **MCP on central.** Add the tailnet hostname to the DNS-rebinding allow-list in `app/mcp/__init__.py`; a token made on central with `app.scripts.api_tokens`; reconnecting Claude Code to the new URL (MCP Server §9 step 6).

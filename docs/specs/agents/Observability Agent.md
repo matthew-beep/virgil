@@ -122,7 +122,7 @@ Instead of, or before, a local agent: expose this spec's four tools (§3) throug
 | Model | Local, 16k window; results cut to ~9,000 chars | Claude; bigger results, longer investigations |
 | What it can do with the answer | Report it | Report it, then open the code and fix it in the same session |
 | Data leaves central | No | Yes: log lines go to Anthropic's API |
-| Extra work beyond the tools | Description, instructions, `{time}`, routing checks against `services_agent` / `github_agent` | The MCP adapter and `MCP_TOKEN` (MCP Server steps 1–2) |
+| Extra work beyond the tools | Description, instructions, `{time}`, routing checks against `services_agent` / `github_agent` | The MCP adapter and its API tokens (MCP Server steps 1–2) |
 | "The previous turn" | Resolved from the agent's own job (§4) | No job to resolve from: takes ids and times; `"previous"` fails clearly |
 | Safety | Read-only end to end | Read-only on Virgil's side; Claude Code can act, and log lines hold outside text (MCP Server §5) |
 
