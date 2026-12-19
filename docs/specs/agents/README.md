@@ -10,7 +10,7 @@ One spec per agent. The loop that runs them, and what every agent and tool is, i
 | `observability_agent` | Model loop | Proposed (dependencies built; tools also planned over MCP) | [Observability Agent](Observability%20Agent.md) |
 | `vision_agent` | Fixed | Built (Dec 6, 2026; step 5 of [Image Chat](../Image%20Chat.md)) | [Vision Agent](Vision%20Agent.md) |
 | `coding_agent` | Model loop | Proposed (Dec 10, 2026; virtual file space + write/edit/check loop) | [Coding Agent](Coding%20Agent.md) |
-| `tasks_agent` | Model loop | Specced (Dec 18, 2026); the first agent that writes | [Tasks Agent](Tasks%20Agent.md) |
+| `tasks_agent` | Model loop | Built (Dec 18, 2026); the real-model check remains. The first agent that writes | [Tasks Agent](Tasks%20Agent.md) |
 
 Later agents (`infra_agent`, `docs_agent`, `page_agent` and others) are proposed in [Agent Loop](../Agent%20Loop.md) §6, and get a doc here when they're next.
 

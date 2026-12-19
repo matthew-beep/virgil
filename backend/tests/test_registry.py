@@ -19,10 +19,13 @@ def test_tool_schemas_are_objects_with_known_required_args():
         assert tool.openai_schema()["function"]["name"] == tool.name
 
 
-def test_only_read_tools_so_far():
-    # Nothing that changes anything exists yet (Agent Loop §6). Adding one is a
-    # deliberate change to this test, not a side effect.
-    assert not [t.name for t in TOOLS.values() if t.mutating]
+def test_the_only_writes_are_the_task_tools_and_only_tasks_agent_has_them():
+    # Adding a tool that changes something, or giving one to another agent, is
+    # a deliberate change to this test (agents/"Tasks Agent.md" §5).
+    assert {t.name for t in TOOLS.values() if t.mutating} == {"create_tasks", "update_task"}
+    for agent in AGENTS.values():
+        writes = {t.name for t in agent.tools if t.mutating}
+        assert writes == ({"create_tasks", "update_task"} if agent.name == "tasks_agent" else set()), agent.name
 
 
 def test_outcome_word_is_read_and_removed():

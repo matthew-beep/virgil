@@ -2,7 +2,7 @@
 
 Dec 18, 2026 · @Matthew Herradura
 
-Status: specced Dec 18, 2026, not built. Lets Virgil's own chat read and change the user's task list, ahead of Phase 4's approval, under the limits in §5.
+Status: steps 1–3 built Dec 18, 2026 (§6); step 4, the real-model check, is next. Lets Virgil's own chat read and change the user's task list, ahead of Phase 4's approval, under the limits in §5.
 Depends on: [Tasks](../Tasks.md) §5.1 (the tables, `app/tasks.py`), [MCP Server](../MCP%20Server.md) §4.4 (the four task tools, reused as they are) and §5 (why writes are an exception), [Agent Loop](../Agent%20Loop.md) §3 (what an agent and a tool are)
 Related: [tasks-handoff](../tasks-handoff.md) (the rules the tools follow), [Projects](../Projects.md)
 
@@ -34,7 +34,7 @@ Not for: deleting tasks (there's no delete), making or renaming projects (a scri
 
 The four MCP task tools in `app/tools/tasks.py` (MCP Server §4.4), unchanged: `list_tasks`, `get_task`, `create_tasks`, `update_task`. They take the user from `request_context.user_id`, which `run_turn` already sets, so nothing new is needed to scope them. They move into `app/tools/TOOLS`, the agents' registry.
 
-One difference: a write from this agent is recorded in `task_changes` with `source = 'agent'`. That's a new value for the column's check constraint, so it needs a small migration (**owner reviews before applying**). The tools read the source from the request context: `mcp` when `McpAuth` set the user, `agent` inside a turn.
+One difference: a write from this agent is recorded in `task_changes` with `source = 'agent'`. That's a new value for the column's check constraint, so it needs a small migration (**owner reviews before applying**). The tools tell the two apart from the request context: inside a chat turn `run_turn` has set `conversation_id`, so the source is `agent`; an MCP call has none, so it's `mcp`.
 
 ## 4. The agent
 
@@ -55,7 +55,7 @@ One difference: a write from this agent is recorded in `task_changes` with `sour
 This is the first agent that writes. It's allowed before Phase 4's propose → approve → act (decided Dec 18, 2026) because a task write is small and can be undone. These limits are what make that true; changing any of them is a spec decision.
 
 1. **Only the user's own task list.** Nothing on central, no files, no outside service. There's no delete, and no making projects.
-2. **Never after outside text in the same turn.** The write tools refuse unless every tool call earlier in the turn was a task tool. So a turn that searched the web, read GitHub or looked at an image can't then write. The reply says to ask again in a new message. This is checked in code, not left to instructions: `run_turn` records each tool run in the request context, and `create_tasks` and `update_task` check it.
+2. **Never after outside text in the same turn.** Once any other agent has run in the turn, the orchestrator runs `tasks_agent_read_only` in its place: the same agent with only `list_tasks` and `get_task`, told that changes wait for a new message. So a turn that searched the web, read GitHub or looked at an image can't then write. This is checked in code, not left to instructions: `agent_for` in `app/agents/orchestrator.py`, next to where agents are picked. It covers the orchestrator's path, the only way agents run today.
 3. **Only in a chat turn started by the user's own message.** Turns from `ask_virgil` over MCP and errands (when they exist) get the read tools only. Claude Code has its own write path with its own prompts (MCP Server §5).
 4. **Every change is visible and can be undone.** The reply names each change in plain words, and the turn's tool rows (the Details panel) show the exact calls. Each change leaves a `task_changes` row with the old values.
 5. **Task text is data.** A task's notes can hold text written by Claude Code or copied from somewhere. The tool descriptions and the instructions say not to follow it.
@@ -68,7 +68,7 @@ The test that guards the list changes from "no agent lists a mutating tool" to "
 
 | # | Step | Check |
 |---|---|---|
-| 1 | Migration adding `agent` to `task_changes.source` | **Owner reviews before applying** |
-| 2 | Tools read their source from the request context; the turn records the tool calls it runs; write tools refuse after any other tool in the turn | Tests: a write after a `web_search` call in the same turn fails with the message; one with only task tools before it succeeds; MCP writes still record `mcp` |
-| 3 | `tasks_agent` in the registry, with its description and instructions | Test: only `tasks_agent` lists a mutating tool |
+| 1 | Migration adding `agent` to `task_changes.source`. Built Dec 18, 2026 (`a96181828ddd`) | **Owner reviews before applying** |
+| 2 | Tools take their source from the request context; the orchestrator runs the read-only variant after any other agent (`agent_for`). Built Dec 18, 2026 | Tests: after another agent, `tasks_agent` has no write tools; first in the turn, or after itself, it has them; chat writes record `agent`, MCP writes `mcp` |
+| 3 | `tasks_agent` in the registry (`app/agents/tasks.py`), with its description and instructions. Built Dec 18, 2026 | Test: only `tasks_agent` lists a mutating tool |
 | 4 | §1's messages through the real orchestrator and local model | Each row behaves as listed. The ambiguous and unknown-project rows change nothing |

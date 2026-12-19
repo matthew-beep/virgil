@@ -5,6 +5,8 @@ user comes from request_context, writes are recorded as from "mcp", and a field
 left out of update_task is different from one sent as null.
 """
 
+import uuid
+
 import pytest
 from sqlalchemy import select
 
@@ -27,11 +29,14 @@ def as_test_db(monkeypatch):
     return use
 
 
-async def _call(name, user_id, **args):
+async def _call(name, user_id, *, in_turn=False, **args):
+    """Call a tool as `user_id`, over MCP, or inside a chat turn with in_turn."""
     token = request_context.user_id.set(user_id)
+    turn = request_context.conversation_id.set(uuid.uuid4() if in_turn else None)
     try:
         return await run_tool(TOOLS[name], args)
     finally:
+        request_context.conversation_id.reset(turn)
         request_context.user_id.reset(token)
 
 
@@ -96,3 +101,16 @@ def test_no_caller_is_an_error():
 
     result = asyncio.run(run_tool(TOOLS["list_tasks"], {}))
     assert not result.ok and "API token" in result.error
+
+
+def test_writes_in_a_chat_turn_are_recorded_as_from_the_agent(as_test_db):
+    async def body(db_):
+        as_test_db(db_)
+        made = await _call("create_tasks", db_.user_id, in_turn=True, tasks=[{"title": "Buy furnace filters"}])
+        assert made.ok, made.error
+        ref = made.content["tasks"][0]["ref"]
+        assert (await _call("update_task", db_.user_id, in_turn=True, task=ref, status="done")).ok
+        async with db_.session() as s:
+            assert list(await s.scalars(select(TaskChange.source))) == ["agent", "agent"]
+
+    run_db(body)

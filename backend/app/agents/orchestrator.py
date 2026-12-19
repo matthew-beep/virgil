@@ -27,7 +27,8 @@ from pydantic import ValidationError
 from app import llm
 from app.context import append_text
 from app.config import get_settings
-from app.agents import AGENTS, Findings, run_agent
+from app.agents import AGENTS, Agent, Findings, run_agent
+from app.agents.tasks import tasks_agent_read_only
 from app.agents.citations import citations_block
 from app.agents.excerpts import evidence_block
 from app.agents.steps import Steps
@@ -278,6 +279,8 @@ async def gather_evidence(
     so a hung tool still leaves a record of what was chosen.
     """
     steps = Steps(job_id, user_id, conversation_id, message_id)
+    # Agents run so far this turn, for agent_for.
+    ran: list[str] = []
     for n in range(1, MAX_DECISIONS + 1):
         yield status_event("Deciding…")
         decided = await decide(with_evidence(prompt, evidence), user_id=user_id, conversation_id=conversation_id)
@@ -297,7 +300,9 @@ async def gather_evidence(
         yield status_event(f"{action} running…")
         # The objective stands in if the model left query empty.
         query = decided.decision.query or decided.decision.objective
-        async for item in run_agent(AGENTS[action], query, steps):
+        agent = agent_for(action, ran)
+        ran.append(action)
+        async for item in run_agent(agent, query, steps):
             if isinstance(item, Findings):
                 evidence.findings.append(item)
             else:
@@ -312,6 +317,16 @@ async def gather_evidence(
         if n == MAX_DECISIONS:
             # Its agent ran, but no decision will look at the result.
             evidence.incomplete = True
+
+
+def agent_for(action: str, ran: list[str]) -> Agent:
+    """The agent to run for this decision. tasks_agent loses its write tools
+    once any other agent has run in the turn: what that agent brought in (a
+    page, a file, an image) mustn't lead to a change to the user's tasks in
+    the same turn (agents/"Tasks Agent.md" §5, rule 2)."""
+    if action == "tasks_agent" and any(name != "tasks_agent" for name in ran):
+        return tasks_agent_read_only
+    return AGENTS[action]
 
 
 @dataclass

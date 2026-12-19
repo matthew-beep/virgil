@@ -116,11 +116,13 @@ def test_virgils_mcp_writes_are_only_the_named_task_tools():
     assert {t.name for t in MCP_TOOLS if t.mutating} == MCP_WRITE_TOOLS
 
 
-def test_no_agent_gets_a_tool_that_writes():
+def test_only_tasks_agent_gets_the_write_tools():
     from app.agents import AGENTS
     from app.mcp.tools import MCP_WRITE_TOOLS
 
     for agent in AGENTS.values():
+        if agent.name == "tasks_agent":
+            continue
         for tool in agent.tools:
             assert tool.name not in MCP_WRITE_TOOLS and not tool.mutating, f"{agent.name} lists {tool.name}"
 
