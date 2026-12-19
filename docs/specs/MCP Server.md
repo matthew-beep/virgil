@@ -4,7 +4,7 @@ Nov 29, 2026 · @Matthew Herradura
 
 Status: step 1 built Dec 1, 2026 (§9): `app/mcp/`, serving `get_service_health` at `/api/mcp`, no token yet. Lets Claude (Claude Code first) use Virgil as a set of tools: ask it a question, read past conversations, check its services, read its logs. Tailnet-only until Phase 6; going public is a separate, later stage (§8).
 Updated Nov 30, 2026: tools are defined once as Virgil `Tool`s and shared with the agents (§4.1); the log tools from the [Observability Agent](agents/Observability%20Agent.md) are exposed here too (§4.3).
-Updated Dec 14, 2026: task tools (§4.4), the one exception to read-only (§5). Not built.
+Updated Dec 14, 2026: task tools (§4.4), the one exception to read-only (§5). Built Dec 18, 2026 (`app/tools/tasks.py`, `MCP_WRITE_TOOLS` in `app/mcp/tools.py`); the Claude Code check in §9 step 2b is next.
 Updated Dec 15, 2026: a task's project is optional, refs are `T-42`, and a blank `MCP_TOKEN` turns MCP off (Q6).
 Updated Dec 18, 2026: per-user API tokens, made with a script, replace the single `MCP_TOKEN` (§6). Stage 2's tokens arrive now.
 Updated Dec 18, 2026: tokens can also be made, regenerated and revoked in Settings, before login (§6). Until 6b that page is as open as the rest of the tailnet API.
@@ -193,7 +193,7 @@ Each call records `mcp.call` with the tool name, `status` (`ok` or the error), `
 |---|---|---|
 | 1 | `mcp` dependency, the mount, lifespan wiring, the `Tool` adapter (§4.1), `get_service_health` only | `claude mcp add` from the Mac against `fastapi dev`; Claude Code lists the tool with its description and schema, and calls it. A test: a `mutating=True` tool in the list stops startup |
 | 2 | `api_tokens` and its script, `McpAuth`, `mcp.call` and `mcp.rejected` events | No token, an unknown one or a revoked one is 401 and records `mcp.rejected`; a good call shows in the Monitor. Tests: a tool reached through `McpAuth` sees the token's user in `request_context` (§3); `mcp.call` and `mcp.rejected` hold no arguments and no token |
-| 2b | The task tools (§4.4) and `MCP_WRITE_TOOLS` (§5). Comes before step 3; needs the tables from [Tasks](Tasks.md) §5.1 step 1 | From Claude Code: create a task, mark it done, and find both in `task_changes`. Tests: a mutating tool not in `MCP_WRITE_TOOLS` stops startup; no agent lists one that is; write tools have `read_only_hint` false |
+| 2b | The task tools (§4.4) and `MCP_WRITE_TOOLS` (§5). Built Dec 18, 2026, tests passing; Claude Code check pending. Comes before step 3; needs the tables from [Tasks](Tasks.md) §5.1 step 1 | From Claude Code: create a task, mark it done, and find both in `task_changes`. Tests: a mutating tool not in `MCP_WRITE_TOOLS` stops startup; no agent lists one that is; write tools have `read_only_hint` false |
 | 3 | The log tools (§4.3) in `app/tools/observability.py`, listed in `MCP_TOOLS` | From Claude Code: "what failed in the last day?" finds a failed turn with `recent_turns`, and `turn_timeline` on it shows the tool error and its server lines. Tests: an 8-character id resolves; `"previous"` without a job fails with a clear message; another user's job id is "Not found" |
 | 4 | `ask_virgil` and `get_reply` | A question comes back with its reply and citations; a long one returns `running`, then `get_reply` gets it; a busy conversation gives the 409 text |
 | 5 | `list_conversations`, `get_conversation` | Conversations made over MCP and from the frontend both show; another user's id (a second dev user, Users §8) is "Not found" |

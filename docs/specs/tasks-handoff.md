@@ -115,7 +115,7 @@ In `app/tools/tasks.py`, over functions in `app/tasks.py` that the web endpoints
 - **Notes are replaced whole.** The description tells Claude to read the task first.
 - **Claude names the task in plain words before writing** ("Marking *Add the MCP token check* as done"), and asks when more than one task could match. The owner talks about tasks by what they are, not by ref, so this sentence is what they check in Claude Code's approval prompt. The tool descriptions say so.
 - **An unknown project is an error** listing the real names. Claude never creates a project by mistyping one.
-- **Projects are made with a script** for now (`python -m app.scripts.create_project "Virgil"`), like users are.
+- **Projects are made with a script** for now (`python -m app.scripts.create_project <username> "Virgil"`), like users are.
 
 ### Safety
 
@@ -133,7 +133,7 @@ In `app/tools/tasks.py`, over functions in `app/tasks.py` that the web endpoints
 | 2 | Models and the generated migration | **Owner reviews before `alembic upgrade head`** |
 | 3 | `app/tasks.py`, tested against a separate `virgil_test` database | Tests below pass |
 | 4 | `api_tokens` (a migration: **owner reviews before applying**), the token script and `McpAuth` | 401 without a token, with an unknown one and with a revoked one; a good call reaches the tool as the token's user |
-| 5 | The tools, `MCP_WRITE_TOOLS` and the adapter change | Try the three requests in Goal from Claude Code |
+| 5 | The tools, `MCP_WRITE_TOOLS` and the adapter change. Built Dec 18, 2026 (`app/tools/tasks.py`, `app/scripts/create_project.py`) | Try the three requests in Goal from Claude Code |
 
 After the migration, run `python -m app.scripts.gen_schema_docs` and commit `docs/schema/database.md` with it.
 

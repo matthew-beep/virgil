@@ -16,14 +16,21 @@ from app.event_log import record_event
 from app.tools.base import Tool, run_tool
 
 
-def build_server(name: str, tools: list[Tool], *, instructions: str | None = None) -> Server:
+def build_server(
+    name: str,
+    tools: list[Tool],
+    *,
+    write_tools: frozenset[str] = frozenset(),
+    instructions: str | None = None,
+) -> Server:
     """An MCP server that lists `tools` and runs them through `run_tool`.
 
-    Refuses a mutating tool: nothing over MCP changes anything until Phase 4's
-    propose → approve → act exists (MCP Server.md §5)."""
-    mutating = [t.name for t in tools if t.mutating]
+    Refuses a mutating tool unless `write_tools` names it: over MCP, a write is
+    an explicit exception, never a default (MCP Server.md §5). A write tool is
+    listed with read_only_hint false, so the client can ask before each call."""
+    mutating = [t.name for t in tools if t.mutating and t.name not in write_tools]
     if mutating:
-        raise ValueError(f"MCP tools must be read-only; mutating: {', '.join(mutating)}")
+        raise ValueError(f"MCP tools must be read-only unless named as writes; mutating: {', '.join(mutating)}")
     by_name = {t.name: t for t in tools}
     if len(by_name) != len(tools):
         raise ValueError("MCP tool names must be unique")
@@ -35,7 +42,12 @@ def build_server(name: str, tools: list[Tool], *, instructions: str | None = Non
                 description=t.description,
                 # Passed as is: the same schema the local model sees.
                 input_schema=t.args_schema,
-                annotations=types.ToolAnnotations(read_only_hint=True, open_world_hint=t.provenance == "web"),
+                annotations=types.ToolAnnotations(
+                    read_only_hint=not t.mutating,
+                    # Writes here never delete (§5), so not destructive.
+                    destructive_hint=False if t.mutating else None,
+                    open_world_hint=t.provenance == "web",
+                ),
             )
             for t in tools
         ]
