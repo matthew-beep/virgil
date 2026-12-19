@@ -713,7 +713,7 @@ CREATE INDEX ix_decision_log_message_id ON decision_log (message_id);
 | `at` | TIMESTAMP WITH TIME ZONE |  | `now()` |  |
 
 Checks:
-- `ck_task_changes_source`: `source IN ('mcp', 'web', 'script')`
+- `ck_task_changes_source`: `source IN ('mcp', 'web', 'script', 'agent')`
 
 Indexes:
 - `ix_task_changes_task_id_id` on (task_id, id)
@@ -730,7 +730,7 @@ CREATE TABLE task_changes (
 	after JSONB NOT NULL,
 	at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
 	CONSTRAINT pk_task_changes PRIMARY KEY (id),
-	CONSTRAINT ck_task_changes_source CHECK (source IN ('mcp', 'web', 'script')),
+	CONSTRAINT ck_task_changes_source CHECK (source IN ('mcp', 'web', 'script', 'agent')),
 	CONSTRAINT fk_task_changes_user_id_users FOREIGN KEY(user_id) REFERENCES users (id),
 	CONSTRAINT fk_task_changes_task_id_tasks FOREIGN KEY(task_id) REFERENCES tasks (id) ON DELETE CASCADE
 );

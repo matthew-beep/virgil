@@ -449,7 +449,8 @@ class TaskChange(Base):
 
     __tablename__ = "task_changes"
     __table_args__ = (
-        CheckConstraint("source IN ('mcp', 'web', 'script')", name="source"),
+        # agent: tasks_agent in chat (docs/specs/agents/Tasks Agent.md).
+        CheckConstraint("source IN ('mcp', 'web', 'script', 'agent')", name="source"),
         # One task's history, in order.
         Index(None, "task_id", "id"),
     )
