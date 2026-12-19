@@ -45,6 +45,7 @@ export default function PlaygroundView() {
   const [frameKey, setFrameKey] = useState(0);
   const [frameErrors, setFrameErrors] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   const frameRef = useRef<HTMLIFrameElement>(null);
   const turnsEndRef = useRef<HTMLDivElement>(null);
@@ -74,6 +75,16 @@ export default function PlaygroundView() {
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, []);
+
+  // Esc leaves the expanded stage. Keys pressed inside the sandboxed iframe never reach here.
+  useEffect(() => {
+    if (!expanded) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setExpanded(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expanded]);
 
   // Auto-scroll trace rail when turns or steps arrive.
   useEffect(() => {
@@ -315,7 +326,8 @@ export default function PlaygroundView() {
         </section>
 
         {/* Main stage: Preview-first with Preview/Code/Split toggle & virtual file tabs */}
-        <section className="card pg-stage">
+        {expanded && <button type="button" className="pg-expand-backdrop" aria-label="Collapse" onClick={() => setExpanded(false)} />}
+        <section className={`card pg-stage${expanded ? " expanded" : ""}`}>
           <header className="pg-stage-bar">
             <div className="pg-segmented" role="tablist" aria-label="View mode">
               {(["preview", "code", "split"] as ViewMode[]).map((m) => (
@@ -373,6 +385,14 @@ export default function PlaygroundView() {
               </Button>
               <Button variant="ghost" disabled={!activeFile} onClick={downloadActive}>
                 Download
+              </Button>
+              <Button
+                variant="ghost"
+                aria-pressed={expanded}
+                title={expanded ? "Collapse (Esc)" : "Expand to fill the window"}
+                onClick={() => setExpanded((v) => !v)}
+              >
+                {expanded ? "Collapse" : "Expand"}
               </Button>
             </div>
           </header>

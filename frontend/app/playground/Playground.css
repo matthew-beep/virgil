@@ -578,3 +578,22 @@
   font-size: 10.5px;
   color: var(--muted);
 }
+
+/* Expanded stage: lifts the preview/code card over the whole window.
+   Same element, so the iframe keeps its state across expand/collapse. */
+.pg-stage.expanded {
+  position: fixed;
+  inset: 24px;
+  z-index: 50;
+  height: auto;
+}
+
+.pg-expand-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 49;
+  border: 0;
+  padding: 0;
+  background: rgba(10, 9, 8, 0.28);
+  cursor: default;
+}
