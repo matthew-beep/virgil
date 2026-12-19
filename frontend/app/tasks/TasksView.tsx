@@ -17,7 +17,6 @@ import {
 
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
-import Rise from "@/components/ui/Rise";
 import { useCreateTask, useTask, useTasks, useUpdateTask } from "@/hooks/useTasks";
 import { ApiError, type TaskRow, type TaskStatus, type TaskUpdate } from "@/lib/api";
 
@@ -217,25 +216,22 @@ export default function TasksView() {
   ];
 
   return (
-    <div className="stage scrolls">
-      <Rise className="screen-head tasks-head">
-        <div className="screen-head-text">
-          <h1 className="tasks-serif-title">Tasks</h1>
-          <p className="tasks-subtitle">
-            {tasks.isSuccess ? `${inProgressCount} in progress · ${todoCount} up next` : "Loading…"}
-          </p>
-        </div>
-        <div className="screen-head-side">
+    <div className="stage bare">
+      <Card className="tasks-surface">
+        <div className="tasks-header">
+          <div>
+            <h1 className="tasks-serif-title">Tasks</h1>
+            <p className="tasks-subtitle">
+              {tasks.isSuccess ? `${inProgressCount} in progress · ${todoCount} up next` : "Loading…"}
+            </p>
+          </div>
           <Button type="button" variant="primary" disabled={create.isPending} onClick={handleNewTopTask}>
             + New
           </Button>
         </div>
-      </Rise>
 
-      <section className="section tasks-workspace" aria-label="Tasks">
-        <Card className="tasks-surface">
-          {/* Notion-style view tabs & compact toolbar */}
-          <div className="tasks-toolbar">
+        {/* Notion-style view tabs & compact toolbar */}
+        <div className="tasks-toolbar">
             <div className="tasks-view-tabs" role="tablist" aria-label="View">
               <button
                 type="button"
@@ -360,18 +356,6 @@ export default function TasksView() {
                                 <div className="tasks-n-left">
                                   <button
                                     type="button"
-                                    className={`tasks-sub-toggle${subs.length ? (subsOpen ? " open" : "") : " empty"}`}
-                                    aria-label="Toggle sub-items"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      toggleSubs(row.ref);
-                                    }}
-                                  >
-                                    <ChevronRightIcon />
-                                  </button>
-
-                                  <button
-                                    type="button"
                                     className={`tasks-ring ${row.status}`}
                                     aria-label={closed ? `Reopen ${row.ref}` : `Complete ${row.ref}`}
                                     onClick={(e) => {
@@ -385,9 +369,19 @@ export default function TasksView() {
                                   <span className="tasks-n-title">{row.title}</span>
 
                                   {subs.length > 0 && (
-                                    <span className="tasks-sub-count">
+                                    <button
+                                      type="button"
+                                      className={`tasks-sub-count${subsOpen ? " open" : ""}`}
+                                      aria-expanded={subsOpen}
+                                      aria-label="Toggle sub-items"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        toggleSubs(row.ref);
+                                      }}
+                                    >
+                                      <ChevronRightIcon />
                                       {subDone}/{subs.length}
-                                    </span>
+                                    </button>
                                   )}
                                 </div>
 
@@ -405,6 +399,12 @@ export default function TasksView() {
                                     >
                                       {STATUS_META[row.status].label}
                                     </button>
+                                  )}
+                                  {row.spec_path && (
+                                    <span className="tasks-p-pill" title={row.spec_path}>
+                                      {row.spec_path.split("/").pop()?.replace(/\.md$/, "")}
+                                      {row.spec_section ? ` ${row.spec_section}` : ""}
+                                    </span>
                                   )}
                                   {groupBy !== "project" && row.project && (
                                     <span className="tasks-p-pill">
@@ -579,8 +579,7 @@ export default function TasksView() {
           {tasks.data?.more && (
             <p className="tasks-note">Showing the first {rows.length} tasks. Filter or search to see more.</p>
           )}
-        </Card>
-      </section>
+      </Card>
 
       {/* SIDE PEEK DRAWER */}
       <TaskSidePeek

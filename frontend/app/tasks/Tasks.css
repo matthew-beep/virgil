@@ -2,16 +2,34 @@
    Notion-inspired List + Board views and Side Peek mini-doc, styled in
    Paper & Key tokens. */
 
-.tasks-head {
+.tasks-surface {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 34px 38px 36px;
+  border-radius: var(--r-side);
+}
+
+@media (max-width: 680px) {
+  .tasks-surface {
+    padding: 22px 18px 28px;
+  }
+}
+
+.tasks-header {
+  display: flex;
   align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 
 .tasks-serif-title {
   margin: 0;
-  font-family: var(--font-serif);
-  font-size: 30px;
-  font-weight: 400;
-  line-height: 1.15;
+  font: 400 32px/1.15 var(--font-serif);
   color: var(--ink);
   letter-spacing: -0.01em;
 }
@@ -20,19 +38,6 @@
   margin: 4px 0 0;
   font-size: 13px;
   color: var(--muted);
-}
-
-.tasks-workspace {
-  flex: none;
-  width: 100%;
-  max-width: 1040px;
-}
-
-.tasks-surface {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  padding: 18px 24px 24px;
 }
 
 /* View tabs & toolbar */
@@ -267,15 +272,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 7px 10px 7px 4px;
+  padding: 8px 10px 8px 6px;
+  margin-left: -6px;
   border-radius: 9px;
-  border-bottom: 1px solid var(--line);
   cursor: pointer;
+  text-align: left;
   transition: background var(--t-hover) var(--ease);
-}
-
-.tasks-row-block:last-of-type .tasks-n-row {
-  border-bottom-color: transparent;
 }
 
 .tasks-n-row:hover {
@@ -387,12 +389,31 @@
 }
 
 .tasks-sub-count {
-  font-size: 11px;
-  color: var(--off);
-  padding: 1px 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  font: 400 11px/1 var(--font-ui);
+  color: var(--muted);
+  padding: 3px 7px;
   border-radius: var(--r-pill);
   background: var(--wash-soft);
   flex: none;
+  cursor: pointer;
+  transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease);
+}
+
+.tasks-sub-count:hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.tasks-sub-count svg {
+  transition: transform 180ms var(--ease);
+}
+
+.tasks-sub-count.open svg {
+  transform: rotate(90deg);
 }
 
 .tasks-n-right {
@@ -419,8 +440,8 @@
 
 /* Folded sub-items */
 .tasks-subitems {
-  margin: 2px 0 6px 30px;
-  padding-left: 14px;
+  margin: 2px 0 6px 8px;
+  padding-left: 16px;
   border-left: 1px solid var(--rule);
   display: flex;
   flex-direction: column;
@@ -465,7 +486,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px 6px 28px;
+  padding: 6px 10px 6px 6px;
+  margin-left: -6px;
   margin-top: 2px;
   border: 0;
   border-radius: 8px;
@@ -485,7 +507,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 8px 5px 28px;
+  padding: 5px 8px 5px 0;
   margin-top: 2px;
 }
 
@@ -649,7 +671,8 @@
   width: min(460px, calc(100vw - 28px));
   z-index: 50;
   border-radius: 20px;
-  background: var(--bubble);
+  background: var(--card-glass);
+  backdrop-filter: blur(22px) saturate(130%);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-float);
   display: flex;
@@ -750,9 +773,9 @@
 }
 
 .tasks-prop-choice {
-  padding: 3px 8px;
+  padding: 2px 6px;
   border-radius: var(--r-pill);
-  border: 1px solid transparent;
+  border: 0;
   background: transparent;
   color: var(--muted);
   font: 400 12px/1.2 var(--font-ui);
@@ -760,18 +783,22 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  transition: all var(--t-hover) var(--ease);
+  opacity: 0.4;
+  transition: opacity var(--t-hover) var(--ease), color var(--t-hover) var(--ease);
 }
 
 .tasks-prop-choice:hover {
-  background: var(--wash-soft);
+  opacity: 0.82;
   color: var(--ink-soft);
 }
 
 .tasks-prop-choice.active {
-  background: var(--wash);
-  border-color: var(--line-strong);
+  opacity: 1;
   color: var(--ink);
+}
+
+.tasks-prop-choice:has(.tasks-st-pill) {
+  padding: 0;
 }
 
 .tasks-peek-section {
