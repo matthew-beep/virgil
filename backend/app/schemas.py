@@ -411,3 +411,76 @@ class ApiTokenCreated(ApiTokenOut):
     token: str
     # How many active tokens with this name it replaced (revoked).
     replaced: int
+
+
+# --- Tasks (docs/specs/Tasks.md §5.1, step 7) ---------------------------------
+# The /tasks page's view of app/tasks.py. A task is named by its ref ("T-42"),
+# never its id, the same as over MCP.
+
+TaskStatus = Literal["todo", "in_progress", "done", "dropped"]
+
+
+class TaskRow(BaseModel):
+    """One task in a list. A subtask comes straight after its parent."""
+
+    ref: str
+    title: str
+    status: TaskStatus
+    # None for a General task.
+    project: str | None
+    # The parent's ref, for a subtask.
+    parent: str | None
+    spec_path: str | None
+    spec_section: str | None
+
+
+class TaskList(BaseModel):
+    tasks: list[TaskRow]
+    # More tasks matched than `limit`.
+    more: bool
+    # The user's projects that aren't archived, by name.
+    projects: list[str]
+
+
+class TaskSubtask(BaseModel):
+    ref: str
+    title: str
+    status: TaskStatus
+
+
+class TaskDetail(TaskRow):
+    """Everything on one task, as it is after a create or a change."""
+
+    notes: str
+    external_ref: str | None
+    subtasks: list[TaskSubtask]
+    created_at: datetime
+    updated_at: datetime
+    done_at: datetime | None
+    # After a PATCH: the fields that changed.
+    changed: list[str] = []
+    # After finishing or dropping a task whose subtasks are still open.
+    open_subtasks: list[TaskSubtask] = []
+
+
+class TaskCreate(BaseModel):
+    """POST /api/tasks: one task, added at the end of its level."""
+
+    title: str = Field(min_length=1, max_length=500)
+    # A project's name; left out for a General task.
+    project: str | None = None
+    # A ref, to add a subtask. It takes its parent's project.
+    parent: str | None = None
+    notes: str = ""
+
+
+class TaskUpdate(BaseModel):
+    """PATCH /api/tasks/{ref}. Only the fields sent change. `project: null`
+    makes it a General task; leaving `project` out leaves it alone."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=500)
+    notes: str | None = None
+    status: TaskStatus | None = None
+    project: str | None = None
+    # A ref to move after, or "top". It stays on its level.
+    move_after: str | None = None
