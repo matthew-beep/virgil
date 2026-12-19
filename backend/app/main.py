@@ -14,6 +14,7 @@ from starlette.routing import Route
 
 from app import attachments, db, event_log, jobs, llm, mcp, monitor
 from app.tools.github import client as github_client
+from app.tools.sources import monid
 from app.api import agents, chat, conversations, health, icons, model, playground
 from app.api import monitor as monitor_api
 # Aliased: app.attachments (storage) and app.api.attachments (routes) share a name.
@@ -22,7 +23,10 @@ from app.api import attachments as attachments_api
 # share these names.
 from app.api import events as events_api
 from app.api import jobs as jobs_api
+from app.api import tasks as tasks_api
+from app.api import tokens as tokens_api
 from app.config import get_settings
+from app.mcp.auth import McpAuth
 from app.models import User
 from app.request_context import RequestContextMiddleware, setup_logging
 
@@ -65,6 +69,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Close shared HTTP/OpenAI clients after jobs stop using them.
     await llm.close()
     await github_client.close()
+    await monid.close()
     # After the jobs, so their last events are queued; before the pool closes,
     # so the writer can still write them.
     await event_log.shutdown()
@@ -107,8 +112,11 @@ api.include_router(jobs_api.router)
 api.include_router(model.router)
 api.include_router(monitor_api.router)
 api.include_router(playground.router)
+api.include_router(tasks_api.router)
+api.include_router(tokens_api.router)
 app.include_router(api)
 # The MCP server (MCP Server.md §3). A raw ASGI route rather than a mount, so the
 # URL is exactly /api/mcp (a mount only matches /api/mcp/...). FastAPI's
-# dependencies don't run for it; step 2's McpAuth does auth's job here.
-app.router.routes.append(Route("/api/mcp", endpoint=mcp.asgi_app, methods=["GET", "POST", "DELETE"]))
+# dependencies don't run for it, so McpAuth does auth's job: it decides who is
+# calling from the request's API token (§6).
+app.router.routes.append(Route("/api/mcp", endpoint=McpAuth(mcp.asgi_app), methods=["GET", "POST", "DELETE"]))

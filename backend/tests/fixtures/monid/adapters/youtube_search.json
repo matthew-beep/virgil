@@ -1,0 +1,65 @@
+{
+  "query": "best outdoor basketball shoes",
+  "videos": [
+    {
+      "id": "IHByjDc0Qos",
+      "url": "https://www.youtube.com/watch?v=IHByjDc0Qos",
+      "author": {
+        "handle": "user1",
+        "displayName": "user2"
+      },
+      "title": "Top 5 OUTDOOR Basketball Shoes",
+      "channel": {
+        "id": "UC_channel_1",
+        "name": "user2"
+      },
+      "text": "basketballshoes #top5 #sneakers Use code user2 for $10 off on Kicksown ⤵️ Get the ST Charge here: ...",
+      "likes": 235,
+      "comments": 82,
+      "views": 17691,
+      "durationSeconds": 520,
+      "postedAt": "2026-11-18T14:00:40.000Z",
+      "thumbnailUrl": "https://example.com/thumb.jpg"
+    },
+    {
+      "id": "aoZ43KrvSMU",
+      "url": "https://www.youtube.com/watch?v=aoZ43KrvSMU",
+      "author": {
+        "handle": "user1",
+        "displayName": "user2"
+      },
+      "title": "Top 10 Basketball Shoes of 2026 So Far!!",
+      "channel": {
+        "id": "UC_channel_1",
+        "name": "user2"
+      },
+      "text": "basketballshoes #top10 #sneakers Discount Codes: Kicksown - user2 Way of Wade - CODE2 361 Sport - CODE3 ...",
+      "likes": 838,
+      "comments": 235,
+      "views": 107459,
+      "durationSeconds": 912,
+      "postedAt": "2026-08-23T13:00:38.000Z",
+      "thumbnailUrl": "https://example.com/thumb.jpg"
+    },
+    {
+      "id": "lWQQEYtER5Q",
+      "url": "https://www.youtube.com/watch?v=lWQQEYtER5Q",
+      "author": {
+        "handle": "user1",
+        "displayName": "user2"
+      },
+      "title": "Best Basketball Shoes for Outdoors 2026",
+      "channel": {
+        "id": "UC_channel_1",
+        "name": "user2"
+      },
+      "text": "basketballshoes #outdoors #sneakers In this video we go over some of the best basketball shoes for outdoor courts right now.",
+      "likes": 633,
+      "comments": 157,
+      "views": 44859,
+      "durationSeconds": 495,
+      "postedAt": "2026-03-23T00:01:01.000Z",
+      "thumbnailUrl": "https://example.com/thumb.jpg"
+    }
+  ]
+}

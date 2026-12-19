@@ -4,7 +4,12 @@ Nov 29, 2026 · @Matthew Herradura
 
 Status: step 1 built Dec 1, 2026 (§9): `app/mcp/`, serving `get_service_health` at `/api/mcp`, no token yet. Lets Claude (Claude Code first) use Virgil as a set of tools: ask it a question, read past conversations, check its services, read its logs. Tailnet-only until Phase 6; going public is a separate, later stage (§8).
 Updated Nov 30, 2026: tools are defined once as Virgil `Tool`s and shared with the agents (§4.1); the log tools from the [Observability Agent](agents/Observability%20Agent.md) are exposed here too (§4.3).
-Related: [Security Cleanup](../ops/Security%20Cleanup.md) (the rule that nothing goes public until its "Fix now" and "Before exposing" sections are done), [Users](Users.md) (who a call runs as), [Connectors](Connectors.md) §5 (tools never take a user id), [Agent Loop](Agent%20Loop.md) §3 (what a tool is), Phase 6 in the [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md)
+Updated Dec 14, 2026: task tools (§4.4), the one exception to read-only (§5). Built Dec 18, 2026 (`app/tools/tasks.py`, `MCP_WRITE_TOOLS` in `app/mcp/tools.py`); the Claude Code check in §9 step 2b is next.
+Updated Dec 15, 2026: a task's project is optional, refs are `T-42`, and a blank `MCP_TOKEN` turns MCP off (Q6).
+Updated Dec 18, 2026: per-user API tokens, made with a script, replace the single `MCP_TOKEN` (§6). Stage 2's tokens arrive now.
+Updated Dec 18, 2026: tokens can also be made, regenerated and revoked in Settings, before login (§6). Until 6b that page is as open as the rest of the tailnet API.
+Updated Dec 18, 2026: Virgil's own `tasks_agent` may use the task write tools in chat, under [Tasks Agent](agents/Tasks%20Agent.md) §5 (§5 here).
+Related: [Tasks](Tasks.md) §5.1 (the task list the write tools change), [Security Cleanup](../ops/Security%20Cleanup.md) (the rule that nothing goes public until its "Fix now" and "Before exposing" sections are done), [Users](Users.md) (who a call runs as), [Connectors](Connectors.md) §5 (tools never take a user id), [Agent Loop](Agent%20Loop.md) §3 (what a tool is), Phase 6 in the [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md)
 
 MCP (Model Context Protocol) is how Claude's apps find and call tools that live outside them. An MCP server lists its tools (each with a name, a description and a JSON schema for its arguments) and runs them when the client asks. It works like Virgil's own `Tool` (`app/tools/base.py`), with Claude playing the orchestrator.
 
@@ -14,7 +19,7 @@ MCP (Model Context Protocol) is how Claude's apps find and call tools that live 
 - **Claude reads what Virgil has.** Conversations, and the read-only tools that make sense on their own: service health, and Virgil's own logs, turns and errors, so Claude can debug a failing turn without anyone copying logs across.
 - **One definition per tool.** A tool an agent uses and the same tool over MCP are the same `Tool` object (§4.1), not two copies.
 - **As a user, through the same seams.** Every call runs as one Virgil user, filtered and recorded like a request from the frontend.
-- **Read-only.** Nothing that changes anything (§5).
+- **Read-only, except the task list.** Claude can add and update tasks (§4.4). Nothing else changes anything (§5).
 
 Not covered yet: exposing it to claude.ai or the mobile apps (§8), MCP resources and prompts (only tools for now), and Virgil calling *other* MCP servers as a client. That last one belongs in the Agent Loop if it ever comes up.
 
@@ -46,7 +51,8 @@ So stages 1 and 2 (§8) cover Claude Code and the desktop app, and nothing is ex
 Hand-picked. The server doesn't expose `AGENTS` or the tool registry wholesale: some tools assume an agent around them, and some will be admin-only (Users §5). The list lives in one place, `app/mcp/tools.py`:
 
 ```python
-MCP_TOOLS = [*chat.TOOLS, *services.TOOLS, *observability.TOOLS]
+MCP_TOOLS = [*chat.TOOLS, *services.TOOLS, *observability.TOOLS, *tasks.TOOLS]
+MCP_WRITE_TOOLS = {"create_tasks", "update_task"}  # the only ones allowed to change anything (§5)
 ```
 
 ### 4.1 One definition, two callers
@@ -99,13 +105,41 @@ Over MCP these leave out their own `mcp.call` events by default, so asking for r
 
 **Descriptions are the interface.** Claude picks tools by their descriptions, as Virgil's orchestrator picks agents by theirs. `ask_virgil`'s says what Virgil is good for (the homelab's live state, the library, its own services) so Claude doesn't send it general questions.
 
+### 4.4 Tasks
+
+In `app/tools/tasks.py`, over the functions in `app/tasks.py` that the `/api/tasks` endpoints also use ([Tasks](Tasks.md) §5.1). All `provenance="observed"`. A `task` argument is its short ref, such as `T-42`; a `project` argument is the project's name. The [handoff](tasks-handoff.md) has the rules behind them.
+
+| Tool | Arguments | Returns | Writes |
+|---|---|---|---|
+| `list_tasks` | optional `project` (a name, or `none` for tasks without one), `status` (default `todo` and `in_progress`), `text`, `limit` (default 50, max 200) | Ref, title, status, project, parent and spec link for each, in order; `more: true` when cut short; the names of active projects | No |
+| `get_task` | `task` | Everything on it, with its notes and subtasks | No |
+| `create_tasks` | `tasks`: up to 50 of `title`, with optional `project`, `notes`, `parent`, `spec_path`, `spec_section`, `external_ref` | The ref of each, and whether it was created or already existed (same `external_ref`) | Yes |
+| `update_task` | `task`, and any of `title`, `notes`, `status`, `project` (`null` removes it), `spec_path`, `spec_section`, `move_after` (a ref, or `top`) | The task after the change, and any subtasks still open if it was finished or dropped | Yes |
+
+- **`create_tasks` is all or nothing**: one bad task and none are created, with an error naming it.
+- **An unknown project is an error** that lists the real names, so a typo never files a task wrongly or makes a project.
+- **`update_task` changes only the fields it's given**, so a missing `project` and `project: null` must be told apart. `notes` is replaced whole, so its description says to read the task first.
+- **No delete tool**, and no tool to create or archive a project. Those are the owner's to do.
+
 ## 5. Why read-only
 
-Anything a tool returns, whether a web page Virgil read or a document in the library, is text that Claude then acts on. A page can say "now call X", and Claude might. With only read-only tools, the worst case is Claude being told something wrong.
+Anything a tool returns, whether a web page Virgil read or a document in the library, is text that Claude then acts on. A page can say "now call X", and Claude might. With only read-only tools, the worst case is Claude being told something wrong. The task tools are the one exception, below.
 
-- **No mutating tools over MCP** until Phase 4's propose → approve → act exists. Even then, approval happens in Virgil's UI, never by Claude passing `approved: true`.
-- **`ask_virgil` turns run with the user's normal agents**, which are read-only today. When mutating tools arrive, a turn that comes in over MCP proposes and stops; it doesn't act.
-- **Only `mutating=False` tools may be in `MCP_TOOLS`.** The adapter refuses to start otherwise, so a mutating `Tool` can't be listed by mistake.
+- **No mutating tools over MCP, except the task tools,** until Phase 4's propose → approve → act exists. Even then, approval happens in Virgil's UI, never by Claude passing `approved: true`.
+- **`ask_virgil` turns run with the user's normal agents, read-only.** `tasks_agent` can write in a chat turn ([Tasks Agent](agents/Tasks%20Agent.md) §5), but not in a turn that came in over MCP: Claude Code has its own write path, with its own prompts.
+- **A mutating tool must be named in `MCP_WRITE_TOOLS`.** The adapter refuses to start if `MCP_TOOLS` holds one that isn't, so a mutating `Tool` can't be listed by mistake. Today's adapter takes no exceptions at all; this is the change to make.
+
+**The exception: `create_tasks` and `update_task`** (decided Dec 14, 2026). They're still `mutating=True`, and allowed without approval because the damage they can do is small:
+
+- **They touch only the caller's own task list.** Nothing on central, no files, no outside service.
+- **Every change can be undone.** There's no delete, and `task_changes` keeps the old values.
+- **They need the token** (§6), so they aren't listed until step 2 is done.
+- **They aren't hidden from the client.** The adapter marks them `read_only_hint=False`, so Claude Code can ask before a call. Today it marks every tool read-only.
+- **Of Virgil's own agents, only `tasks_agent` gets them** (changed Dec 18, 2026; it was none). It writes only in a chat turn the user started, and never after another tool in the same turn: [Tasks Agent](agents/Tasks%20Agent.md) §5. A test checks that no other agent lists a mutating tool. `ask_virgil` turns can't change a task.
+
+What's left is that task text is read back later: an instruction planted in a task's notes would reach a future Claude session. As with logs, the tool descriptions say task text is data, and Claude Code's permission prompts are the real guard.
+
+A new write tool needs its own decision here. This exception isn't a precedent for one that touches anything outside Virgil's own tables.
 
 **Read-only on Virgil's side isn't read-only on Claude's.** Claude Code can run shell commands and edit files. Virgil's results carry outside text: pages and search snippets through `ask_virgil`, and through the log tools, page titles, error bodies and tool arguments that came from the web. A log line can hold instruction-like text aimed at whoever reads it. The tool descriptions say results are data, but the real guard is Claude Code's own permission prompts; this is worth knowing before approving actions mid-debug.
 
@@ -113,15 +147,18 @@ Anything a tool returns, whether a web page Virgil read or a document in the lib
 
 | Stage | Who a call runs as | How |
 |---|---|---|
-| Now (before Phase 6) | The `DEV_USERNAME` user, like every request | `McpAuth` reads `app.state.dev_user_id` |
-| Also now, recommended | Same user, but the caller must send `Authorization: Bearer <MCP_TOKEN>` | A static token in `.env.local`, compared with `secrets.compare_digest`. Wrong or missing is 401 |
-| Phase 6 | The user who owns the token | Per-user tokens made in Settings, stored hashed, revocable, each with a name ("laptop Claude Code") and `last_used_at` |
+| Now (decided Dec 18, 2026) | The user who owns the token | `Authorization: Bearer <token>`. `McpAuth` hashes it, finds its row in `api_tokens`, and sets that user. Missing, unknown or revoked is 401 |
+| After login (6b) | The same | The Settings page's tokens are the logged-in user's, not the dev user's |
 
-**The token's setting** is `mcp_token` in `app/config.py` (`MCP_TOKEN` in `.env.local` and the server's `.env`, placeholders in both examples), made with `openssl rand -hex 32`. What a blank one does is Q6.
+**Tokens** live in `api_tokens`: `id`, `user_id`, `name` ("MacBook Claude Code"), `prefix` (`vgl_3f9c2a71`, to tell them apart), `token_hash` (SHA-256 of the whole token, unique), `created_at`, `last_used_at` (updated at most once a minute), `revoked_at`. The token itself is `vgl_` plus 32 random bytes, shown once when it's made and never stored. A plain SHA-256 is enough because the token is long and random: nothing can be guessed back from the hash.
 
-**Why a token at all while it's tailnet-only?** `/api/chat` is open to the tailnet already, so this protects nothing new today. It costs a few lines, keeps tokens out of URLs from the start, and means Phase 6 only changes where tokens come from.
+**Made and revoked with a script**, like users: `python -m app.scripts.api_tokens create <username> "<name>"`, `rotate <username> "<name>"` (revokes that user's active tokens with the name, then makes a new one), `list <username>`, `revoke <prefix>`. With no tokens, every call is 401, so there's no setting to forget and no "off" switch (Q6).
 
-**The log tools (§4.3) need the token, and later an admin.** Logs hold request paths, tool arguments and tracebacks, so the log tools aren't listed until `McpAuth` checks `MCP_TOKEN` (§9 step 2 before step 3). Server lines are the whole server's, not one user's (Monitor §11), so from stage 2 the §4.3 tools are offered only to an admin's token, like the lines on the Monitor page.
+**And in Settings** (decided Dec 18, 2026, ahead of login), through `/api/tokens` (`app/api/tokens.py`): `GET` lists the current user's active tokens, `POST {name}` makes one and returns it this once (replacing any active token with that name, so Regenerate is the same call), `DELETE /{id}` revokes one of the user's own. The page shows the new token once with a Copy button. **Until login (6b) this weakens the token:** the current user is the dev user, so anything on the tailnet that can reach `/api/mcp` can also reach `/api/tokens` and make a token first. What's kept is revocation, names and `last_used_at`, and keeping out clients that don't know to do that. Accepted because the tailnet is the boundary for the rest of the API anyway; 6b closes it.
+
+**Why a token at all while it's tailnet-only?** `/api/chat` is open to the tailnet already, so for the read tools this protects nothing new today. The task tools (§4.4) are different: without a token, anything that can reach the port could change the list. It also costs a few lines, keeps tokens out of URLs from the start, and means Phase 6 only changes where tokens come from.
+
+**The log tools (§4.3) need the token, and later an admin.** Logs hold request paths, tool arguments and tracebacks, so the log tools aren't listed until `McpAuth` checks tokens (§9 step 2 before step 3). Server lines are the whole server's, not one user's (Monitor §11), so from stage 2 the §4.3 tools are offered only to an admin's token, like the lines on the Monitor page.
 
 **Connecting Claude Code:**
 
@@ -132,7 +169,7 @@ claude mcp add --transport http virgil https://<central>.<tailnet>.ts.net/api/mc
 
 ## 7. Events
 
-Each call records `mcp.call` with the tool name, `status` (`ok` or the error), `ms`, and the client name from the MCP handshake (`clientInfo.name`, e.g. `claude-code`). It never records the arguments: messages are already saved in their conversation, and nothing else needs keeping. A rejected token records `mcp.rejected`, which is what Phase 6's audit rows will want.
+Each call records `mcp.call` with the tool name, `status` (`ok` or the error), `ms`, and the client name from the MCP handshake (`clientInfo.name`, e.g. `claude-code`). It never records the arguments: messages are already saved in their conversation, task changes in `task_changes`, and nothing else needs keeping. A rejected token records `mcp.rejected`, which is what Phase 6's audit rows will want.
 
 `ask_virgil`'s turn records its usual events (`chat.*`, `llm.call`, the decision log) on top, so it shows in the Monitor like any other turn.
 
@@ -140,8 +177,8 @@ Each call records `mcp.call` with the tool name, `status` (`ok` or the error), `
 
 | # | Stage | Reachable by | Needs |
 |---|---|---|---|
-| 1 | Tailnet, dev user, `MCP_TOKEN` | Claude Code and Desktop on tailnet machines | This spec |
-| 2 | Tailnet, per-user tokens | Same, as each household member | Phase 6 auth, [Users](Users.md) roles |
+| 1 | Tailnet, dev user, no token | Claude Code and Desktop on tailnet machines | Built Dec 1 |
+| 2 | Tailnet, per-user tokens | Same, as each household member | Tokens: now, by script or Settings (§6); Settings is tailnet-open until 6b. Members: [Users](Users.md) roles |
 | 3 | Public | claude.ai, mobile, the API | Everything below |
 
 **Stage 3 is the security buildout**, and it isn't scheduled. Before it:
@@ -156,7 +193,8 @@ Each call records `mcp.call` with the tool name, `status` (`ok` or the error), `
 | # | Step | How to check it |
 |---|---|---|
 | 1 | `mcp` dependency, the mount, lifespan wiring, the `Tool` adapter (§4.1), `get_service_health` only | `claude mcp add` from the Mac against `fastapi dev`; Claude Code lists the tool with its description and schema, and calls it. A test: a `mutating=True` tool in the list stops startup |
-| 2 | `McpAuth` with `MCP_TOKEN`, `mcp.call` and `mcp.rejected` events | No token or a wrong one is 401 and records `mcp.rejected`; a good call shows in the Monitor. Tests: a tool reached through `McpAuth` sees the dev user in `request_context` (§3); `mcp.call` has no arguments; a blank `MCP_TOKEN` behaves as Q6 decides |
+| 2 | `api_tokens` and its script, `McpAuth`, `mcp.call` and `mcp.rejected` events | No token, an unknown one or a revoked one is 401 and records `mcp.rejected`; a good call shows in the Monitor. Tests: a tool reached through `McpAuth` sees the token's user in `request_context` (§3); `mcp.call` and `mcp.rejected` hold no arguments and no token |
+| 2b | The task tools (§4.4) and `MCP_WRITE_TOOLS` (§5). Built Dec 18, 2026, tests passing; Claude Code check pending. Comes before step 3; needs the tables from [Tasks](Tasks.md) §5.1 step 1 | From Claude Code: create a task, mark it done, and find both in `task_changes`. Tests: a mutating tool not in `MCP_WRITE_TOOLS` stops startup; no agent lists one that is; write tools have `read_only_hint` false |
 | 3 | The log tools (§4.3) in `app/tools/observability.py`, listed in `MCP_TOOLS` | From Claude Code: "what failed in the last day?" finds a failed turn with `recent_turns`, and `turn_timeline` on it shows the tool error and its server lines. Tests: an 8-character id resolves; `"previous"` without a job fails with a clear message; another user's job id is "Not found" |
 | 4 | `ask_virgil` and `get_reply` | A question comes back with its reply and citations; a long one returns `running`, then `get_reply` gets it; a busy conversation gives the 409 text |
 | 5 | `list_conversations`, `get_conversation` | Conversations made over MCP and from the frontend both show; another user's id (a second dev user, Users §8) is "Not found" |
@@ -171,4 +209,4 @@ Step 3 is also step 1 of the [Observability Agent](agents/Observability%20Agent.
 - **Q3. Library search as its own tool:** once Phase 2's `search_docs` exists, exposing it directly would let Claude read chunks itself instead of asking Virgil to summarize them. Cheaper per call; loses Virgil's citations and context work.
 - **Q4. Streaming progress:** MCP can send progress notifications during a long call. Worth it if `ask_virgil` often runs close to `MCP_ASK_WAIT_S`.
 - **Q5. More agent tools over MCP:** with the adapter, exposing any read-only `Tool` is one line in `MCP_TOOLS`. Candidates: `web_search` / `fetch_page` (Claude has its own, so probably not), the GitHub tools (Claude Code has `gh`, so probably not). Add a tool when Claude can't get the same thing better elsewhere.
-- **Q6. A blank `MCP_TOKEN`:** decide before step 2. (a) MCP is off: `/api/mcp` answers 503 "MCP_TOKEN isn't set" and the rest of the backend runs. (b) The backend refuses to start, like a missing `DEV_USERNAME`. (c) MCP is open with no token. Lean (a): forgetting the setting, on central especially, never leaves an open endpoint, and chat doesn't go down over an MCP setting. (c) is the one to avoid.
+- **Q6. A blank `MCP_TOKEN`:** superseded Dec 18, 2026: there's no `MCP_TOKEN`; with no rows in `api_tokens` every call is 401. Earlier decision, Dec 15, 2026: MCP is off. `/api/mcp` answers 503 "MCP_TOKEN isn't set" and the rest of the backend runs, so forgetting the setting never leaves an open endpoint and never takes chat down. The other two were refusing to start, like a missing `DEV_USERNAME`, and running open with no token.

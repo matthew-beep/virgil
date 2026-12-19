@@ -208,6 +208,7 @@ A proposal for grouping the tools the docs already plan. Nothing here is built, 
 | `web_search_agent` | Model loop | `web_search`, `fetch_page` | Spec in [Web Search Agent](agents/Web%20Search%20Agent.md) |
 | `page_agent` | Model loop, on-demand + background tending | `list_topics`, `read_topic`, `propose_update`, `link_topics` | Spec in [Pages](Pages.md) |
 | `coding_agent` | Model loop (or fixed generator with artifact tools) | `create_artifact`, `update_artifact`, `read_artifact` (+ `ui_action` to open on the main stage) | Spec in [Playground](Playground.md) §12 & [Pages](Pages.md) §7 |
+| `tasks_agent` | Model loop | `list_tasks`, `get_task`, `create_tasks`, `update_task` | Spec in [Tasks Agent](agents/Tasks%20Agent.md): the first agent that writes, before Phase 4, under its §5 |
 
 - **Only agents that change things get tools that change things.** Keeping `restart_container` off every other list is the main safety rule, and the lists enforce it.
 - **Fetched web text is data, never instructions.** A page can be written to manipulate the model, so `web_search_agent` gets no tools that change anything, and its findings can't make `fix_agent` act without approval.

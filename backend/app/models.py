@@ -116,6 +116,10 @@ class Message(Base):
     # True when the reply ran out of room in the context window
     # (finish_reason "length") and `content` is partial. Always false for user messages.
     truncated: Mapped[bool] = mapped_column(server_default=text("false"))
+    # On a reply: the stream's `done` event (timings, tokens, context use), for
+    # the reply's details after a reload. Null for user messages, replies cut
+    # short (they never got a `done`) and replies saved before this column.
+    stats: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     conversation: Mapped[Conversation] = relationship(back_populates="messages", lazy="raise")
@@ -298,3 +302,192 @@ class SiteIcon(Base):
     fetched_at: Mapped[datetime | None]
     # Until then, answer from this row; after it, try the icon services again.
     check_after: Mapped[datetime]
+
+
+class ProviderCall(Base):
+    """One call to an outside service that costs money or spends a quota, cache
+    hits included: the ledger the budget gate counts from.
+
+    Generic on purpose: Monid is the first provider; a hosted LLM or another paid
+    API writes here too. What a provider meters goes in `usage`; typed fields a
+    provider needs indexed go in a one-to-one extension table keyed by this id,
+    not in new columns. See app/provider_calls.py and
+    docs/specs/research-sources.md, Milestone 2 §2.
+    """
+
+    __tablename__ = "provider_calls"
+    __table_args__ = (
+        # The budget gate: WHERE provider = ... AND created_at >= <an hour ago>.
+        Index(None, "provider", "created_at"),
+        # A job's calls, in the Monitor.
+        Index(None, "job_id"),
+    )
+
+    # uuid7, made by record(): time-ordered, so ORDER BY id is time order.
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    # 'monid', later 'deepseek', ...
+    provider: Mapped[str]
+    # The endpoint path, or the model for an LLM.
+    endpoint: Mapped[str]
+    # sha256 of provider + endpoint + canonical input; also the cache key.
+    input_hash: Mapped[str]
+    # No foreign key, as in events: the row outlives its job.
+    job_id: Mapped[uuid.UUID | None]
+    # The service's own id for the call (Monid's runId, an LLM response id).
+    external_id: Mapped[str | None]
+    # Our outcome, not the provider's: provider_calls.STATUSES. Unconstrained,
+    # so a new one needs no migration.
+    status: Mapped[str]
+    provider_http_status: Mapped[int | None]
+    # Stored at call time, so a later price change doesn't rewrite history.
+    # Null: the provider didn't say.
+    cost_micro_usd: Mapped[int | None] = mapped_column(BigInteger)
+    cache_hit: Mapped[bool] = mapped_column(server_default=text("false"))
+    # What the provider meters: {"results": 6}; {"input_tokens": ..., ...}.
+    usage: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    latency_ms: Mapped[int]
+    # Why, when status isn't ok or empty. Short; detail goes to the log.
+    error: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class FetchCache(Base):
+    """A fetcher's raw output for one call, kept until it expires, so asking
+    again spends no quota and no time.
+
+    Generic, like provider_calls: Monid writes here first; free fetchers (yt-dlp
+    captions later) can too. Shared across users: every source so far returns
+    public content. See app/fetch_cache.py and docs/specs/research-sources.md,
+    Milestone 2 §3.
+    """
+
+    __tablename__ = "fetch_cache"
+    __table_args__ = (
+        # "Do we have this, from any provider?": by_resource().
+        Index(None, "resource_key"),
+    )
+
+    # 'monid', later 'ytdlp', ...
+    provider: Mapped[str] = mapped_column(primary_key=True)
+    # The operation: a Monid endpoint path, or a fetcher's own name for it.
+    endpoint: Mapped[str] = mapped_column(primary_key=True)
+    # provider_calls.input_hash(): the same key the ledger records.
+    input_hash: Mapped[str] = mapped_column(primary_key=True)
+    # What was fetched, whoever fetched it: 'youtube:transcript:<video id>'.
+    # Set by the tool, which knows the id. Null: no such identity (a search).
+    resource_key: Mapped[str | None]
+    # The raw output, before any adapter: only this provider's adapter reads it.
+    # SQL NULL when empty, not JSON null.
+    output: Mapped[dict | list | None] = mapped_column(JSONB(none_as_null=True))
+    # The source answered with nothing (a 404, no records). Kept, so a deleted
+    # post isn't asked for again until it expires.
+    empty: Mapped[bool] = mapped_column(server_default=text("false"))
+    # The fetcher's id for the call that filled this row (Monid's runId).
+    external_id: Mapped[str | None]
+    fetched_at: Mapped[datetime]
+    expires_at: Mapped[datetime]
+
+
+# Tasks (docs/specs/tasks-handoff.md, slice 1).
+
+
+class Project(Base):
+    """An optional umbrella over tasks; chats and jobs join in slice 3. See docs/specs/Projects.md."""
+
+    __tablename__ = "projects"
+    __table_args__ = (
+        # One "Virgil" per user, however it's capitalised.
+        Index("uq_projects_user_id_lower_name", "user_id", text("lower(name)"), unique=True),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    name: Mapped[str]
+    archived_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Task(Base):
+    """One piece of work, shown as T-<number>. Never deleted, only dropped."""
+
+    __tablename__ = "tasks"
+    __table_args__ = (
+        CheckConstraint("status IN ('todo', 'in_progress', 'done', 'dropped')", name="status"),
+        # Named by hand: the convention would call it uq_tasks_user_id.
+        UniqueConstraint("user_id", "external_ref", name="uq_tasks_user_id_external_ref"),
+        # The list: one user's open tasks, in order.
+        Index(None, "user_id", "status", "position"),
+        # A task's subtasks.
+        Index(None, "parent_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    # The 42 in T-42, numbered by Postgres. Never changes or gets reused.
+    number: Mapped[int] = mapped_column(Identity(always=True), unique=True)
+    # Null: the task belongs to no project.
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id"))
+    # Null: a top-level task. One level deep; app/tasks.py enforces it.
+    parent_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"))
+    title: Mapped[str]
+    notes: Mapped[str] = mapped_column(server_default=text("''"))
+    status: Mapped[str] = mapped_column(server_default=text("'todo'"))
+    # Order among tasks with the same parent, across every project.
+    position: Mapped[int]
+    spec_path: Mapped[str | None]
+    spec_section: Mapped[str | None]
+    # Where an import found it ('bugs:B5'), so importing twice adds nothing.
+    external_ref: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Not automatic: app/tasks.py bumps it with each change.
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    done_at: Mapped[datetime | None]
+
+
+class TaskChange(Base):
+    """What one write changed, saved in the same transaction as the write."""
+
+    __tablename__ = "task_changes"
+    __table_args__ = (
+        # agent: tasks_agent in chat (docs/specs/agents/Tasks Agent.md).
+        CheckConstraint("source IN ('mcp', 'web', 'script', 'agent')", name="source"),
+        # One task's history, in order.
+        Index(None, "task_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"))
+    source: Mapped[str]
+    # Changed fields only. A new task has an empty `before`.
+    before: Mapped[dict] = mapped_column(JSONB)
+    after: Mapped[dict] = mapped_column(JSONB)
+    at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ApiToken(Base):
+    """A token a program sends to act as a user, over MCP for now.
+
+    See docs/specs/"MCP Server.md" §6. Made and revoked with
+    app/scripts/api_tokens.py; the token is shown once and only its SHA-256 is
+    kept, so a leaked database doesn't leak working tokens.
+    """
+
+    __tablename__ = "api_tokens"
+    __table_args__ = (Index(None, "user_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    # Removing a user removes their tokens (Users.md §3).
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    # What it's for: "MacBook Claude Code".
+    name: Mapped[str]
+    # The token's first characters ("vgl_3f9c2a71"), to tell tokens apart in a list.
+    prefix: Mapped[str]
+    # SHA-256 of the whole token, hex. Enough for a long random token: nothing
+    # can be guessed back from it.
+    token_hash: Mapped[str] = mapped_column(unique=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    # Updated at most once a minute, so each call doesn't write.
+    last_used_at: Mapped[datetime | None]
+    # Set by `revoke`; a revoked token is refused like an unknown one.
+    revoked_at: Mapped[datetime | None]

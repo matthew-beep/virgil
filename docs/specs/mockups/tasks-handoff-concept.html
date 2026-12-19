@@ -1,0 +1,3217 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Virgil — Tasks, Projects &amp; Vault Links (Concept)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      @font-face {
+        font-family: "GeistLocal";
+        src: url("../../../frontend/node_modules/next/dist/esm/next-devtools/server/font/geist-latin.woff2") format("woff2");
+        font-weight: 100 900;
+        font-style: normal;
+      }
+      @font-face {
+        font-family: "GeistMonoLocal";
+        src: url("../../../frontend/node_modules/next/dist/esm/next-devtools/server/font/geist-mono-latin.woff2") format("woff2");
+        font-weight: 100 900;
+        font-style: normal;
+      }
+
+      /* =====================================================================
+         1. PAPER & KEY TOKENS (from frontend/app/tokens.css)
+         ===================================================================== */
+      :root {
+        color-scheme: dark;
+
+        --ground: #141311;
+        --ink: #eeeae2;
+        --ink-soft: #e0dbd0;
+        --body: #d6d1c6;
+        --muted: #a29d92;
+        --placeholder: #8a857b;
+        --off: #6e6a62;
+
+        --card-fill: 0.82;
+        --sidebar-fill: 0.72;
+        --card-glass: rgb(30 28 25 / var(--card-fill));
+        --card-inner: rgb(22 20 18 / 0.78);
+        --side-glass: rgb(24 22 20 / var(--sidebar-fill));
+        --raised-key: #2e2c28;
+        --bubble: #2a2824;
+        --on-primary: #1c1b19;
+
+        --wash: rgba(255, 255, 255, 0.065);
+        --wash-soft: rgba(255, 255, 255, 0.038);
+        --line: rgba(255, 255, 255, 0.075);
+        --line-strong: rgba(255, 255, 255, 0.125);
+        --track: rgba(255, 255, 255, 0.08);
+        --rule: rgba(255, 255, 255, 0.165);
+        --dot-idle: rgba(255, 255, 255, 0.2);
+        --highlight: rgba(255, 255, 255, 0.07);
+
+        /* Accent — Virgil ONLY (never project dots) */
+        --virgil: #8fa8ff;
+        --virgil-text: #b8c6ff;
+        --virgil-fill: rgba(143, 168, 255, 0.11);
+
+        /* Status */
+        --done: #5bc48a;
+        --done-wash: rgba(91, 196, 138, 0.12);
+        --attention: #f07a6e;
+        --attention-wash: rgba(240, 122, 110, 0.12);
+        --slow: #e0b566;
+        --slow-wash: rgba(224, 181, 102, 0.12);
+
+        /* Project palette (intentionally excludes Virgil blue) */
+        --proj-virgil: #d9a45b;
+        --proj-homelab: #6fa888;
+        --proj-archived: #8a857b;
+
+        /* Shadows */
+        --shadow-side: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.5), 0 20px 44px -14px rgba(0, 0, 0, 0.75);
+        --shadow-card: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 28px -18px rgba(0, 0, 0, 0.8);
+        --shadow-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.5);
+        --shadow-nav-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.42), 0 8px 18px -12px rgba(0, 0, 0, 0.75);
+        --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 2px 0 rgba(0, 0, 0, 0.45), 0 8px 18px -8px rgba(0, 0, 0, 0.55);
+        --shadow-float: 0 0 0 1px var(--line-strong), 0 22px 48px -16px rgba(0, 0, 0, 0.85);
+        --sink: inset 0 2px 6px rgba(0, 0, 0, 0.52), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+
+        /* Fonts */
+        --font-serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+        --font-ui: "Geist", "GeistLocal", -apple-system, BlinkMacSystemFont, sans-serif;
+        --font-mono: "JetBrains Mono", "GeistMonoLocal", ui-monospace, Menlo, monospace;
+
+        --blur-side: blur(16px) saturate(120%);
+        --blur-card: blur(12px) saturate(130%);
+
+        --r-status: 6px;
+        --r-key: 10px;
+        --r-well: 12px;
+        --r-card: 18px;
+        --r-side: 22px;
+        --r-pill: 999px;
+
+        --ease: cubic-bezier(0.32, 0.72, 0, 1);
+      }
+
+      :root[data-theme="light"] {
+        color-scheme: light;
+
+        --ground: #e8e5dd;
+        --ink: #1c1b19;
+        --ink-soft: #2a2825;
+        --body: #3e3b35;
+        --muted: #55524b;
+        --placeholder: #6b675e;
+        --off: #9c9586;
+
+        --card-fill: 0.84;
+        --sidebar-fill: 0.82;
+        --card-glass: rgb(248 246 241 / var(--card-fill));
+        --card-inner: rgb(240 237 230 / 0.86);
+        --side-glass: rgb(248 246 241 / var(--sidebar-fill));
+        --raised-key: #faf8f4;
+        --bubble: #e6e2d9;
+        --on-primary: #f8f6f1;
+
+        --wash: rgba(40, 32, 20, 0.08);
+        --wash-soft: rgba(40, 32, 20, 0.048);
+        --line: rgba(40, 32, 20, 0.1);
+        --line-strong: rgba(40, 32, 20, 0.15);
+        --track: rgba(40, 32, 20, 0.1);
+        --rule: rgba(40, 32, 20, 0.22);
+        --dot-idle: rgba(40, 32, 20, 0.27);
+        --highlight: #ffffff;
+
+        --virgil: #3557c9;
+        --virgil-text: #2c47a8;
+        --virgil-fill: rgba(53, 87, 201, 0.1);
+
+        --done: #3f7a45;
+        --done-wash: rgba(63, 122, 69, 0.12);
+        --attention: #9e3626;
+        --attention-wash: rgba(158, 54, 38, 0.12);
+        --slow: #8a5a0e;
+        --slow-wash: rgba(138, 90, 14, 0.12);
+
+        --proj-virgil: #9e6b1d;
+        --proj-homelab: #397553;
+        --proj-archived: #7b7569;
+
+        --shadow-side: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.18), 0 20px 44px -14px rgba(40, 32, 20, 0.26);
+        --shadow-card: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.12), 0 12px 28px -18px rgba(40, 32, 20, 0.28);
+        --shadow-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.18);
+        --shadow-nav-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.17), 0 8px 18px -12px rgba(40, 32, 20, 0.28);
+        --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 rgba(40, 32, 20, 0.2), 0 8px 18px -8px rgba(40, 32, 20, 0.22);
+        --shadow-float: 0 0 0 1px var(--line-strong), 0 22px 48px -16px rgba(40, 32, 20, 0.34);
+        --sink: inset 0 2px 5px rgba(40, 32, 20, 0.15), inset 0 -1px 0 rgba(255, 255, 255, 0.9);
+      }
+
+      /* =====================================================================
+         2. BASE & AMBIENT BACKDROP
+         ===================================================================== */
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--ground);
+        color: var(--body);
+        font: 400 14px/1.5 var(--font-ui);
+        -webkit-font-smoothing: antialiased;
+        transition: background 280ms var(--ease), color 280ms var(--ease);
+      }
+
+      .ambient {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        background:
+          radial-gradient(58% 52% at 16% 18%, rgba(217, 164, 91, 0.14), transparent 64%),
+          radial-gradient(52% 48% at 84% 20%, rgba(143, 168, 255, 0.13), transparent 62%),
+          radial-gradient(55% 58% at 54% 88%, rgba(91, 196, 138, 0.1), transparent 65%),
+          url("../../../frontend/public/background/forest-poster.jpg") center/cover no-repeat;
+        opacity: 0.22;
+        filter: blur(22px) saturate(78%);
+        transform: scale(1.06);
+      }
+
+      :root[data-theme="light"] .ambient {
+        opacity: 0.14;
+        filter: blur(24px) saturate(65%);
+      }
+
+      .mono {
+        font-family: var(--font-mono);
+      }
+
+      kbd {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 19px;
+        height: 19px;
+        padding: 0 5px;
+        border-radius: 5px;
+        border: 1px solid var(--line-strong);
+        background: var(--raised-key);
+        color: var(--ink-soft);
+        font: 500 10.5px var(--font-mono);
+        box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+      }
+
+      /* =====================================================================
+         3. CONCEPT TOPBAR
+         ===================================================================== */
+      .concept-bar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 10px 22px;
+        border-bottom: 1px solid var(--line);
+        background: var(--side-glass);
+        backdrop-filter: var(--blur-side);
+      }
+
+      .concept-brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .concept-brand .wordmark {
+        font-family: var(--font-serif);
+        font-size: 18px;
+        font-weight: 500;
+        color: var(--ink);
+        letter-spacing: 0.01em;
+      }
+
+      .concept-brand .sep {
+        color: var(--off);
+      }
+
+      .concept-brand .doc-tag {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--muted);
+        padding: 3px 8px;
+        border-radius: var(--r-pill);
+        border: 1px solid var(--line);
+        background: var(--wash-soft);
+      }
+
+      .slice-tabs {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px;
+        border-radius: 13px;
+        background: var(--card-inner);
+        box-shadow: var(--sink);
+        border: 1px solid var(--line);
+      }
+
+      .slice-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 6px 13px;
+        border-radius: 9px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--muted);
+        font: 500 12.5px var(--font-ui);
+        cursor: pointer;
+        transition: all 180ms var(--ease);
+      }
+
+      .slice-tab:hover {
+        color: var(--ink-soft);
+      }
+
+      .slice-tab.active {
+        background: var(--raised-key);
+        color: var(--ink);
+        border-color: var(--line-strong);
+        box-shadow: var(--shadow-key);
+      }
+
+      .slice-num {
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        padding: 1px 5px;
+        border-radius: 5px;
+        background: var(--wash);
+        color: var(--muted);
+      }
+
+      .slice-tab.active .slice-num {
+        color: var(--ink-soft);
+      }
+
+      .bar-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: var(--r-pill);
+        font-size: 11.5px;
+        font-weight: 500;
+        border: 1px solid var(--line);
+        background: var(--wash-soft);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      .pill.done {
+        border-color: rgba(91, 196, 138, 0.28);
+        background: var(--done-wash);
+        color: var(--done);
+      }
+
+      .pill.virgil {
+        border-color: rgba(143, 168, 255, 0.3);
+        background: var(--virgil-fill);
+        color: var(--virgil-text);
+      }
+
+      .pill.slow {
+        border-color: rgba(224, 181, 102, 0.3);
+        background: var(--slow-wash);
+        color: var(--slow);
+      }
+
+      .pill.attention {
+        border-color: rgba(240, 122, 110, 0.3);
+        background: var(--attention-wash);
+        color: var(--attention);
+      }
+
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        flex: none;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 12px;
+        border-radius: var(--r-key);
+        border: 1px solid var(--line-strong);
+        background: var(--raised-key);
+        color: var(--ink-soft);
+        font: 500 12.5px var(--font-ui);
+        box-shadow: var(--shadow-key);
+        cursor: pointer;
+        transition: transform 140ms var(--ease), background 180ms var(--ease), color 180ms var(--ease);
+        white-space: nowrap;
+      }
+
+      .btn:hover {
+        color: var(--ink);
+      }
+
+      .btn:active {
+        transform: translateY(1px);
+      }
+
+      .btn.ghost {
+        background: transparent;
+        box-shadow: none;
+        border-color: var(--line);
+        color: var(--muted);
+      }
+
+      .btn.ghost:hover {
+        background: var(--wash-soft);
+        color: var(--ink-soft);
+      }
+
+      .btn.primary {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: var(--on-primary);
+        font-weight: 600;
+        box-shadow: var(--shadow-primary);
+      }
+
+      /* =====================================================================
+         4. SHELL & VIEWS
+         ===================================================================== */
+      .stage {
+        position: relative;
+        z-index: 1;
+        max-width: 1480px;
+        margin: 0 auto;
+        padding: 18px 22px 28px;
+      }
+
+      .view {
+        display: none;
+        animation: fadeIn 220ms var(--ease);
+      }
+
+      .view.active {
+        display: block;
+      }
+
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+          transform: translateY(4px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .card {
+        background: var(--card-glass);
+        border: 1px solid var(--line);
+        border-radius: var(--r-card);
+        box-shadow: var(--shadow-card);
+        backdrop-filter: var(--blur-card);
+        overflow: hidden;
+      }
+
+      .sidebar {
+        background: var(--side-glass);
+        border: 1px solid var(--line);
+        border-radius: var(--r-side);
+        box-shadow: var(--shadow-side);
+        backdrop-filter: var(--blur-side);
+        padding: 14px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+        height: fit-content;
+      }
+
+      .side-section-label {
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--off);
+        padding: 0 10px;
+        margin-bottom: 6px;
+      }
+
+      .nav-list {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .nav-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: var(--r-key);
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--muted);
+        font: 500 13px var(--font-ui);
+        cursor: pointer;
+        text-align: left;
+        transition: all 180ms var(--ease);
+      }
+
+      .nav-item:hover {
+        background: var(--wash-soft);
+        color: var(--ink-soft);
+      }
+
+      .nav-item.raised-active {
+        background: var(--raised-key);
+        color: var(--ink);
+        border-color: var(--line-strong);
+        box-shadow: var(--shadow-nav-key);
+      }
+
+      .nav-item.selected-filter {
+        background: var(--wash);
+        color: var(--ink);
+      }
+
+      .nav-left {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-width: 0;
+      }
+
+      .nav-count {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--off);
+      }
+
+      .nav-item.selected-filter .nav-count,
+      .nav-item.raised-active .nav-count {
+        color: var(--muted);
+      }
+
+      .pie-ring {
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        flex: none;
+        display: inline-block;
+        border: 1.5px solid var(--ring-color, var(--dot-idle));
+        background: conic-gradient(var(--ring-color, var(--muted)) calc(var(--pct, 0) * 1%), transparent 0);
+      }
+
+      /* =====================================================================
+         5. VIEW 1: /tasks WORKSPACE + OBSIDIAN NOTE/LINKS PANE
+         ===================================================================== */
+      .tasks-grid {
+        display: grid;
+        grid-template-columns: 236px minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+        transition: grid-template-columns 300ms var(--ease);
+      }
+
+      .tasks-grid.drawer-open {
+        grid-template-columns: 236px minmax(0, 1fr) 416px;
+      }
+
+      @media (max-width: 1200px) {
+        .tasks-grid.drawer-open {
+          grid-template-columns: 210px minmax(0, 1fr);
+        }
+        .detail-col {
+          grid-column: 1 / -1;
+        }
+      }
+
+      .detail-col {
+        display: none;
+        animation: slideDrawer 240ms var(--ease);
+      }
+
+      .tasks-grid.drawer-open .detail-col {
+        display: block;
+      }
+
+      @keyframes slideDrawer {
+        from {
+          opacity: 0;
+          transform: translateX(10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateX(0);
+        }
+      }
+
+      .tasks-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 18px 20px 14px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .tasks-title-wrap h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+        color: var(--ink);
+        letter-spacing: -0.01em;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .tasks-subtitle {
+        margin: 4px 0 0;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+
+      /* Collapsible Project Note Banner (Project Home) */
+      .project-note-banner {
+        padding: 12px 20px;
+        border-bottom: 1px solid var(--line);
+        background: var(--card-inner);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .project-note-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--off);
+      }
+
+      .project-note-body {
+        font-size: 12.5px;
+        line-height: 1.55;
+        color: var(--body);
+      }
+
+      .toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 10px 20px;
+        border-bottom: 1px solid var(--line);
+        background: var(--wash-soft);
+      }
+
+      .status-pills {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-wrap: wrap;
+      }
+
+      .filter-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        border-radius: var(--r-pill);
+        border: 1px solid var(--line);
+        background: transparent;
+        color: var(--muted);
+        font: 500 12px var(--font-ui);
+        cursor: pointer;
+        transition: all 150ms var(--ease);
+      }
+
+      .filter-chip:hover {
+        color: var(--ink-soft);
+        background: var(--wash-soft);
+      }
+
+      .filter-chip.active {
+        background: var(--raised-key);
+        color: var(--ink);
+        border-color: var(--line-strong);
+        box-shadow: var(--shadow-key);
+      }
+
+      .search-well {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 0 11px;
+        height: 30px;
+        min-width: 200px;
+        border-radius: var(--r-key);
+        background: var(--card-inner);
+        border: 1px solid var(--line);
+        box-shadow: var(--sink);
+      }
+
+      .search-well input {
+        width: 100%;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--ink);
+        font: 400 12.5px var(--font-ui);
+      }
+
+      .search-well input::placeholder {
+        color: var(--placeholder);
+      }
+
+      .task-list {
+        padding: 8px 12px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+      }
+
+      .section-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 10px 6px;
+        margin-top: 4px;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 4px;
+      }
+
+      .section-heading:first-child {
+        margin-top: 0;
+        padding-top: 6px;
+      }
+
+      .section-heading-left {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--muted);
+        letter-spacing: 0.02em;
+      }
+
+      .section-heading-count {
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        color: var(--off);
+      }
+
+      .task-row {
+        display: grid;
+        grid-template-columns: 18px 20px 46px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        border: 1px solid transparent;
+        cursor: pointer;
+        transition: background 140ms var(--ease), border-color 140ms var(--ease);
+      }
+
+      .task-row:hover {
+        background: var(--wash-soft);
+      }
+
+      .task-row.focused {
+        background: var(--wash);
+        border-color: var(--ink);
+      }
+
+      .task-row.subtask {
+        padding-left: 34px;
+        position: relative;
+      }
+
+      .task-row.subtask::before {
+        content: "";
+        position: absolute;
+        left: 20px;
+        top: 0;
+        bottom: 50%;
+        width: 10px;
+        border-left: 1px solid var(--line-strong);
+        border-bottom: 1px solid var(--line-strong);
+        border-bottom-left-radius: 5px;
+      }
+
+      .task-row.is-done .task-title {
+        text-decoration: line-through;
+        color: var(--off);
+      }
+
+      .task-row.is-dropped .task-title {
+        text-decoration: line-through;
+        color: var(--off);
+        font-style: italic;
+      }
+
+      .chevron-btn {
+        width: 18px;
+        height: 18px;
+        border: 0;
+        background: transparent;
+        color: var(--off);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 5px;
+        cursor: pointer;
+        padding: 0;
+        font-size: 10px;
+        transition: transform 160ms var(--ease), color 150ms var(--ease);
+      }
+
+      .chevron-btn:hover {
+        color: var(--ink-soft);
+        background: var(--wash);
+      }
+
+      .chevron-btn.expanded {
+        transform: rotate(90deg);
+        color: var(--muted);
+      }
+
+      .check-btn {
+        width: 17px;
+        height: 17px;
+        border-radius: 5px;
+        border: 1.5px solid var(--line-strong);
+        background: var(--card-inner);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        color: var(--on-primary);
+        transition: all 140ms var(--ease);
+        padding: 0;
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .check-btn:hover {
+        border-color: var(--ink-soft);
+      }
+
+      .check-btn.doing {
+        border-color: var(--slow);
+        background: var(--slow-wash);
+      }
+
+      .check-btn.doing::after {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--slow);
+      }
+
+      .check-btn.done {
+        border-color: var(--done);
+        background: var(--done);
+      }
+
+      .check-btn.dropped {
+        border-color: var(--off);
+        background: var(--wash);
+        color: var(--muted);
+      }
+
+      .task-ref {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--off);
+        font-weight: 500;
+      }
+
+      .task-row:hover .task-ref,
+      .task-row.focused .task-ref {
+        color: var(--muted);
+      }
+
+      .task-main {
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .task-title {
+        font-size: 13.5px;
+        color: var(--ink-soft);
+        font-weight: 500;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .subtask-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 1px 6px;
+        border-radius: var(--r-pill);
+        border: 1px solid var(--line);
+        background: var(--wash-soft);
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        color: var(--muted);
+        flex: none;
+      }
+
+      .link-cue {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        color: var(--off);
+        padding: 1px 5px;
+        border-radius: 5px;
+        flex: none;
+      }
+
+      .task-row:hover .link-cue,
+      .task-row.focused .link-cue {
+        color: var(--ink-soft);
+        background: var(--wash-soft);
+      }
+
+      .row-right {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .proj-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11px;
+        color: var(--muted);
+        padding: 2px 8px;
+        border-radius: var(--r-pill);
+        border: 1px solid var(--line);
+        background: var(--wash-soft);
+      }
+
+      .status-tag {
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        padding: 2px 7px;
+        border-radius: var(--r-status);
+        border: 1px solid var(--line);
+        color: var(--muted);
+      }
+
+      .status-tag.doing {
+        color: var(--slow);
+        background: var(--slow-wash);
+        border-color: rgba(224, 181, 102, 0.25);
+      }
+
+      .status-tag.done {
+        color: var(--done);
+        background: var(--done-wash);
+        border-color: rgba(91, 196, 138, 0.25);
+      }
+
+      .status-tag.dropped {
+        color: var(--off);
+        background: var(--wash-soft);
+      }
+
+      .quick-add {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 16px;
+        border-top: 1px solid var(--line);
+        background: var(--card-inner);
+      }
+
+      .quick-add input {
+        flex: 1;
+        height: 34px;
+        padding: 0 12px;
+        border-radius: var(--r-key);
+        border: 1px solid var(--line);
+        background: var(--ground);
+        color: var(--ink);
+        font: 400 13px var(--font-ui);
+        box-shadow: var(--sink);
+        outline: none;
+      }
+
+      .quick-add input:focus {
+        border-color: var(--ink);
+      }
+
+      .shortcut-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 8px 16px;
+        border-top: 1px solid var(--line);
+        background: var(--wash-soft);
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      .shortcut-hints {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 11px;
+      }
+
+      .shortcut-hints span {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      /* =====================================================================
+         OBSIDIAN-STYLE DETAIL & BACKLINKS PANE
+         ===================================================================== */
+      .detail-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 13px 16px 11px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .drawer-tabs {
+        display: flex;
+        gap: 4px;
+        padding: 8px 16px 0;
+        border-bottom: 1px solid var(--line);
+        background: var(--wash-soft);
+      }
+
+      .drawer-tab {
+        padding: 6px 11px 8px;
+        border: 0;
+        border-bottom: 2px solid transparent;
+        background: transparent;
+        color: var(--muted);
+        font: 500 12px var(--font-ui);
+        cursor: pointer;
+        transition: all 140ms var(--ease);
+      }
+
+      .drawer-tab:hover {
+        color: var(--ink-soft);
+      }
+
+      .drawer-tab.active {
+        color: var(--ink);
+        border-bottom-color: var(--ink);
+      }
+
+      .detail-body {
+        padding: 15px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .detail-title {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--ink);
+        line-height: 1.35;
+      }
+
+      /* Obsidian frontmatter properties strip */
+      .props-grid {
+        display: grid;
+        grid-template-columns: 88px minmax(0, 1fr);
+        gap: 7px 10px;
+        align-items: center;
+        font-size: 12px;
+        padding: 10px 12px;
+        border-radius: var(--r-well);
+        background: var(--wash-soft);
+        border: 1px solid var(--line);
+      }
+
+      .kv-label {
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: 11px;
+      }
+
+      .kv-select {
+        height: 26px;
+        padding: 0 8px;
+        border-radius: 7px;
+        border: 1px solid var(--line-strong);
+        background: var(--raised-key);
+        color: var(--ink-soft);
+        font: 500 12px var(--font-ui);
+        outline: none;
+      }
+
+      .notes-rendered {
+        padding: 11px 13px;
+        border-radius: var(--r-well);
+        background: var(--card-inner);
+        border: 1px solid var(--line);
+        font-size: 13px;
+        line-height: 1.62;
+        color: var(--body);
+        white-space: pre-wrap;
+      }
+
+      .notes-textarea {
+        width: 100%;
+        min-height: 104px;
+        padding: 11px 13px;
+        border-radius: var(--r-well);
+        background: var(--card-inner);
+        border: 1px solid var(--ink);
+        color: var(--ink);
+        font: 400 12.5px/1.6 var(--font-mono);
+        box-shadow: var(--sink);
+        resize: vertical;
+        outline: none;
+      }
+
+      /* Obsidian clickable [[wikilink]] chip */
+      .wikilink {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 0 6px;
+        margin: 0 1px;
+        border-radius: 6px;
+        border: 1px solid var(--line-strong);
+        background: var(--raised-key);
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 11.5px;
+        font-weight: 500;
+        cursor: pointer;
+        text-decoration: none;
+        vertical-align: baseline;
+        transition: background 140ms var(--ease), border-color 140ms var(--ease);
+      }
+
+      .wikilink:hover {
+        border-color: var(--ink);
+        background: var(--wash);
+      }
+
+      .wikilink.page-link {
+        border-color: rgba(143, 168, 255, 0.32);
+        background: var(--virgil-fill);
+        color: var(--virgil-text);
+      }
+
+      .wikilink.spec-link {
+        color: var(--muted);
+        background: var(--wash-soft);
+      }
+
+      .section-kicker {
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--off);
+        margin-bottom: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .backlink-card {
+        padding: 9px 11px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--wash-soft);
+        cursor: pointer;
+        transition: border-color 140ms var(--ease), background 140ms var(--ease);
+      }
+
+      .backlink-card:hover {
+        border-color: var(--line-strong);
+        background: var(--wash);
+      }
+
+      .backlink-source {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--ink-soft);
+        margin-bottom: 4px;
+      }
+
+      .backlink-excerpt {
+        font-size: 11.5px;
+        color: var(--muted);
+        line-height: 1.45;
+      }
+
+      .local-graph-box {
+        border-radius: var(--r-well);
+        border: 1px solid var(--line);
+        background: var(--card-inner);
+        padding: 8px;
+      }
+
+      .local-graph-box svg {
+        width: 100%;
+        height: 148px;
+        display: block;
+      }
+
+      .graph-node {
+        cursor: pointer;
+      }
+
+      .graph-node text {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        fill: var(--muted);
+        transition: fill 140ms var(--ease);
+      }
+
+      .graph-node:hover text {
+        fill: var(--ink);
+      }
+
+      .subtask-add-row {
+        display: flex;
+        gap: 6px;
+        margin-top: 6px;
+      }
+
+      .subtask-add-row input {
+        flex: 1;
+        height: 28px;
+        padding: 0 9px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--card-inner);
+        color: var(--ink);
+        font: 400 12px var(--font-ui);
+        outline: none;
+      }
+
+      .subtask-add-row input:focus {
+        border-color: var(--ink);
+      }
+
+      .audit-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .audit-row {
+        padding: 9px 11px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--wash-soft);
+        font-size: 11.5px;
+      }
+
+      .audit-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 5px;
+      }
+
+      .source-badge {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        padding: 1px 6px;
+        border-radius: 5px;
+        border: 1px solid var(--line-strong);
+        background: var(--raised-key);
+        color: var(--ink-soft);
+      }
+
+      .source-badge.mcp {
+        border-color: rgba(143, 168, 255, 0.3);
+        background: var(--virgil-fill);
+        color: var(--virgil-text);
+      }
+
+      .diff-line {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--muted);
+        line-height: 1.45;
+      }
+
+      .diff-old {
+        color: var(--attention);
+      }
+
+      .diff-new {
+        color: var(--done);
+      }
+
+      /* =====================================================================
+         6. VIEW 2: CLAUDE CODE <-> MCP BRIDGE
+         ===================================================================== */
+      .mcp-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+        gap: 16px;
+        align-items: start;
+      }
+
+      @media (max-width: 1080px) {
+        .mcp-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .scenario-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--line);
+        background: var(--wash-soft);
+      }
+
+      .terminal-body {
+        padding: 16px 18px;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        line-height: 1.6;
+        min-height: 460px;
+        max-height: 580px;
+        overflow-y: auto;
+        background: rgba(12, 11, 10, 0.65);
+        color: #dfd9ce;
+      }
+
+      :root[data-theme="light"] .terminal-body {
+        background: #201e1b;
+        color: #e6e0d5;
+      }
+
+      .term-prompt {
+        color: #8fa8ff;
+        font-weight: 500;
+        margin-top: 12px;
+      }
+
+      .term-prompt:first-child {
+        margin-top: 0;
+      }
+
+      .term-tool {
+        margin: 8px 0;
+        padding: 9px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.04);
+      }
+
+      .term-tool-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: #e0b566;
+        margin-bottom: 5px;
+      }
+
+      .term-json {
+        color: #b5afa3;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      .term-reply {
+        color: #eeeae2;
+        margin-top: 8px;
+        padding-left: 12px;
+        border-left: 2px solid rgba(91, 196, 138, 0.55);
+        white-space: pre-wrap;
+      }
+
+      .term-error {
+        color: #f07a6e;
+        margin-top: 8px;
+        padding: 9px 12px;
+        border-radius: 10px;
+        background: rgba(240, 122, 110, 0.12);
+        border: 1px solid rgba(240, 122, 110, 0.28);
+        white-space: pre-wrap;
+      }
+
+      .guard-stack {
+        padding: 16px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .guard-box {
+        padding: 12px 14px;
+        border-radius: var(--r-well);
+        border: 1px solid var(--line);
+        background: var(--card-inner);
+      }
+
+      .guard-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--line);
+        font-size: 12.5px;
+      }
+
+      .guard-row:last-child {
+        border-bottom: 0;
+        padding-bottom: 0;
+      }
+
+      .tx-step {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        padding: 6px 0;
+        font-size: 12px;
+      }
+
+      .tx-num {
+        font-family: var(--font-mono);
+        font-size: 10.5px;
+        width: 20px;
+        height: 20px;
+        border-radius: 6px;
+        background: var(--wash);
+        color: var(--ink-soft);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+      }
+
+      /* =====================================================================
+         7. VIEW 3: PROJECTS IN CHAT (SLICE 3)
+         ===================================================================== */
+      .chat-grid {
+        display: grid;
+        grid-template-columns: 360px minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+      }
+
+      @media (max-width: 1020px) {
+        .chat-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .context-editor {
+        width: 100%;
+        min-height: 175px;
+        padding: 12px 13px;
+        border-radius: var(--r-well);
+        border: 1px solid var(--line);
+        background: var(--card-inner);
+        color: var(--ink-soft);
+        font: 400 12.5px/1.6 var(--font-ui);
+        box-shadow: var(--sink);
+        resize: vertical;
+        outline: none;
+      }
+
+      .context-editor:focus {
+        border-color: var(--ink);
+      }
+
+      .virgil-prose {
+        font-family: var(--font-serif);
+        font-size: 16px;
+        line-height: 1.65;
+        color: var(--ink-soft);
+        padding-left: 16px;
+        border-left: 2px solid var(--rule);
+      }
+
+      .virgil-byline {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        color: var(--virgil-text);
+        margin-top: 8px;
+        padding-left: 18px;
+      }
+
+      .user-bubble {
+        align-self: flex-end;
+        max-width: 78%;
+        padding: 10px 14px;
+        border-radius: 14px;
+        background: var(--bubble);
+        border: 1px solid var(--line);
+        color: var(--ink);
+        font-size: 13.5px;
+      }
+
+      .compiler-layer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 11px;
+        border-radius: 9px;
+        border: 1px solid var(--line);
+        background: var(--wash-soft);
+        font-size: 12px;
+      }
+
+      .compiler-layer.injected {
+        border-color: rgba(143, 168, 255, 0.35);
+        background: var(--virgil-fill);
+      }
+
+      /* =====================================================================
+         8. TOAST & SHORTCUTS MODAL
+         ===================================================================== */
+      .toast {
+        position: fixed;
+        bottom: 22px;
+        left: 50%;
+        transform: translateX(-50%) translateY(16px);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 50;
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 9px 15px;
+        border-radius: var(--r-pill);
+        background: var(--bubble);
+        color: var(--ink);
+        border: 1px solid var(--line-strong);
+        box-shadow: var(--shadow-float);
+        font-size: 12.5px;
+        transition: opacity 180ms var(--ease), transform 220ms var(--ease);
+      }
+
+      .toast.show {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        background: rgba(0, 0, 0, 0.52);
+        backdrop-filter: blur(6px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+
+      .modal-backdrop.open {
+        display: flex;
+      }
+
+      .modal-card {
+        width: 100%;
+        max-width: 440px;
+        background: var(--bubble);
+        border: 1px solid var(--line-strong);
+        border-radius: var(--r-card);
+        box-shadow: var(--shadow-float);
+        overflow: hidden;
+      }
+
+      .footer-note {
+        margin-top: 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        font-size: 12px;
+        color: var(--muted);
+        padding: 0 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="ambient"></div>
+
+    <!-- TOP BAR -->
+    <header class="concept-bar">
+      <div class="concept-brand">
+        <span class="wordmark">Virgil</span>
+        <span class="sep">/</span>
+        <span style="color: var(--ink-soft); font-weight: 500">Tasks &amp; Vault</span>
+        <span class="doc-tag">docs/specs/tasks-handoff.md</span>
+      </div>
+
+      <nav class="slice-tabs" aria-label="Concept slices">
+        <button class="slice-tab active" data-view="tasks">
+          <span class="slice-num">1–2</span>
+          <span>/tasks Vault</span>
+        </button>
+        <button class="slice-tab" data-view="mcp">
+          <span class="slice-num">1</span>
+          <span>Claude Code ↔ MCP</span>
+        </button>
+        <button class="slice-tab" data-view="projects">
+          <span class="slice-num">3</span>
+          <span>Projects in Chat</span>
+        </button>
+      </nav>
+
+      <div class="bar-right">
+        <span class="pill done"><span class="dot" style="background: var(--done)"></span>MCP /api/mcp</span>
+        <button class="btn ghost" id="shortcutsBtn" type="button" title="Keyboard shortcuts (?)">
+          <kbd>?</kbd> Keys
+        </button>
+        <button class="btn ghost" id="themeToggle" type="button">Light theme</button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <!-- =================================================================
+           VIEW 1: /tasks VAULT (GENERAL + PROJECTS + SUBTASKS + [[LINKS]])
+           ================================================================= -->
+      <section class="view active" id="view-tasks">
+        <div class="tasks-grid drawer-open" id="tasksGrid">
+          <!-- Sidebar -->
+          <aside class="sidebar">
+            <div>
+              <div class="side-section-label">Tasks</div>
+              <div class="nav-list">
+                <button class="nav-item" id="navAll" data-proj="all" type="button">
+                  <span class="nav-left"><span class="dot" style="background: var(--ink-soft)"></span>All Tasks</span>
+                  <span class="nav-count" id="sideTotalOpen">0</span>
+                </button>
+                <button class="nav-item" id="navGeneral" data-proj="none" type="button">
+                  <span class="nav-left"><span class="dot" style="background: var(--dot-idle)"></span>General / Inbox</span>
+                  <span class="nav-count" id="sideGeneralOpen">0</span>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div class="side-section-label">Projects</div>
+              <div class="nav-list" id="projectNav"></div>
+            </div>
+
+            <div>
+              <div class="side-section-label">Linked Pages</div>
+              <div class="nav-list" id="pagesNav"></div>
+            </div>
+
+            <div style="border-top: 1px solid var(--line); padding: 12px 8px 0">
+              <div style="font-size: 11.5px; color: var(--muted); line-height: 1.5">
+                Type <span class="mono">[[T-37]]</span> or <span class="mono">[[Virgil]]</span> in any note to create
+                live backlinks &amp; graph edges.
+              </div>
+              <div style="margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap">
+                <button class="btn ghost" style="height: 26px; font-size: 11.5px" id="exportMdBtn" type="button">
+                  Export markdown
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          <!-- Main task list card -->
+          <section class="card">
+            <div class="tasks-header">
+              <div class="tasks-title-wrap">
+                <h1 id="projectHeading">All Tasks</h1>
+                <p class="tasks-subtitle" id="projectSubtitle">
+                  General tasks, project tasks, and 1-level subtasks — linked with Obsidian-style [[wikilinks]].
+                </p>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px">
+                <span class="pill" id="counterPill"><span class="mono">T-44</span></span>
+                <button class="btn primary" id="focusAddBtn" type="button">+ Add task</button>
+              </div>
+            </div>
+
+            <!-- Collapsible Project Note (shown when a Project is selected) -->
+            <div id="projectNoteSlot"></div>
+
+            <div class="toolbar">
+              <div class="status-pills" id="statusFilterGroup">
+                <button class="filter-chip active" data-status="open" type="button">Todo &amp; Doing</button>
+                <button class="filter-chip" data-status="all" type="button">All</button>
+                <button class="filter-chip" data-status="done" type="button">Logbook</button>
+                <button class="filter-chip" data-status="dropped" type="button">Dropped</button>
+                <button class="filter-chip" id="groupModeBtn" type="button" title="Toggle grouping">Group: Status</button>
+              </div>
+
+              <div class="search-well">
+                <span style="color: var(--placeholder); font-size: 12px">⌕</span>
+                <input id="searchInput" type="text" placeholder="Filter tasks or [[links]]... (/)" />
+              </div>
+            </div>
+
+            <div class="task-list" id="taskList"></div>
+
+            <form class="quick-add" id="quickAddForm">
+              <input
+                id="quickAddInput"
+                type="text"
+                placeholder="Quick add (try '+Virgil Check migration' or plain text for General)..."
+              />
+              <button class="btn primary" type="submit">Add</button>
+            </form>
+
+            <div class="shortcut-bar">
+              <div class="shortcut-hints">
+                <span><kbd>J</kbd><kbd>K</kbd> Move</span>
+                <span><kbd>Space</kbd> Note pane</span>
+                <span><kbd>S</kbd> Status</span>
+                <span><kbd>→</kbd><kbd>←</kbd> Subtasks</span>
+                <span><kbd>C</kbd> Quick add (+Project)</span>
+              </div>
+              <span class="mono" style="font-size: 10.5px; color: var(--off)">[[wikilinks]] → live backlinks</span>
+            </div>
+          </section>
+
+          <!-- Right Pane: Obsidian-style Note, Links, Local Graph & Audit -->
+          <aside class="card detail-col" id="detailPanel"></aside>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           VIEW 2: CLAUDE CODE <-> MCP BRIDGE (SLICE 1 GOAL)
+           ================================================================= -->
+      <section class="view" id="view-mcp">
+        <div class="mcp-grid">
+          <section class="card">
+            <div class="tasks-header">
+              <div class="tasks-title-wrap">
+                <h1>Claude Code → Virgil MCP</h1>
+                <p class="tasks-subtitle">
+                  Click any goal request or safety edge case to trace <span class="mono">McpAuth</span>,
+                  <span class="mono">MCP_WRITE_TOOLS</span>, and <span class="mono">task_changes</span>.
+                </p>
+              </div>
+              <span class="pill virgil">POST /api/mcp</span>
+            </div>
+
+            <div class="scenario-strip">
+              <button class="btn primary" data-scenario="next" type="button">"What's next on Virgil?"</button>
+              <button class="btn" data-scenario="add" type="button">"Add this to my tasks"</button>
+              <button class="btn" data-scenario="done" type="button">"Mark T-42 done"</button>
+              <button class="btn ghost" data-scenario="unknown-project" type="button">Typo project error</button>
+              <button class="btn ghost" data-scenario="auth-401" type="button">Missing token (401)</button>
+              <button class="btn ghost" data-scenario="blank-503" type="button">Blank MCP_TOKEN (503)</button>
+            </div>
+
+            <div class="terminal-body" id="mcpTerminal"></div>
+          </section>
+
+          <aside class="card">
+            <div class="tasks-header">
+              <div class="tasks-title-wrap">
+                <h1 style="font-size: 16px">Safety &amp; Transaction Inspector</h1>
+                <p class="tasks-subtitle">Live rules enforced by Slice 1 (<span class="mono">app/mcp/</span> + <span class="mono">app/tasks.py</span>)</p>
+              </div>
+            </div>
+
+            <div class="guard-stack">
+              <div class="guard-box">
+                <div class="section-kicker">
+                  <span>McpAuth ASGI Layer</span>
+                  <span class="pill done" id="authStatePill">200 OK · dev_user</span>
+                </div>
+                <div class="guard-row">
+                  <span>Header check</span>
+                  <span class="mono" style="color: var(--ink-soft)">secrets.compare_digest</span>
+                </div>
+                <div class="guard-row">
+                  <span>Context propagation</span>
+                  <span class="mono" style="color: var(--ink-soft)">request_context.user_id</span>
+                </div>
+                <div class="guard-row">
+                  <span>Event log (<span class="mono">mcp.call</span>)</span>
+                  <span class="mono" style="color: var(--done)">tool, status, ms, client (no args)</span>
+                </div>
+              </div>
+
+              <div class="guard-box">
+                <div class="section-kicker">
+                  <span>MCP_WRITE_TOOLS Allowlist</span>
+                  <span class="mono" style="color: var(--slow)">read_only_hint: false</span>
+                </div>
+                <div class="guard-row">
+                  <span class="mono">list_tasks</span>
+                  <span class="pill">read-only</span>
+                </div>
+                <div class="guard-row">
+                  <span class="mono">get_task</span>
+                  <span class="pill">read-only</span>
+                </div>
+                <div class="guard-row">
+                  <span class="mono">create_tasks</span>
+                  <span class="pill slow">write · all-or-nothing</span>
+                </div>
+                <div class="guard-row">
+                  <span class="mono">update_task</span>
+                  <span class="pill slow">write · partial patch</span>
+                </div>
+                <div style="margin-top: 8px; font-size: 11.5px; color: var(--muted)">
+                  Any other mutating tool stops server startup. Virgil's own agents never receive write tools.
+                </div>
+              </div>
+
+              <div class="guard-box">
+                <div class="section-kicker">
+                  <span>Atomic Write Flow (Postgres)</span>
+                  <span class="mono">1 transaction</span>
+                </div>
+                <div class="tx-step">
+                  <span class="tx-num">1</span>
+                  <div>Lock <span class="mono">task_counters</span> row with <span class="mono">SELECT ... FOR UPDATE</span></div>
+                </div>
+                <div class="tx-step">
+                  <span class="tx-num">2</span>
+                  <div>Check <span class="mono">external_ref</span> uniqueness per user (idempotent re-imports)</div>
+                </div>
+                <div class="tx-step">
+                  <span class="tx-num">3</span>
+                  <div>Advance counter, save <span class="mono">tasks</span>, sync parsed <span class="mono">[[links]]</span></div>
+                </div>
+                <div class="tx-step">
+                  <span class="tx-num">4</span>
+                  <div>Insert <span class="mono">task_changes</span> (<span class="mono">before/after</span> JSONB) in same commit</div>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           VIEW 3: PROJECTS IN CHAT (SLICE 3 OUTLINE)
+           ================================================================= -->
+      <section class="view" id="view-projects">
+        <div class="chat-grid">
+          <aside class="card">
+            <div class="tasks-header">
+              <div class="tasks-title-wrap">
+                <h1 style="font-size: 16px">
+                  <span class="dot" style="background: var(--proj-virgil); width: 9px; height: 9px"></span>
+                  Project: Virgil
+                </h1>
+                <p class="tasks-subtitle">Broad area · owner-maintained context</p>
+              </div>
+              <span class="pill">Owner-only</span>
+            </div>
+
+            <div class="detail-body">
+              <div>
+                <div class="section-kicker">
+                  <span>projects.context</span>
+                  <span class="mono" id="charCount">0 / 4,000 chars</span>
+                </div>
+                <textarea class="context-editor" id="projectContextInput">
+You are helping build Virgil, a local-first personal AI workspace running on central behind Tailscale.
+- Backend: FastAPI + async SQLAlchemy + Postgres (no real DB in unit tests; virgil_test for integration).
+- Frontend: Next.js with Paper & Key tokens (blue is Virgil's accent only; Newsreader for Virgil prose).
+- Specs live in docs/specs/; roadmap status lives in Virgil Tasks (T-* refs).
+- Never suggest deleting tasks — use status "dropped" with a reason in notes.</textarea>
+                <div style="margin-top: 6px; font-size: 11.5px; color: var(--muted)">
+                  MCP tools can never edit project context. A project holds stable framing; a
+                  <strong style="color: var(--ink-soft)">Pages</strong> topic holds a living subject Virgil tends.
+                </div>
+              </div>
+
+              <div class="guard-box">
+                <div class="section-kicker">
+                  <span>Context Compiler (<span class="mono">app/context.py</span>)</span>
+                  <span class="mono">counted in turns.py</span>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 6px">
+                  <div class="compiler-layer">
+                    <span>1. Base Virgil system prompt</span>
+                    <span class="mono" style="color: var(--muted)">1,120 tok</span>
+                  </div>
+                  <div class="compiler-layer injected">
+                    <span style="color: var(--virgil-text); font-weight: 500">2. projects.context (Virgil)</span>
+                    <span class="mono" style="color: var(--virgil-text)" id="contextTok">~105 tok</span>
+                  </div>
+                  <div class="compiler-layer">
+                    <span>3. Conversation summary</span>
+                    <span class="mono" style="color: var(--muted)">340 tok</span>
+                  </div>
+                  <div class="compiler-layer">
+                    <span>4. Recent messages + evidence</span>
+                    <span class="mono" style="color: var(--muted)">1,890 tok</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          <section class="card">
+            <div class="tasks-header">
+              <div class="tasks-title-wrap">
+                <h1 style="font-size: 17px">Slice 1 migration review</h1>
+                <p class="tasks-subtitle">
+                  Conversation bound to <strong style="color: var(--ink-soft)">Virgil</strong> · job
+                  <span class="mono">job_019b...</span> inherited <span class="mono">project_id</span>
+                </p>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px">
+                <span class="proj-badge">
+                  <span class="dot" style="background: var(--proj-virgil)"></span>
+                  Virgil
+                </span>
+                <span class="pill virgil">Context active</span>
+              </div>
+            </div>
+
+            <div style="padding: 20px 24px; display: flex; flex-direction: column; gap: 18px">
+              <div class="user-bubble">
+                Should we add a DELETE endpoint for tasks in Slice 1, or let users clean up mistakes?
+              </div>
+
+              <div>
+                <div class="virgil-prose">
+                  No delete endpoint. Following the Virgil project rules, work that won't happen should be marked
+                  <span class="mono" style="font-size: 13px">dropped</span> with the reason recorded in its notes, and
+                  every write logs a <span class="mono" style="font-size: 13px">task_changes</span> row in the same
+                  transaction so bad edits stay recoverable by hand.
+                </div>
+                <div class="virgil-byline">Virgil · grounded by project context (Virgil) · 1.4s</div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <footer class="footer-note">
+        <span>Paper &amp; Key concept for <span class="mono">docs/specs/tasks-handoff.md</span> + Obsidian vault linking exploration</span>
+        <span>Click any <span class="mono">[[wikilink]]</span> or edit a note to watch backlinks &amp; local graph update live.</span>
+      </footer>
+    </main>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <!-- Keyboard Shortcuts Cheat Sheet Modal -->
+    <div class="modal-backdrop" id="shortcutsModal">
+      <div class="modal-card">
+        <div class="detail-head">
+          <span style="font-weight: 600; color: var(--ink)">Keyboard Shortcuts</span>
+          <button class="btn ghost" style="height: 24px; padding: 0 8px" id="closeShortcutsBtn" type="button">Esc</button>
+        </div>
+        <div class="detail-body" style="gap: 8px">
+          <div class="guard-row"><span>Move down / up task list</span><span><kbd>J</kbd> / <kbd>K</kbd> or <kbd>↓</kbd><kbd>↑</kbd></span></div>
+          <div class="guard-row"><span>Toggle Obsidian Note &amp; Links pane</span><span><kbd>Space</kbd> or <kbd>Enter</kbd></span></div>
+          <div class="guard-row"><span>Cycle status (todo → doing → done)</span><kbd>S</kbd></div>
+          <div class="guard-row"><span>Mark task dropped (no deletes)</span><span><kbd>X</kbd> or <kbd>Alt</kbd>+Click</span></div>
+          <div class="guard-row"><span>Expand / collapse subtasks</span><span><kbd>→</kbd> / <kbd>←</kbd></span></div>
+          <div class="guard-row"><span>Quick add (supports +Project)</span><kbd>C</kbd></div>
+          <div class="guard-row"><span>Filter tasks</span><kbd>/</kbd></div>
+          <div class="guard-row"><span>Close pane or modal</span><kbd>Esc</kbd></div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* =====================================================================
+         VAULT ENTITIES: PROJECTS, PAGES (TOPICS), AND TASKS (GENERAL + PROJECT)
+         ===================================================================== */
+      const PROJECTS = [
+        {
+          id: "virgil",
+          name: "Virgil",
+          color: "var(--proj-virgil)",
+          desc: "Virgil rebuild roadmap, specs, and open bugs.",
+          note: "Core local-first AI workspace on central. Active focus is [[T-40]] (Tasks over MCP) before Phase 2 RAG ([[T-36]]). See living page [[Page:rag-architecture]] for embedding decisions.",
+        },
+        {
+          id: "homelab",
+          name: "Homelab",
+          color: "var(--proj-homelab)",
+          desc: "Central server, Tailscale, embed server, and backups.",
+          note: "Central GPU box & Tailscale tailnet. Priority is [[T-37]] (embed server) which unblocks [[Virgil]] Phase 2. Network topology tracked in [[Page:homelab-network]].",
+        },
+        {
+          id: "archive-sp",
+          name: "Super Productivity Eval",
+          color: "var(--proj-archived)",
+          archived: true,
+          desc: "Archived project — its tasks remain intact.",
+          note: "Evaluated forking Super Productivity ([[T-29]]) and decided to build Tasks natively inside [[Virgil]].",
+        },
+      ];
+
+      const PAGES = [
+        {
+          slug: "homelab-network",
+          title: "Page:homelab-network",
+          project: "homelab",
+          summary: "Tailscale ACLs, UFW ports, and central embed server routing. Referenced by [[T-37]] and [[T-38]].",
+        },
+        {
+          slug: "rag-architecture",
+          title: "Page:rag-architecture",
+          project: "virgil",
+          summary: "Hybrid Postgres + Qdrant search decisions for [[T-36]] and chat image captions.",
+        },
+      ];
+
+      let nextNumber = 45;
+
+      const tasks = [
+        {
+          ref: "T-40",
+          number: 40,
+          project: "virgil",
+          parent: null,
+          title: "Slice 1: Tables, McpAuth, and 4 MCP task tools",
+          status: "doing",
+          spec_path: "docs/specs/tasks-handoff.md",
+          spec_section: "Slice 1",
+          external_ref: "roadmap:tasks:slice-1",
+          notes:
+            "Branch feat/tasks from feat/research-sources.\nDepends on [[T-41]] for spec alignment and [[T-42]] for bearer auth.\nRead [[docs/specs/tasks-handoff.md]] before running Alembic.",
+          done_at: null,
+          changes: [{ source: "web", at: "Dec 15, 19:10", before: { status: "todo" }, after: { status: "doing" } }],
+        },
+        {
+          ref: "T-41",
+          number: 41,
+          project: "virgil",
+          parent: "T-40",
+          title: "Update Tasks.md, MCP Server.md, and write Projects.md",
+          status: "done",
+          spec_path: "docs/specs/tasks-handoff.md",
+          spec_section: "Build order #1",
+          external_ref: null,
+          notes: "Align [[docs/specs/Tasks.md]] §5.1 and MCP Server §4.4 with optional projects and T-42 refs. Part of [[T-40]].",
+          done_at: "Dec 15, 19:32",
+          changes: [
+            { source: "mcp", at: "Dec 15, 19:32", before: { status: "doing", done_at: null }, after: { status: "done", done_at: "2026-12-15T19:32Z" } },
+          ],
+        },
+        {
+          ref: "T-42",
+          number: 42,
+          project: "virgil",
+          parent: "T-40",
+          title: "Add McpAuth ASGI middleware with MCP_TOKEN bearer check",
+          status: "todo",
+          spec_path: "docs/specs/MCP Server.md",
+          spec_section: "§3, §6",
+          external_ref: "roadmap:mcp:step-2",
+          notes:
+            "Blank MCP_TOKEN returns 503; missing/wrong token returns 401.\nUnblocks Claude Code writes for [[T-40]] and [[Virgil]].",
+          done_at: null,
+          changes: [
+            { source: "mcp", at: "Dec 15, 19:15", before: {}, after: { title: "Add McpAuth ASGI middleware with MCP_TOKEN bearer check", status: "todo" } },
+          ],
+        },
+        {
+          ref: "T-36",
+          number: 36,
+          project: "virgil",
+          parent: null,
+          title: "Phase 2 foundations F1–F3: chat-first queue & embed server",
+          status: "todo",
+          spec_path: "docs/specs/RAG.md",
+          spec_section: "§8",
+          external_ref: "roadmap:phase-2:F1",
+          notes:
+            "Waits on [[T-37]] (embed server back on central).\nArchitecture tracked in [[Page:rag-architecture]] and [[docs/specs/RAG.md §8]].",
+          done_at: null,
+          changes: [{ source: "script", at: "Dec 15, 18:38", before: {}, after: { external_ref: "roadmap:phase-2:F1" } }],
+        },
+        {
+          ref: "T-37",
+          number: 37,
+          project: "homelab",
+          parent: null,
+          title: "Bring embed server back online on central",
+          status: "doing",
+          spec_path: "docs/ops/Dev Machine Setup.md",
+          spec_section: "Embed",
+          external_ref: null,
+          notes:
+            "Blocks [[T-36]] in [[Virgil]].\nVerify UFW & Tailscale ports documented in [[Page:homelab-network]].",
+          done_at: null,
+          changes: [{ source: "web", at: "Dec 14, 21:05", before: { status: "todo" }, after: { status: "doing" } }],
+        },
+        {
+          ref: "T-43",
+          number: 43,
+          project: "virgil",
+          parent: null,
+          title: "B5: Bound search_code cache by total bytes",
+          status: "todo",
+          spec_path: "docs/specs/Bugs and Issues.md",
+          spec_section: "Backend",
+          external_ref: "bugs:B5",
+          notes: "Currently holds up to 1,500 × 300 KB per repo. Pair with [[T-44]] during backend cleanup.",
+          done_at: null,
+          changes: [{ source: "script", at: "Dec 15, 18:40", before: {}, after: { external_ref: "bugs:B5", project: "Virgil" } }],
+        },
+        {
+          ref: "T-44",
+          number: 44,
+          project: "virgil",
+          parent: null,
+          title: "B20: Recover stuck 409 when _finish fails to write",
+          status: "todo",
+          spec_path: "docs/specs/Bugs and Issues.md",
+          spec_section: "Backend",
+          external_ref: "bugs:B20",
+          notes: "create_job should take over a claim whose job isn't in _registry. See [[T-43]] for related backend debt.",
+          done_at: null,
+          changes: [{ source: "script", at: "Dec 15, 18:40", before: {}, after: { external_ref: "bugs:B20", project: "Virgil" } }],
+        },
+        {
+          ref: "T-38",
+          number: 38,
+          project: null,
+          parent: null,
+          title: "Renew domain and check Tailscale MagicDNS expiry",
+          status: "todo",
+          spec_path: null,
+          spec_section: null,
+          external_ref: null,
+          notes: "General task (no project). Double-check DNS entries in [[Page:homelab-network]] and [[Homelab]].",
+          done_at: null,
+          changes: [{ source: "mcp", at: "Dec 15, 10:22", before: {}, after: { title: "Renew domain and check Tailscale MagicDNS expiry", project: null } }],
+        },
+        {
+          ref: "T-39",
+          number: 39,
+          project: null,
+          parent: null,
+          title: "Order replacement USB-C desk cable",
+          status: "todo",
+          spec_path: null,
+          spec_section: null,
+          external_ref: null,
+          notes: "Pure general task — no project, no links.",
+          done_at: null,
+          changes: [{ source: "web", at: "Dec 15, 11:05", before: {}, after: { title: "Order replacement USB-C desk cable", project: null } }],
+        },
+        {
+          ref: "T-29",
+          number: 29,
+          project: "archive-sp",
+          parent: null,
+          title: "Fork Super Productivity Angular repo for Virgil Tasks",
+          status: "dropped",
+          spec_path: "docs/specs/Tasks.md",
+          spec_section: "§1",
+          external_ref: null,
+          notes: "Dropped Dec 6: rejected in favor of building Tasks natively inside [[Virgil]] (see [[T-40]]).",
+          done_at: null,
+          changes: [{ source: "web", at: "Dec 6, 14:10", before: { status: "todo" }, after: { status: "dropped" } }],
+        },
+      ];
+
+      let activeProject = "all";
+      let activeStatus = "open";
+      let groupMode = "status"; // "status" | "project"
+      let searchQuery = "";
+      let selectedRef = "T-36";
+      let drawerOpen = true;
+      let drawerTab = "note"; // "note" | "history"
+      let editingNote = false;
+      let projectNoteCollapsed = false;
+      const expandedParents = new Set(["T-40"]);
+      let visibleRefs = [];
+      let toastTimer = null;
+
+      /* =====================================================================
+         OBSIDIAN [[WIKILINK]] & BACKLINKS ENGINE
+         ===================================================================== */
+      function extractWikiTokens(text) {
+        if (!text) return [];
+        const matches = [];
+        const re = /\[\[([^\]]+)\]\]/g;
+        let m;
+        while ((m = re.exec(text)) !== null) {
+          matches.push(m[1].trim());
+        }
+        return [...new Set(matches)];
+      }
+
+      function classifyToken(token) {
+        const task = tasks.find((t) => t.ref.toLowerCase() === token.toLowerCase());
+        if (task) return { kind: "task", ref: task.ref, label: task.ref, title: task.title };
+
+        const proj = PROJECTS.find((p) => p.name.toLowerCase() === token.toLowerCase() || p.id.toLowerCase() === token.toLowerCase());
+        if (proj) return { kind: "project", ref: proj.id, label: proj.name, title: proj.desc };
+
+        const page = PAGES.find((p) => p.title.toLowerCase() === token.toLowerCase() || p.slug.toLowerCase() === token.toLowerCase());
+        if (page) return { kind: "page", ref: page.slug, label: page.title, title: page.summary };
+
+        return { kind: "spec", ref: token, label: token, title: "External doc / spec reference" };
+      }
+
+      function getExcerptFor(text, token) {
+        if (!text) return "";
+        const lines = text.split("\n");
+        const hit = lines.find((l) => l.toLowerCase().includes(`[[${token.toLowerCase()}]]`));
+        return hit || lines[0] || "";
+      }
+
+      function getOutgoingLinks(task) {
+        return extractWikiTokens(task.notes).map(classifyToken);
+      }
+
+      function getBacklinksForRef(targetRef) {
+        const backlinks = [];
+        const needle = targetRef.toLowerCase();
+
+        // From other tasks
+        tasks.forEach((t) => {
+          if (t.ref === targetRef) return;
+          const toks = extractWikiTokens(t.notes);
+          if (toks.some((x) => x.toLowerCase() === needle)) {
+            backlinks.push({
+              kind: "task",
+              ref: t.ref,
+              title: t.title,
+              excerpt: getExcerptFor(t.notes, targetRef),
+            });
+          }
+        });
+
+        // From projects
+        PROJECTS.forEach((p) => {
+          const toks = extractWikiTokens(p.note);
+          if (toks.some((x) => x.toLowerCase() === needle)) {
+            backlinks.push({
+              kind: "project",
+              ref: p.id,
+              title: `Project: ${p.name}`,
+              excerpt: getExcerptFor(p.note, targetRef),
+            });
+          }
+        });
+
+        // From Pages
+        PAGES.forEach((pg) => {
+          const toks = extractWikiTokens(pg.summary);
+          if (toks.some((x) => x.toLowerCase() === needle)) {
+            backlinks.push({
+              kind: "page",
+              ref: pg.slug,
+              title: pg.title,
+              excerpt: getExcerptFor(pg.summary, targetRef),
+            });
+          }
+        });
+
+        return backlinks;
+      }
+
+      function renderMarkdownWithLinks(text) {
+        if (!text) return `<span style="color:var(--off)">No notes yet. Click Edit to add markdown or [[wikilinks]].</span>`;
+        const escaped = text
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+        return escaped.replace(/\[\[([^\]]+)\]\]/g, (_, raw) => {
+          const info = classifyToken(raw.trim());
+          const cls = info.kind === "page" ? "wikilink page-link" : info.kind === "spec" ? "wikilink spec-link" : "wikilink";
+          return `<button type="button" class="${cls}" data-wikilink-kind="${info.kind}" data-wikilink-ref="${info.ref}" title="${info.title}">${info.label}</button>`;
+        });
+      }
+
+      function navigateWikiLink(kind, ref) {
+        if (kind === "task") {
+          const exists = tasks.find((t) => t.ref === ref);
+          if (exists) {
+            selectedRef = exists.ref;
+            if (exists.parent) expandedParents.add(exists.parent);
+            drawerOpen = true;
+            drawerTab = "note";
+            editingNote = false;
+            showToast(`Jumped to ${exists.ref}`);
+            renderAll();
+          }
+        } else if (kind === "project") {
+          activeProject = ref;
+          projectNoteCollapsed = false;
+          showToast(`Opened Project: ${projectById(ref)?.name || ref}`);
+          renderAll();
+        } else if (kind === "page") {
+          const pg = PAGES.find((p) => p.slug === ref);
+          showToast(`Linked Page: ${pg ? pg.title : ref} (lives in Pages)`);
+        } else {
+          showToast(`Spec link: ${ref} (opens in git / Claude Code)`);
+        }
+      }
+
+      function buildLocalGraphSvg(task, outgoing, backlinks) {
+        const neighbors = [];
+        const seen = new Set();
+        outgoing.forEach((o) => {
+          const key = `${o.kind}:${o.ref}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            neighbors.push({ ...o, dir: "out" });
+          }
+        });
+        backlinks.forEach((b) => {
+          const key = `${b.kind}:${b.ref}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            neighbors.push({ kind: b.kind, ref: b.ref, label: b.kind === "task" ? b.ref : b.title.replace("Project: ", ""), dir: "in" });
+          }
+        });
+
+        if (!neighbors.length) {
+          return `<div style="padding:18px;text-align:center;font-size:11.5px;color:var(--off)">No links yet — add <span class="mono">[[T-40]]</span> in notes to connect this task to the vault.</div>`;
+        }
+
+        const cx = 186;
+        const cy = 74;
+        const rx = 128;
+        const ry = 48;
+
+        const nodes = neighbors.slice(0, 6).map((n, i, arr) => {
+          const angle = (i / arr.length) * Math.PI * 2 - Math.PI / 2;
+          return {
+            ...n,
+            x: Math.round(cx + Math.cos(angle) * rx),
+            y: Math.round(cy + Math.sin(angle) * ry),
+          };
+        });
+
+        const edgesSvg = nodes
+          .map(
+            (n) =>
+              `<line x1="${cx}" y1="${cy}" x2="${n.x}" y2="${n.y}" stroke="${
+                n.kind === "page" ? "rgba(143,168,255,0.45)" : "var(--line-strong)"
+              }" stroke-width="1.3" ${n.dir === "in" ? 'stroke-dasharray="3 3"' : ""} />`
+          )
+          .join("");
+
+        const nodesSvg = nodes
+          .map((n) => {
+            const fill =
+              n.kind === "page"
+                ? "var(--virgil)"
+                : n.kind === "project"
+                  ? "var(--proj-virgil)"
+                  : n.kind === "task"
+                    ? "var(--done)"
+                    : "var(--muted)";
+            const label = n.label.length > 16 ? n.label.slice(0, 15) + "…" : n.label;
+            return `
+              <g class="graph-node" data-wikilink-kind="${n.kind}" data-wikilink-ref="${n.ref}">
+                <circle cx="${n.x}" cy="${n.y}" r="6" fill="${fill}" />
+                <text x="${n.x}" y="${n.y + 16}" text-anchor="middle">${label}</text>
+              </g>
+            `;
+          })
+          .join("");
+
+        return `
+          <svg viewBox="0 0 372 148" role="img" aria-label="1-hop local graph for ${task.ref}">
+            ${edgesSvg}
+            ${nodesSvg}
+            <g>
+              <circle cx="${cx}" cy="${cy}" r="9" fill="var(--ink)" />
+              <text x="${cx}" y="${cy + 21}" text-anchor="middle" style="fill:var(--ink);font-family:var(--font-mono);font-size:10.5px;font-weight:600">${task.ref}</text>
+            </g>
+          </svg>
+        `;
+      }
+
+      /* =====================================================================
+         CORE TASK HELPERS
+         ===================================================================== */
+      function projectById(id) {
+        return PROJECTS.find((p) => p.id === id);
+      }
+
+      function nowStamp() {
+        return "Dec 15, 23:03";
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.innerHTML = `<span class="dot" style="background:var(--done)"></span><span>${msg}</span>`;
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+      }
+
+      function subtasksOf(parentRef) {
+        return tasks.filter((t) => t.parent === parentRef);
+      }
+
+      function matchesProjectAndSearch(t) {
+        if (activeProject === "none" && t.project !== null) return false;
+        if (activeProject !== "all" && activeProject !== "none" && t.project !== activeProject) return false;
+        if (searchQuery) {
+          const q = searchQuery.toLowerCase();
+          const hay = `${t.ref} ${t.title} ${t.notes || ""} ${t.spec_path || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      }
+
+      function matchesStatus(t) {
+        if (activeStatus === "open") return ["todo", "doing"].includes(t.status);
+        if (activeStatus === "done") return t.status === "done";
+        if (activeStatus === "dropped") return t.status === "dropped";
+        return true;
+      }
+
+      function renderSidebar() {
+        const openCount = tasks.filter((t) => ["todo", "doing"].includes(t.status)).length;
+        const generalOpen = tasks.filter((t) => t.project === null && ["todo", "doing"].includes(t.status)).length;
+        document.getElementById("sideTotalOpen").textContent = openCount;
+        document.getElementById("sideGeneralOpen").textContent = generalOpen;
+        document.getElementById("counterPill").innerHTML = `<span class="mono">counter: T-${nextNumber - 1}</span>`;
+
+        document.getElementById("navAll").className = `nav-item ${activeProject === "all" ? "raised-active" : ""}`;
+        document.getElementById("navGeneral").className = `nav-item ${activeProject === "none" ? "raised-active" : ""}`;
+
+        const nav = document.getElementById("projectNav");
+        nav.innerHTML = PROJECTS.map((p) => {
+          const projTasks = tasks.filter((t) => t.project === p.id);
+          const openInProj = projTasks.filter((t) => ["todo", "doing"].includes(t.status)).length;
+          const doneInProj = projTasks.filter((t) => t.status === "done").length;
+          const pct = projTasks.length ? Math.round((doneInProj / projTasks.length) * 100) : 0;
+
+          const icon = !p.archived
+            ? `<span class="pie-ring" style="--ring-color:${p.color};--pct:${pct}" title="${pct}% done"></span>`
+            : `<span class="dot" style="background:${p.color}"></span>`;
+
+          return `
+            <button class="nav-item ${activeProject === p.id ? "raised-active" : ""}" data-proj="${p.id}" type="button" style="${p.archived ? "opacity:0.65" : ""}">
+              <span class="nav-left">${icon}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.name}</span></span>
+              <span class="nav-count">${p.archived ? projTasks.length : openInProj}</span>
+            </button>
+          `;
+        }).join("");
+
+        document.querySelectorAll("[data-proj]").forEach((btn) => {
+          btn.onclick = () => {
+            activeProject = btn.dataset.proj;
+            projectNoteCollapsed = false;
+            if (activeProject === "archive-sp") {
+              activeStatus = "all";
+              syncStatusButtons();
+            }
+            renderAll();
+          };
+        });
+
+        const pagesNav = document.getElementById("pagesNav");
+        pagesNav.innerHTML = PAGES.map(
+          (pg) => `
+          <button class="nav-item" type="button" data-wikilink-kind="page" data-wikilink-ref="${pg.slug}">
+            <span class="nav-left"><span class="dot" style="background:var(--virgil)"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${pg.slug}</span></span>
+          </button>
+        `
+        ).join("");
+        pagesNav.querySelectorAll("[data-wikilink-kind]").forEach((b) => {
+          b.onclick = () => navigateWikiLink(b.dataset.wikilinkKind, b.dataset.wikilinkRef);
+        });
+      }
+
+      function syncStatusButtons() {
+        document.querySelectorAll("#statusFilterGroup .filter-chip[data-status]").forEach((c) => {
+          c.classList.toggle("active", c.dataset.status === activeStatus);
+        });
+      }
+
+      function renderProjectNoteBanner() {
+        const slot = document.getElementById("projectNoteSlot");
+        const proj = projectById(activeProject);
+        if (!proj) {
+          slot.innerHTML = "";
+          return;
+        }
+        slot.innerHTML = `
+          <div class="project-note-banner">
+            <div class="project-note-head">
+              <span>Project Note &amp; Vault Links (${proj.name})</span>
+              <button class="btn ghost" style="height:22px;padding:0 7px;font-size:11px" id="toggleProjNoteBtn" type="button">
+                ${projectNoteCollapsed ? "Expand" : "Hide"}
+              </button>
+            </div>
+            ${projectNoteCollapsed ? "" : `<div class="project-note-body">${renderMarkdownWithLinks(proj.note)}</div>`}
+          </div>
+        `;
+        document.getElementById("toggleProjNoteBtn").onclick = () => {
+          projectNoteCollapsed = !projectNoteCollapsed;
+          renderProjectNoteBanner();
+        };
+        slot.querySelectorAll("[data-wikilink-kind]").forEach((el) => {
+          el.onclick = () => navigateWikiLink(el.dataset.wikilinkKind, el.dataset.wikilinkRef);
+        });
+      }
+
+      function buildRowHtml(t, isSubtask) {
+        const p = t.project ? projectById(t.project) : null;
+        const kids = !isSubtask ? subtasksOf(t.ref) : [];
+        const doneKids = kids.filter((k) => k.status === "done").length;
+        const isExpanded = expandedParents.has(t.ref);
+        const checkIcon = t.status === "done" ? "✓" : t.status === "dropped" ? "–" : "";
+        const linkCount = getOutgoingLinks(t).length + getBacklinksForRef(t.ref).length;
+
+        return `
+          <div class="task-row ${isSubtask ? "subtask" : ""} ${selectedRef === t.ref ? "focused" : ""} ${
+            t.status === "done" ? "is-done" : ""
+          } ${t.status === "dropped" ? "is-dropped" : ""}" data-ref="${t.ref}">
+            ${
+              kids.length
+                ? `<button class="chevron-btn ${isExpanded ? "expanded" : ""}" data-expand="${t.ref}" title="Toggle subtasks (→ / ←)" type="button">▸</button>`
+                : `<span></span>`
+            }
+            <button class="check-btn ${t.status}" data-toggle="${t.ref}" title="Click: cycle status · Alt+Click: drop" type="button">${checkIcon}</button>
+            <span class="task-ref">${t.ref}</span>
+            <div class="task-main">
+              <span class="task-title">${t.title}</span>
+              ${kids.length ? `<span class="subtask-pill">${doneKids}/${kids.length}</span>` : ""}
+              ${linkCount ? `<span class="link-cue" title="${linkCount} vault connections">⇄ ${linkCount}</span>` : ""}
+            </div>
+            <div class="row-right">
+              ${
+                p && activeProject === "all" && groupMode !== "project" && !isSubtask
+                  ? `<span class="proj-badge"><span class="dot" style="background:${p.color}"></span>${p.name}</span>`
+                  : ""
+              }
+            </div>
+          </div>
+        `;
+      }
+
+      function renderTaskList() {
+        const proj = projectById(activeProject);
+        const headingEl = document.getElementById("projectHeading");
+        const subEl = document.getElementById("projectSubtitle");
+
+        if (activeProject === "all") {
+          headingEl.innerHTML = "All Tasks";
+          subEl.textContent = "General tasks and project tasks side-by-side — click any row to open its Obsidian note & backlinks.";
+        } else if (activeProject === "none") {
+          headingEl.innerHTML = `<span class="dot" style="background:var(--dot-idle);width:10px;height:10px"></span>General / Inbox`;
+          subEl.textContent = "Standalone tasks without a project (project_id is null). Can still link into the vault.";
+        } else if (proj) {
+          headingEl.innerHTML = `<span class="dot" style="background:${proj.color};width:10px;height:10px"></span>${proj.name}`;
+          subEl.textContent = proj.desc;
+        }
+
+        renderProjectNoteBanner();
+
+        const list = document.getElementById("taskList");
+        const topLevel = tasks.filter((t) => !t.parent && matchesProjectAndSearch(t) && matchesStatus(t));
+        visibleRefs = [];
+
+        if (!topLevel.length) {
+          list.innerHTML = `<div style="padding:40px 16px;text-align:center;color:var(--muted);font-size:13px">No tasks match this filter.</div>`;
+          return;
+        }
+
+        let groups = [];
+        if (groupMode === "project" && activeProject === "all") {
+          groups = [
+            { key: "none", label: "General (No project)", dot: "var(--dot-idle)", items: topLevel.filter((t) => t.project === null) },
+            ...PROJECTS.map((p) => ({
+              key: p.id,
+              label: p.name,
+              dot: p.color,
+              items: topLevel.filter((t) => t.project === p.id),
+            })),
+          ].filter((g) => g.items.length);
+        } else if (activeStatus === "open") {
+          groups = [
+            { key: "doing", label: "Doing", dot: "var(--slow)", items: topLevel.filter((t) => t.status === "doing") },
+            { key: "todo", label: "Todo", dot: "var(--dot-idle)", items: topLevel.filter((t) => t.status === "todo") },
+          ].filter((g) => g.items.length);
+        } else {
+          groups = [
+            {
+              key: "flat",
+              label: activeStatus === "done" ? "Logbook — Done" : activeStatus === "dropped" ? "Dropped (Never Deleted)" : "All Tasks",
+              dot: "var(--muted)",
+              items: topLevel,
+            },
+          ];
+        }
+
+        let html = "";
+        groups.forEach((g) => {
+          html += `
+            <div class="section-heading">
+              <span class="section-heading-left"><span class="dot" style="background:${g.dot}"></span>${g.label}</span>
+              <span class="section-heading-count">${g.items.length}</span>
+            </div>
+          `;
+          g.items.forEach((parent) => {
+            visibleRefs.push(parent.ref);
+            html += buildRowHtml(parent, false);
+            if (expandedParents.has(parent.ref)) {
+              subtasksOf(parent.ref).forEach((child) => {
+                visibleRefs.push(child.ref);
+                html += buildRowHtml(child, true);
+              });
+            }
+          });
+        });
+
+        list.innerHTML = html;
+
+        if (!visibleRefs.includes(selectedRef) && visibleRefs.length) {
+          selectedRef = visibleRefs[0];
+        }
+
+        list.querySelectorAll(".task-row").forEach((row) => {
+          row.addEventListener("click", (e) => {
+            if (e.target.closest("[data-toggle]") || e.target.closest("[data-expand]")) return;
+            selectedRef = row.dataset.ref;
+            editingNote = false;
+            drawerOpen = true;
+            syncDrawerState();
+            renderTaskList();
+            renderDetail();
+          });
+        });
+
+        list.querySelectorAll("[data-expand]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const ref = btn.dataset.expand;
+            if (expandedParents.has(ref)) expandedParents.delete(ref);
+            else expandedParents.add(ref);
+            renderTaskList();
+          });
+        });
+
+        list.querySelectorAll("[data-toggle]").forEach((btn) => {
+          btn.addEventListener("click", (e) => {
+            const t = tasks.find((x) => x.ref === btn.dataset.toggle);
+            if (!t) return;
+            if (e.altKey) {
+              updateTaskStatus(t, "dropped", "web");
+              return;
+            }
+            const next = t.status === "todo" ? "doing" : t.status === "doing" ? "done" : "todo";
+            updateTaskStatus(t, next, "web");
+          });
+        });
+      }
+
+      function syncDrawerState() {
+        document.getElementById("tasksGrid").classList.toggle("drawer-open", drawerOpen);
+      }
+
+      function updateTaskStatus(task, newStatus, source) {
+        const oldStatus = task.status;
+        if (oldStatus === newStatus) return;
+        const oldDone = task.done_at;
+        task.status = newStatus;
+        task.done_at = newStatus === "done" ? nowStamp() : null;
+        task.changes.unshift({
+          source,
+          at: nowStamp(),
+          before: { status: oldStatus, ...(oldDone !== task.done_at ? { done_at: oldDone } : {}) },
+          after: { status: newStatus, ...(oldDone !== task.done_at ? { done_at: task.done_at } : {}) },
+        });
+        showToast(`${task.ref} → ${newStatus} (logged to task_changes)`);
+        renderAll();
+      }
+
+      function renderDetail() {
+        syncDrawerState();
+        const panel = document.getElementById("detailPanel");
+        const t = tasks.find((x) => x.ref === selectedRef) || tasks[0];
+        if (!t) return;
+        selectedRef = t.ref;
+
+        const subtasks = subtasksOf(t.ref);
+        const parentTask = t.parent ? tasks.find((p) => p.ref === t.parent) : null;
+        const outgoing = getOutgoingLinks(t);
+        const backlinks = getBacklinksForRef(t.ref);
+
+        panel.innerHTML = `
+          <div class="detail-head">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span class="mono" style="font-size:13px;font-weight:600;color:var(--ink)">${t.ref}</span>
+              <span class="status-tag ${t.status}">${t.status}</span>
+            </div>
+            <button class="btn ghost" style="height:24px;padding:0 8px;font-size:11.5px" id="closeDrawerBtn" type="button">Esc ✕</button>
+          </div>
+
+          <div class="drawer-tabs">
+            <button class="drawer-tab ${drawerTab === "note" ? "active" : ""}" data-dtab="note" type="button">
+              Note &amp; Links (${outgoing.length + backlinks.length})
+            </button>
+            <button class="drawer-tab ${drawerTab === "history" ? "active" : ""}" data-dtab="history" type="button">
+              History (${t.changes.length})
+            </button>
+          </div>
+
+          <div class="detail-body">
+            <h2 class="detail-title">${t.title}</h2>
+
+            ${
+              drawerTab === "note"
+                ? `
+              <!-- Obsidian Frontmatter Properties -->
+              <div class="props-grid">
+                <span class="kv-label">status</span>
+                <select class="kv-select" id="detailStatus">
+                  <option value="todo" ${t.status === "todo" ? "selected" : ""}>todo</option>
+                  <option value="doing" ${t.status === "doing" ? "selected" : ""}>doing</option>
+                  <option value="done" ${t.status === "done" ? "selected" : ""}>done</option>
+                  <option value="dropped" ${t.status === "dropped" ? "selected" : ""}>dropped</option>
+                </select>
+
+                <span class="kv-label">project</span>
+                <select class="kv-select" id="detailProject" ${t.parent ? "disabled title='Subtasks inherit parent project'" : ""}>
+                  <option value="" ${t.project === null ? "selected" : ""}>General (No project)</option>
+                  ${PROJECTS.map((p) => `<option value="${p.id}" ${t.project === p.id ? "selected" : ""}>${p.name}</option>`).join("")}
+                </select>
+
+                ${parentTask ? `<span class="kv-label">parent</span><button type="button" class="wikilink" data-wikilink-kind="task" data-wikilink-ref="${parentTask.ref}">${parentTask.ref}</button>` : ""}
+                ${t.spec_path ? `<span class="kv-label">spec</span><span class="mono" style="font-size:11px;color:var(--muted)">${t.spec_path}${t.spec_section ? " " + t.spec_section : ""}</span>` : ""}
+              </div>
+
+              <!-- Markdown Note with live [[wikilinks]] -->
+              <div>
+                <div class="section-kicker">
+                  <span>Markdown Note</span>
+                  <button class="btn ghost" style="height:22px;padding:0 8px;font-size:11px" id="toggleEditNoteBtn" type="button">
+                    ${editingNote ? "Save & Preview" : "Edit [[links]]"}
+                  </button>
+                </div>
+                ${
+                  editingNote
+                    ? `<textarea class="notes-textarea" id="noteTextarea" placeholder="Write markdown notes... use [[T-42]], [[Virgil]], or [[Page:homelab-network]]">${t.notes || ""}</textarea>`
+                    : `<div class="notes-rendered">${renderMarkdownWithLinks(t.notes)}</div>`
+                }
+              </div>
+
+              <!-- Subtasks (1 level deep) -->
+              ${
+                !t.parent
+                  ? `<div>
+                      <div class="section-kicker"><span>Subtasks (1 level)</span><span class="mono">${subtasks.filter((s) => s.status === "done").length}/${subtasks.length}</span></div>
+                      <div style="display:flex;flex-direction:column;gap:5px">
+                        ${subtasks
+                          .map(
+                            (s) => `
+                          <div class="audit-row" style="display:flex;align-items:center;justify-content:space-between;cursor:pointer" data-wikilink-kind="task" data-wikilink-ref="${s.ref}">
+                            <span style="${s.status === "done" ? "text-decoration:line-through;color:var(--off)" : ""}"><span class="mono" style="color:var(--muted);margin-right:6px">${s.ref}</span>${s.title}</span>
+                            <span class="status-tag ${s.status}">${s.status}</span>
+                          </div>
+                        `
+                          )
+                          .join("")}
+                      </div>
+                      <form class="subtask-add-row" id="subtaskAddForm">
+                        <input id="subtaskAddInput" type="text" placeholder="Add subtask under ${t.ref}..." />
+                        <button class="btn" style="height:28px;font-size:11.5px" type="submit">Add</button>
+                      </form>
+                    </div>`
+                  : ""
+              }
+
+              <!-- Obsidian Backlinks (Linked Mentions) -->
+              <div>
+                <div class="section-kicker">
+                  <span>Backlinks (Linked Mentions)</span>
+                  <span class="mono">${backlinks.length}</span>
+                </div>
+                ${
+                  backlinks.length
+                    ? `<div style="display:flex;flex-direction:column;gap:6px">
+                        ${backlinks
+                          .map(
+                            (b) => `
+                          <div class="backlink-card" data-wikilink-kind="${b.kind}" data-wikilink-ref="${b.ref}">
+                            <div class="backlink-source">
+                              <span>${b.kind === "task" ? `<span class="mono" style="color:var(--muted);margin-right:6px">${b.ref}</span>` : ""}${b.title}</span>
+                              <span class="mono" style="font-size:10px;color:var(--off)">${b.kind}</span>
+                            </div>
+                            <div class="backlink-excerpt">${b.excerpt}</div>
+                          </div>
+                        `
+                          )
+                          .join("")}
+                      </div>`
+                    : `<div style="font-size:12px;color:var(--off)">No other tasks, projects, or pages mention <span class="mono">[[${t.ref}]]</span> yet.</div>`
+                }
+              </div>
+
+              <!-- Mini 1-hop Local Graph -->
+              <div>
+                <div class="section-kicker">
+                  <span>Local Graph (1-hop)</span>
+                  <span class="mono">solid: out · dashed: backlink</span>
+                </div>
+                <div class="local-graph-box">${buildLocalGraphSvg(t, outgoing, backlinks)}</div>
+              </div>
+            `
+                : `
+              <!-- Audit Log Tab -->
+              <div class="audit-list">
+                ${t.changes
+                  .map(
+                    (c) => `
+                  <div class="audit-row">
+                    <div class="audit-top">
+                      <span class="source-badge ${c.source}">${c.source}</span>
+                      <span class="mono" style="font-size:10.5px;color:var(--off)">${c.at}</span>
+                    </div>
+                    <div class="diff-line">
+                      ${Object.keys(c.before).length ? `<div class="diff-old">- ${JSON.stringify(c.before)}</div>` : ""}
+                      <div class="diff-new">+ ${JSON.stringify(c.after)}</div>
+                    </div>
+                  </div>
+                `
+                  )
+                  .join("")}
+              </div>
+            `
+            }
+          </div>
+        `;
+
+        document.getElementById("closeDrawerBtn").onclick = () => {
+          drawerOpen = false;
+          syncDrawerState();
+        };
+
+        panel.querySelectorAll("[data-dtab]").forEach((tab) => {
+          tab.onclick = () => {
+            drawerTab = tab.dataset.dtab;
+            editingNote = false;
+            renderDetail();
+          };
+        });
+
+        panel.querySelectorAll("[data-wikilink-kind]").forEach((el) => {
+          el.onclick = () => navigateWikiLink(el.dataset.wikilinkKind, el.dataset.wikilinkRef);
+        });
+
+        const statusSel = document.getElementById("detailStatus");
+        if (statusSel) {
+          statusSel.onchange = (e) => updateTaskStatus(t, e.target.value, "web");
+        }
+
+        const projSel = document.getElementById("detailProject");
+        if (projSel) {
+          projSel.onchange = (e) => {
+            const oldProj = t.project;
+            const nextProj = e.target.value || null;
+            t.project = nextProj;
+            t.changes.unshift({ source: "web", at: nowStamp(), before: { project: oldProj }, after: { project: nextProj } });
+            subtasksOf(t.ref).forEach((c) => {
+              const prevC = c.project;
+              c.project = nextProj;
+              c.changes.unshift({ source: "web", at: nowStamp(), before: { project: prevC }, after: { project: nextProj, note: "moved with " + t.ref } });
+            });
+            showToast(`Moved ${t.ref} to ${nextProj || "General"}`);
+            renderAll();
+          };
+        }
+
+        const editBtn = document.getElementById("toggleEditNoteBtn");
+        if (editBtn) {
+          editBtn.onclick = () => {
+            if (editingNote) {
+              const newNotes = document.getElementById("noteTextarea").value;
+              if (newNotes !== t.notes) {
+                const oldNotes = t.notes;
+                t.notes = newNotes;
+                t.changes.unshift({ source: "web", at: nowStamp(), before: { notes: oldNotes }, after: { notes: newNotes } });
+                showToast(`Saved notes & synced [[links]] for ${t.ref}`);
+              }
+              editingNote = false;
+              renderAll();
+            } else {
+              editingNote = true;
+              renderDetail();
+              document.getElementById("noteTextarea")?.focus();
+            }
+          };
+        }
+
+        const subForm = document.getElementById("subtaskAddForm");
+        if (subForm) {
+          subForm.onsubmit = (e) => {
+            e.preventDefault();
+            const inp = document.getElementById("subtaskAddInput");
+            const title = inp.value.trim();
+            if (!title) return;
+            const ref = `T-${nextNumber++}`;
+            tasks.push({
+              ref,
+              number: nextNumber - 1,
+              project: t.project,
+              parent: t.ref,
+              title,
+              status: "todo",
+              spec_path: null,
+              spec_section: null,
+              external_ref: null,
+              notes: `Subtask of [[${t.ref}]].`,
+              done_at: null,
+              changes: [{ source: "web", at: nowStamp(), before: {}, after: { title, parent: t.ref, project: t.project } }],
+            });
+            expandedParents.add(t.ref);
+            showToast(`Added subtask ${ref} under ${t.ref}`);
+            renderAll();
+          };
+        }
+      }
+
+      function renderAll() {
+        renderSidebar();
+        renderTaskList();
+        renderDetail();
+      }
+
+      /* Quick add with Super Productivity +Project parsing */
+      document.getElementById("quickAddForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const input = document.getElementById("quickAddInput");
+        let raw = input.value.trim();
+        if (!raw) return;
+
+        let proj = activeProject === "all" || activeProject === "none" ? null : activeProject;
+        const projMatch = raw.match(/(?:^|\s)\+([A-Za-z0-9_-]+)/);
+        if (projMatch) {
+          const found = PROJECTS.find(
+            (p) => p.name.toLowerCase().startsWith(projMatch[1].toLowerCase()) || p.id.toLowerCase() === projMatch[1].toLowerCase()
+          );
+          if (found) {
+            proj = found.id;
+            raw = raw.replace(projMatch[0], " ").trim();
+          }
+        }
+
+        const ref = `T-${nextNumber++}`;
+        tasks.unshift({
+          ref,
+          number: nextNumber - 1,
+          project: proj,
+          parent: null,
+          title: raw,
+          status: "todo",
+          spec_path: null,
+          spec_section: null,
+          external_ref: null,
+          notes: "",
+          done_at: null,
+          changes: [{ source: "web", at: nowStamp(), before: {}, after: { title: raw, project: proj, status: "todo" } }],
+        });
+        selectedRef = ref;
+        drawerOpen = true;
+        drawerTab = "note";
+        editingNote = false;
+        input.value = "";
+        showToast(`Created ${ref} (${proj ? projectById(proj).name : "General"})`);
+        renderAll();
+      });
+
+      document.getElementById("focusAddBtn").onclick = () => document.getElementById("quickAddInput").focus();
+
+      document.getElementById("searchInput").addEventListener("input", (e) => {
+        searchQuery = e.target.value.trim();
+        renderTaskList();
+      });
+
+      document.querySelectorAll("#statusFilterGroup .filter-chip[data-status]").forEach((chip) => {
+        chip.onclick = () => {
+          activeStatus = chip.dataset.status;
+          syncStatusButtons();
+          renderTaskList();
+        };
+      });
+
+      const groupBtn = document.getElementById("groupModeBtn");
+      groupBtn.onclick = () => {
+        groupMode = groupMode === "status" ? "project" : "status";
+        groupBtn.textContent = groupMode === "status" ? "Group: Status" : "Group: Project";
+        groupBtn.classList.toggle("active", groupMode === "project");
+        if (groupMode === "project" && activeProject !== "all") {
+          activeProject = "all";
+        }
+        renderAll();
+      };
+
+      /* Keyboard shortcuts */
+      const shortcutsModal = document.getElementById("shortcutsModal");
+      document.getElementById("shortcutsBtn").onclick = () => shortcutsModal.classList.add("open");
+      document.getElementById("closeShortcutsBtn").onclick = () => shortcutsModal.classList.remove("open");
+      shortcutsModal.onclick = (e) => {
+        if (e.target === shortcutsModal) shortcutsModal.classList.remove("open");
+      };
+
+      document.addEventListener("keydown", (e) => {
+        const tag = (e.target.tagName || "").toLowerCase();
+        const inInput = tag === "input" || tag === "textarea" || tag === "select";
+
+        if (e.key === "Escape") {
+          if (shortcutsModal.classList.contains("open")) return shortcutsModal.classList.remove("open");
+          if (inInput) return e.target.blur();
+          if (drawerOpen) {
+            drawerOpen = false;
+            syncDrawerState();
+          }
+          return;
+        }
+        if (inInput) return;
+
+        if (e.key === "?") {
+          e.preventDefault();
+          return shortcutsModal.classList.toggle("open");
+        }
+        if (!document.getElementById("view-tasks").classList.contains("active")) return;
+
+        if (e.key === "c" || e.key === "C") {
+          e.preventDefault();
+          document.getElementById("quickAddInput").focus();
+        } else if (e.key === "/") {
+          e.preventDefault();
+          document.getElementById("searchInput").focus();
+        } else if (e.key === "j" || e.key === "ArrowDown") {
+          e.preventDefault();
+          if (!visibleRefs.length) return;
+          selectedRef = visibleRefs[(visibleRefs.indexOf(selectedRef) + 1) % visibleRefs.length];
+          editingNote = false;
+          renderTaskList();
+          if (drawerOpen) renderDetail();
+        } else if (e.key === "k" || e.key === "ArrowUp") {
+          e.preventDefault();
+          if (!visibleRefs.length) return;
+          selectedRef = visibleRefs[(visibleRefs.indexOf(selectedRef) - 1 + visibleRefs.length) % visibleRefs.length];
+          editingNote = false;
+          renderTaskList();
+          if (drawerOpen) renderDetail();
+        } else if (e.key === " " || e.key === "Enter") {
+          e.preventDefault();
+          drawerOpen = e.key === " " ? !drawerOpen : true;
+          syncDrawerState();
+          if (drawerOpen) renderDetail();
+        } else if (e.key === "s" || e.key === "S") {
+          e.preventDefault();
+          const t = tasks.find((x) => x.ref === selectedRef);
+          if (t) updateTaskStatus(t, t.status === "todo" ? "doing" : t.status === "doing" ? "done" : "todo", "web");
+        } else if (e.key === "x" || e.key === "X") {
+          e.preventDefault();
+          const t = tasks.find((x) => x.ref === selectedRef);
+          if (t) updateTaskStatus(t, "dropped", "web");
+        } else if (e.key === "ArrowRight") {
+          if (subtasksOf(selectedRef).length) {
+            e.preventDefault();
+            expandedParents.add(selectedRef);
+            renderTaskList();
+          }
+        } else if (e.key === "ArrowLeft") {
+          if (expandedParents.has(selectedRef)) {
+            e.preventDefault();
+            expandedParents.delete(selectedRef);
+            renderTaskList();
+          }
+        }
+      });
+
+      /* Export markdown demo */
+      document.getElementById("exportMdBtn").onclick = () => {
+        switchView("mcp");
+        document.getElementById("mcpTerminal").innerHTML = `
+          <div class="term-prompt">$ python -m app.scripts.export_tasks</div>
+          <div class="term-tool">
+            <div class="term-tool-head"><span>docs/planning/tasks-export.md</span><span>written · ${tasks.length} tasks</span></div>
+            <div class="term-json"># Virgil Tasks Export (Obsidian-compatible [[wikilinks]] preserved)
+
+## Virgil
+${tasks
+  .filter((t) => t.project === "virgil")
+  .map((t) => `- [${t.status === "done" ? "x" : " "}] **${t.ref}** (${t.status}) ${t.title}`)
+  .join("\n")}
+
+## General (No project)
+${tasks
+  .filter((t) => t.project === null)
+  .map((t) => `- [${t.status === "done" ? "x" : " "}] **${t.ref}** (${t.status}) ${t.title}`)
+  .join("\n")}</div>
+          </div>
+          <div class="term-reply">Exported cleanly to docs/planning/.</div>
+        `;
+      };
+
+      /* MCP scenarios */
+      function runMcpScenario(kind) {
+        const term = document.getElementById("mcpTerminal");
+        const pill = document.getElementById("authStatePill");
+        if (kind === "next") {
+          pill.className = "pill done";
+          pill.textContent = "200 OK · dev_user";
+          const openVirgil = tasks.filter((t) => t.project === "virgil" && ["todo", "doing"].includes(t.status));
+          term.innerHTML = `
+            <div class="term-prompt">claude &gt; "What's next on Virgil?"</div>
+            <div class="term-tool">
+              <div class="term-tool-head"><span>MCP call · list_tasks (read_only_hint: true)</span><span>14 ms · 200 OK</span></div>
+              <div class="term-json">args: { "project": "Virgil", "status": ["todo", "doing"], "limit": 50 }</div>
+            </div>
+            <div class="term-reply">Active tasks in Virgil (${openVirgil.length} open):
+${openVirgil.map((t) => `• ${t.ref} [${t.status}] ${t.title}`).join("\n")}</div>
+          `;
+        } else if (kind === "add") {
+          pill.className = "pill done";
+          pill.textContent = "200 OK · dev_user";
+          const ref = `T-${nextNumber++}`;
+          tasks.unshift({
+            ref,
+            number: nextNumber - 1,
+            project: null,
+            parent: null,
+            title: "Run gen_schema_docs after Slice 1 migration",
+            status: "todo",
+            spec_path: "docs/specs/tasks-handoff.md",
+            spec_section: "Build order",
+            external_ref: null,
+            notes: "Follow-up to [[T-40]] created from Claude Code over MCP.",
+            done_at: null,
+            changes: [{ source: "mcp", at: nowStamp(), before: {}, after: { title: "Run gen_schema_docs after Slice 1 migration", status: "todo" } }],
+          });
+          selectedRef = ref;
+          renderAll();
+          term.innerHTML = `
+            <div class="term-prompt">claude &gt; "Add this to my tasks: Run gen_schema_docs after Slice 1 migration"</div>
+            <div class="term-tool">
+              <div class="term-tool-head"><span>MCP call · create_tasks (read_only_hint: false)</span><span>22 ms · 200 OK</span></div>
+              <div class="term-json">args: { "items": [{ "title": "Run gen_schema_docs after Slice 1 migration", "notes": "Follow-up to [[T-40]]..." }] }</div>
+            </div>
+            <div class="term-reply">Created ${ref} (General task) and linked [[T-40]] automatically.</div>
+          `;
+        } else if (kind === "done") {
+          pill.className = "pill done";
+          pill.textContent = "200 OK · dev_user";
+          const t42 = tasks.find((x) => x.ref === "T-42");
+          if (t42 && t42.status !== "done") updateTaskStatus(t42, "done", "mcp");
+          selectedRef = "T-42";
+          renderAll();
+          term.innerHTML = `
+            <div class="term-prompt">claude &gt; "Mark T-42 done"</div>
+            <div class="term-tool">
+              <div class="term-tool-head"><span>MCP call · update_task (read_only_hint: false)</span><span>18 ms · 200 OK</span></div>
+              <div class="term-json">args: { "task": "T-42", "status": "done" }</div>
+            </div>
+            <div class="term-reply">Marked T-42 done and recorded task_changes (source: mcp).</div>
+          `;
+        } else if (kind === "unknown-project") {
+          pill.className = "pill done";
+          pill.textContent = "200 OK · tool error";
+          term.innerHTML = `<div class="term-error">Error: Unknown project "Virgl". Valid active projects: Virgil, Homelab.\nNo tasks were created (all-or-nothing).</div>`;
+        } else if (kind === "auth-401") {
+          pill.className = "pill attention";
+          pill.textContent = "401 Unauthorized";
+          term.innerHTML = `<div class="term-error">HTTP/1.1 401 Unauthorized — McpAuth rejected missing/invalid bearer token.</div>`;
+        } else if (kind === "blank-503") {
+          pill.className = "pill slow";
+          pill.textContent = "503 MCP disabled";
+          term.innerHTML = `<div class="term-error">HTTP/1.1 503 Service Unavailable — MCP_TOKEN is blank; rest of Virgil keeps running.</div>`;
+        }
+      }
+
+      document.querySelectorAll("[data-scenario]").forEach((btn) => {
+        btn.onclick = () => runMcpScenario(btn.dataset.scenario);
+      });
+
+      /* Project context char counter */
+      const ctxInput = document.getElementById("projectContextInput");
+      function updateCharCount() {
+        const len = ctxInput.value.length;
+        document.getElementById("charCount").textContent = `${len.toLocaleString()} / 4,000 chars`;
+        document.getElementById("contextTok").textContent = `~${Math.max(1, Math.round(len / 4))} tok`;
+      }
+      ctxInput.addEventListener("input", updateCharCount);
+
+      /* View switching & theme */
+      function switchView(name) {
+        document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+        document.getElementById(`view-${name}`).classList.add("active");
+        document.querySelectorAll(".slice-tab").forEach((t) => t.classList.toggle("active", t.dataset.view === name));
+      }
+
+      document.querySelectorAll(".slice-tab").forEach((tab) => {
+        tab.onclick = () => switchView(tab.dataset.view);
+      });
+
+      const themeBtn = document.getElementById("themeToggle");
+      themeBtn.onclick = () => {
+        const root = document.documentElement;
+        const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        root.setAttribute("data-theme", next);
+        themeBtn.textContent = next === "dark" ? "Light theme" : "Dark theme";
+      };
+
+      renderAll();
+      runMcpScenario("next");
+      updateCharCount();
+    </script>
+  </body>
+</html>

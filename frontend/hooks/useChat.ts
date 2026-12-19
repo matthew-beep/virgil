@@ -58,8 +58,9 @@ export type TurnStep = DecisionStep | ToolStep;
 // the caption (Image Chat §6). Empty until something has looked.
 export type ShownImage = { id: string; width: number; height: number; src: string; known: string[] };
 
-// One message as shown on screen. Thinking text and stats come from the stream and
-// aren't stored, so they exist only for replies streamed in this session.
+// One message as shown on screen. Thinking text comes from the stream and isn't
+// stored, so it exists only for replies streamed in this session. Stats are saved
+// with a reply that finished, so a reload keeps them.
 export type ChatMessage = {
   key: string;
   role: "user" | "assistant";
@@ -464,6 +465,8 @@ function fromSaved(api: ApiClient, m: Message): ChatMessage {
     content: m.content,
     images: m.attachments.length ? m.attachments.map((a) => shown(api, a)) : undefined,
     steps: m.decisions.flatMap(toStep),
+    // Saved with the reply when it finished (messages.stats); older replies have none.
+    stats: m.stats ? { type: "done", ...m.stats } : undefined,
     stopped: m.stopped,
     truncated: m.truncated,
   };

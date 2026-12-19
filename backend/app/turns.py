@@ -28,7 +28,7 @@ from app.config import get_settings
 from app.context import SYSTEM_PROMPT
 from app.db import get_sessionmaker
 from app.event_log import record_event
-from app.events import Event, error_event, status_event
+from app.events import DoneEvent, Event, error_event, status_event
 from app.models import Conversation, Message
 from app.agents.orchestrator import Evidence, fit_evidence, gather_evidence, with_evidence
 from app.schemas import ChatRequest
@@ -266,7 +266,7 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
             # Save before sending `done`: a client that sees `done` refetches the
             # conversation and expects the reply in it.
             try:
-                model = await _save_reply(turn.conversation_id, reply, truncated=truncated)
+                model = await _save_reply(turn.conversation_id, reply, truncated=truncated, stats=event)
             except (SQLAlchemyError, OSError, TimeoutError) as exc:
                 logger.exception("saving the reply failed")
                 _record(turn, "reply.save_failed", "error", error=str(exc))
@@ -368,9 +368,15 @@ async def _keep_cut_short(turn: Turn, answer: list[str], why: str) -> None:
 
 
 async def _save_reply(
-    conversation_id: UUID, content: str, *, stopped: bool = False, truncated: bool = False
+    conversation_id: UUID,
+    content: str,
+    *,
+    stopped: bool = False,
+    truncated: bool = False,
+    stats: DoneEvent | None = None,
 ) -> str | None:
-    """Save the assistant message. Returns the model name it was saved with."""
+    """Save the assistant message, with the turn's `done` event as its stats when
+    it finished. Returns the model name it was saved with."""
     model = await llm.get_model_name()
     async with get_sessionmaker()() as session:
         session.add(
@@ -381,6 +387,8 @@ async def _save_reply(
                 model=model,
                 stopped=stopped,
                 truncated=truncated,
+                # Without `type`: a saved reply's stats, not an event.
+                stats={k: v for k, v in stats.items() if k != "type"} if stats is not None else None,
             )
         )
         await session.execute(

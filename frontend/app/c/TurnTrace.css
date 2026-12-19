@@ -1,83 +1,214 @@
-/* The work trace's second level: a model-loop agent's tool calls sit under its
-   own decisions (TurnTrace.tsx). Levels 0 and 1 are in globals.css. */
-.trace-step[data-depth="2"] {
-  padding-left: 56px;
+/* Human, editorial activity thread (TurnTrace.tsx).
+   Uses Paper & Key tokens: calm hairline spine, Geist UI sentences,
+   muted 14px line icons, and soft inline notes on click. */
+
+.trace-head .trace-time {
+  color: var(--off);
+  font: 400 12px/1 var(--font-ui);
 }
 
-.trace-step[data-depth="2"]::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 14px;
-  width: 1.5px;
-  background: var(--line-strong);
-}
-
-.trace-step[data-depth="2"]::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 34px;
-  width: 1.5px;
-  background: var(--line-strong);
-}
-
-/* A tool's result, folded until opened (TurnTrace.tsx ResultItems). Open, each
-   field is a row; multi-line values (a file's lines, a tree) keep their breaks
-   and scroll past a screenful. */
-.trace-result {
-  margin-top: 2px;
-  font: 400 11.5px/1.5 var(--font-mono);
-}
-
-.trace-result summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  cursor: pointer;
+.activity-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 6px 0 4px 9px;
+  padding: 0 0 0 16px;
+  border-left: 1px solid var(--rule);
   list-style: none;
-  transition: color var(--t-hover) var(--ease);
 }
 
-.trace-result summary::-webkit-details-marker {
-  display: none;
+.activity-step {
+  display: flex;
+  flex-direction: column;
+  animation: trace-rise 260ms var(--ease);
 }
 
-.trace-result summary::before {
-  content: "▸";
-  font-size: 9px;
-  transition: transform var(--t-hover) var(--ease);
+.activity-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 10px 5px 8px;
+  margin-left: -8px;
+  border: 0;
+  border-radius: var(--r-key);
+  background: transparent;
+  color: inherit;
+  font: 400 13px/1.45 var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--t-hover) var(--ease);
 }
 
-.trace-result[open] > summary::before {
-  transform: rotate(90deg);
+.activity-row:hover {
+  background: var(--wash-soft);
 }
 
-.trace-result summary:hover {
-  color: var(--ink);
+.activity-row.static {
+  cursor: default;
 }
 
-.trace-result dl {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 4px 14px;
-  margin: 6px 0 2px;
-  padding: 10px 12px;
-  max-height: 360px;
-  overflow: auto;
-  border-radius: var(--r-well);
+.activity-row.static:hover {
+  background: transparent;
+}
+
+.activity-step.expanded > .activity-row {
   background: var(--wash);
 }
 
-.trace-result dl > div {
+.activity-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.activity-ico {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+
+.activity-ico.warn {
+  color: var(--slow);
+}
+
+.activity-ico.err {
+  color: var(--attention);
+}
+
+.activity-sentence {
+  color: var(--body);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.activity-sentence em {
+  font-style: normal;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.activity-outcome {
+  flex: none;
+  font: 400 12px/1 var(--font-ui);
+  color: var(--off);
+  white-space: nowrap;
+}
+
+.activity-outcome.warn {
+  color: var(--slow);
+}
+
+.activity-outcome.err {
+  color: var(--attention);
+}
+
+/* Soft inline detail note (revealed on click, or auto-opened for unhealthy checks) */
+.activity-note {
+  margin: 4px 0 8px 25px;
+  padding: 10px 13px;
+  border-radius: var(--r-well);
+  background: var(--wash-soft);
+  border: 1px solid var(--line);
+  font: 400 12.5px/1.55 var(--font-ui);
+  color: var(--muted);
+  animation: trace-rise 200ms var(--ease);
+}
+
+.activity-note.is-error {
+  border-color: rgba(240, 122, 110, 0.25);
+  background: var(--attention-wash);
+  color: var(--attention);
+}
+
+/* Service health status pills */
+.activity-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.activity-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  font-size: 12px;
+  background: var(--done-wash);
+  color: var(--done);
+}
+
+.activity-pill.down {
+  background: var(--attention-wash);
+  color: var(--attention);
+}
+
+.activity-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+/* Friendly source / result rows */
+.activity-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.activity-source-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.activity-source-title {
+  color: var(--ink-soft);
+  min-width: 0;
+}
+
+.activity-source-sub {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--off);
+  white-space: nowrap;
+}
+
+.activity-source-more {
+  font-size: 11.5px;
+  color: var(--off);
+  padding-top: 2px;
+}
+
+/* Clean key-value fallback */
+.activity-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 0;
+}
+
+.activity-facts > div {
   display: contents;
 }
 
-.trace-result dd {
+.activity-facts dt {
+  color: var(--off);
+}
+
+.activity-facts dd {
   margin: 0;
-  white-space: pre-wrap;
-  tab-size: 4;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
 }

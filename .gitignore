@@ -14,3 +14,6 @@ next-env.d.ts
 
 # The server's log lines (backend/app/monitor.py; LOG_DIR).
 backend/logs/
+
+# Monid spike captures (backend/scripts/spikes/monid_spike.py).
+backend/scripts/spikes/out/

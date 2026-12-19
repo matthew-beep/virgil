@@ -17,7 +17,7 @@ decision_log rows: a client renders both the same way (docs/specs/"Agent Loop.md
 import json
 from typing import Any, Literal, Required, TypedDict
 
-from app.schemas import Decision
+from app.schemas import Decision, ReplyStats
 
 
 class StatusEvent(TypedDict):
@@ -70,23 +70,10 @@ class TokenEvent(TypedDict):
     content: str
 
 
-class DoneEvent(TypedDict, total=False):
-    # Always last on success. Stats come from llama-server's `timings` block;
-    # any field can be missing if the server didn't report it — except `type`.
+class DoneEvent(ReplyStats, total=False):
+    # Always last on success: the reply's stats (app/schemas.py ReplyStats),
+    # which are also saved on the reply (messages.stats).
     type: Required[Literal["done"]]
-    finish_reason: str  # "stop" = natural end, "length" = ran out of context
-    ctx_used: int  # tokens now occupying the context window (history + reply)
-    ctx_max: int  # the server's context size (-c)
-    ttft_ms: int  # request start -> first thinking/token chunk
-    total_ms: int  # the reply call only; the decision call is decision_ms
-    decision_ms: int  # the turn's decision call. Absent if it failed
-    prompt_tokens: int  # prompt tokens actually processed (cache hits excluded)
-    prompt_per_sec: float
-    gen_tokens: int
-    gen_per_sec: float
-    # Oldest messages left out of the prompt because summarizing failed. Absent
-    # when none were.
-    dropped_messages: int
 
 
 class ErrorEvent(TypedDict):

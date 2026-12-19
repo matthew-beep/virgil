@@ -89,10 +89,48 @@ def test_an_unknown_tool_is_a_tool_error():
 def test_a_mutating_tool_stops_the_server_being_built():
     with pytest.raises(ValueError, match="mutating: wipe"):
         build_server("test", [_tool(), _tool("wipe", mutating=True)])
+    # Naming another tool as a write doesn't let this one through.
+    with pytest.raises(ValueError, match="mutating: wipe"):
+        build_server("test", [_tool("wipe", mutating=True)], write_tools=frozenset({"other"}))
 
 
-def test_virgils_mcp_tools_are_read_only():
+def test_a_named_write_tool_is_served_and_not_marked_read_only():
+    async def body(client):
+        return {t.name: t.annotations for t in (await client.list_tools()).tools}
+
+    async def go():
+        server = build_server("test", [_tool(), _tool("save", mutating=True)], write_tools=frozenset({"save"}))
+        async with Client(server) as client:
+            return await body(client)
+
+    listed = asyncio.run(go())
+    assert listed["greet"].read_only_hint is True
+    assert listed["save"].read_only_hint is False
+    assert listed["save"].destructive_hint is False
+
+
+def test_virgils_mcp_writes_are_only_the_named_task_tools():
+    from app.mcp.tools import MCP_TOOLS, MCP_WRITE_TOOLS
+
+    assert MCP_WRITE_TOOLS == {"create_tasks", "update_task"}
+    assert {t.name for t in MCP_TOOLS if t.mutating} == MCP_WRITE_TOOLS
+
+
+def test_only_tasks_agent_gets_the_write_tools():
+    from app.agents import AGENTS
+    from app.mcp.tools import MCP_WRITE_TOOLS
+
+    for agent in AGENTS.values():
+        if agent.name == "tasks_agent":
+            continue
+        for tool in agent.tools:
+            assert tool.name not in MCP_WRITE_TOOLS and not tool.mutating, f"{agent.name} lists {tool.name}"
+
+
+def test_virgils_mcp_tool_schemas_are_objects_with_known_required_args():
     from app.mcp.tools import MCP_TOOLS
 
-    assert MCP_TOOLS
-    assert not [t.name for t in MCP_TOOLS if t.mutating]
+    for tool in MCP_TOOLS:
+        schema = tool.args_schema
+        assert schema["type"] == "object", tool.name
+        assert set(schema.get("required", [])) <= set(schema.get("properties", {})), tool.name

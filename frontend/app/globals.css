@@ -889,8 +889,28 @@ label:has(input:focus-visible) {
   padding: 0;
 }
 
-.home-turns-empty {
+/* Beats .server-empty's horizontal 0, which comes later in this file. */
+.server-empty.home-turns-empty {
   padding: 16px 18px;
+}
+
+/* Loading rows: same box as a real row, but nothing to hover. */
+.home-turn.skeleton-row:hover {
+  background: none;
+}
+
+.home-turn-details-skeleton {
+  flex: none;
+  border-radius: var(--r-well);
+}
+
+.issue-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--r-well);
+  background: var(--wash-soft);
 }
 
 .home-turn-list {
@@ -2215,6 +2235,61 @@ a.issue-quiet:hover {
 .settings-description {
   font-size: var(--text-sm);
   color: var(--muted);
+}
+
+/* API tokens (app/settings/ApiTokens.tsx). */
+.token-actions,
+.token-new {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.token-new {
+  flex: 1;
+}
+
+.token-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  /* A well, like the segmented control's, so it reads as a field. */
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--track);
+  font-size: var(--text-sm);
+  transition: box-shadow var(--t-hover) var(--ease);
+}
+
+.token-input::placeholder {
+  color: var(--muted);
+}
+
+.token-input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.token-prefix,
+.token-value {
+  font-family: var(--font-mono);
+}
+
+/* The new token, shown once: selectable in one click. */
+.token-value {
+  padding: var(--space-3);
+  border-radius: 8px;
+  background: var(--wash);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.token-error {
+  color: var(--attention);
 }
 
 /* The key slides here too, a third of the track per option. */
@@ -3998,4 +4073,37 @@ a.issue-quiet:hover {
 
 .logs-key-dot.attention {
   background: var(--attention);
+}
+
+/* Skeleton (components/ui/Skeleton.tsx): a placeholder that shimmers while content loads. */
+.skeleton {
+  display: block;
+  max-width: 100%;
+  background: linear-gradient(90deg, var(--wash) 0%, var(--wash) 35%, var(--line-strong) 50%, var(--wash) 65%, var(--wash) 100%);
+  background-size: 300% 100%;
+  animation: skeleton-shimmer 1.8s ease-in-out infinite;
+}
+
+.skeleton.line {
+  height: 12px;
+  border-radius: var(--r-pill);
+}
+
+.skeleton.block {
+  border-radius: 7px;
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
 }

@@ -297,6 +297,113 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/playground": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Playground */
+        post: operations["playground_api_playground_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tasks
+         * @description Tasks in their one order, each subtask after its parent.
+         *
+         *     project: a name, "none" for General tasks, or left out for all.
+         *     status: repeat it for several; left out means the open ones.
+         */
+        get: operations["list_tasks_api_tasks_get"];
+        put?: never;
+        /**
+         * Create Task
+         * @description Quick add: one task at the end of its level. 404 if `parent` isn't found.
+         */
+        post: operations["create_task_api_tasks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Task */
+        get: operations["get_task_api_tasks__ref__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Task
+         * @description Change the fields sent: check off, rename, move to a project, reorder.
+         */
+        patch: operations["update_task_api_tasks__ref__patch"];
+        trace?: never;
+    };
+    "/api/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tokens
+         * @description The user's active tokens, oldest first.
+         */
+        get: operations["list_tokens_api_tokens_get"];
+        put?: never;
+        /**
+         * Create Token
+         * @description A new token, returned this once. Any active token with the same name is
+         *     revoked, so this is also Regenerate.
+         */
+        post: operations["create_token_api_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revoke Token */
+        delete: operations["revoke_token_api_tokens__token_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -330,6 +437,67 @@ export interface components {
             mutating: boolean;
             /** Provenance */
             provenance: string;
+        };
+        /**
+         * ApiTokenCreate
+         * @description POST /api/tokens. Replaces the user's active tokens with this name.
+         */
+        ApiTokenCreate: {
+            /** Name */
+            name: string;
+        };
+        /**
+         * ApiTokenCreated
+         * @description The new token, shown this once.
+         */
+        ApiTokenCreated: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Prefix */
+            prefix: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Token */
+            token: string;
+            /** Replaced */
+            replaced: number;
+        };
+        /**
+         * ApiTokenOut
+         * @description One API token, without the token itself (only its hash is stored).
+         *     See docs/specs/"MCP Server.md" §6.
+         */
+        ApiTokenOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Prefix */
+            prefix: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Revoked At */
+            revoked_at: string | null;
         };
         /**
          * AttachmentOut
@@ -567,6 +735,7 @@ export interface components {
             stopped: boolean;
             /** Truncated */
             truncated: boolean;
+            stats?: components["schemas"]["ReplyStats"] | null;
             /**
              * Created At
              * Format: date-time
@@ -592,6 +761,55 @@ export interface components {
             name: string | null;
             /** Ctx Max */
             ctx_max: number | null;
+        };
+        /** PlaygroundRequest */
+        PlaygroundRequest: {
+            /**
+             * Prompt
+             * @default
+             */
+            prompt: string;
+            /**
+             * Think
+             * @default false
+             */
+            think: boolean;
+            /** Files */
+            files?: {
+                [key: string]: string;
+            };
+            /** Fix Error */
+            fix_error?: string | null;
+        };
+        /**
+         * ReplyStats
+         * @description A reply's stats: what the `done` event carries (app/events.py DoneEvent),
+         *     also saved on the reply. From llama-server's `timings` block; any field can
+         *     be missing if the server didn't report it.
+         */
+        ReplyStats: {
+            /** Finish Reason */
+            finish_reason?: string;
+            /** Ctx Used */
+            ctx_used?: number;
+            /** Ctx Max */
+            ctx_max?: number;
+            /** Ttft Ms */
+            ttft_ms?: number;
+            /** Total Ms */
+            total_ms?: number;
+            /** Decision Ms */
+            decision_ms?: number;
+            /** Prompt Tokens */
+            prompt_tokens?: number;
+            /** Prompt Per Sec */
+            prompt_per_sec?: number;
+            /** Gen Tokens */
+            gen_tokens?: number;
+            /** Gen Per Sec */
+            gen_per_sec?: number;
+            /** Dropped Messages */
+            dropped_messages?: number;
         };
         /**
          * Stage
@@ -658,6 +876,135 @@ export interface components {
             data: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * TaskCreate
+         * @description POST /api/tasks: one task, added at the end of its level.
+         */
+        TaskCreate: {
+            /** Title */
+            title: string;
+            /** Project */
+            project?: string | null;
+            /** Parent */
+            parent?: string | null;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
+        };
+        /**
+         * TaskDetail
+         * @description Everything on one task, as it is after a create or a change.
+         */
+        TaskDetail: {
+            /** Ref */
+            ref: string;
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "todo" | "in_progress" | "done" | "dropped";
+            /** Project */
+            project: string | null;
+            /** Parent */
+            parent: string | null;
+            /** Spec Path */
+            spec_path: string | null;
+            /** Spec Section */
+            spec_section: string | null;
+            /** Notes */
+            notes: string;
+            /** External Ref */
+            external_ref: string | null;
+            /** Subtasks */
+            subtasks: components["schemas"]["TaskSubtask"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Done At */
+            done_at: string | null;
+            /**
+             * Changed
+             * @default []
+             */
+            changed: string[];
+            /**
+             * Open Subtasks
+             * @default []
+             */
+            open_subtasks: components["schemas"]["TaskSubtask"][];
+        };
+        /** TaskList */
+        TaskList: {
+            /** Tasks */
+            tasks: components["schemas"]["TaskRow"][];
+            /** More */
+            more: boolean;
+            /** Projects */
+            projects: string[];
+        };
+        /**
+         * TaskRow
+         * @description One task in a list. A subtask comes straight after its parent.
+         */
+        TaskRow: {
+            /** Ref */
+            ref: string;
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "todo" | "in_progress" | "done" | "dropped";
+            /** Project */
+            project: string | null;
+            /** Parent */
+            parent: string | null;
+            /** Spec Path */
+            spec_path: string | null;
+            /** Spec Section */
+            spec_section: string | null;
+        };
+        /** TaskSubtask */
+        TaskSubtask: {
+            /** Ref */
+            ref: string;
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "todo" | "in_progress" | "done" | "dropped";
+        };
+        /**
+         * TaskUpdate
+         * @description PATCH /api/tasks/{ref}. Only the fields sent change. `project: null`
+         *     makes it a General task; leaving `project` out leaves it alone.
+         */
+        TaskUpdate: {
+            /** Title */
+            title?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Status */
+            status?: ("todo" | "in_progress" | "done" | "dropped") | null;
+            /** Project */
+            project?: string | null;
+            /** Move After */
+            move_after?: string | null;
         };
         /**
          * TimelineEntry
@@ -878,11 +1225,6 @@ export interface components {
         };
         /** DoneEvent */
         DoneEvent: {
-            /**
-             * Type
-             * @constant
-             */
-            type: "done";
             /** Finish Reason */
             finish_reason?: string;
             /** Ctx Used */
@@ -905,6 +1247,11 @@ export interface components {
             gen_per_sec?: number;
             /** Dropped Messages */
             dropped_messages?: number;
+            /**
+             * Type
+             * @constant
+             */
+            type: "done";
         };
         /** EndEvent */
         EndEvent: {
@@ -982,7 +1329,7 @@ export interface components {
         };
         ChatEvent: components["schemas"]["StatusEvent"] | components["schemas"]["DecisionEvent"] | components["schemas"]["AgentDecisionEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["CancelledEvent"] | components["schemas"]["EndEvent"];
         /** @enum {string} */
-        AgentName: "services_agent" | "github_agent" | "web_search_agent" | "vision_agent";
+        AgentName: "services_agent" | "github_agent" | "web_search_agent" | "vision_agent" | "tasks_agent";
         ToolArgs: {
             get_service_health: Record<string, never>;
             list_repos: {
@@ -1071,11 +1418,72 @@ export interface components {
                 /** @description Character to start from, for the next part */
                 start?: number;
             };
+            reddit_thread: {
+                /** @description The post's link or id */
+                post: string;
+                /** @description Comment to start from, for the next part */
+                start?: number;
+            };
+            youtube_video: {
+                /** @description The video's link or 11-character id */
+                video: string;
+                /** @description Transcript character to start from, for the next part */
+                start?: number;
+            };
+            tiktok_video: {
+                /** @description The video's link or numeric id */
+                video: string;
+                /** @description Transcript character to start from, for the next part */
+                start?: number;
+            };
             look_at_image: {
                 /** @description What to find out from the image. */
                 question: string;
                 /** @description The image's id from the conversation, e.g. img_7f3a91c2. */
                 image?: string;
+            };
+            list_tasks: {
+                /** @description A project name, or "none" for tasks without a project. Omit for all. */
+                project?: string;
+                /** @description Statuses to include. Default todo and in_progress. */
+                status?: ("todo" | "in_progress" | "done" | "dropped")[];
+                /** @description Find tasks whose title or notes contain this. */
+                text?: string;
+                /** @description Default 50. */
+                limit?: number;
+            };
+            get_task: {
+                /** @description The task's ref, such as T-42. */
+                task: string;
+            };
+            create_tasks: {
+                tasks: {
+                    title: string;
+                    project?: string;
+                    notes?: string;
+                    /** @description Make it a subtask of this ref. */
+                    parent?: string;
+                    /** @description A doc in the repo, such as docs/specs/Tasks.md. */
+                    spec_path?: string;
+                    /** @description A section of that doc, such as §5.1. */
+                    spec_section?: string;
+                    /** @description An id from where it came from (such as B5), so re-running adds nothing. */
+                    external_ref?: string;
+                }[];
+            };
+            update_task: {
+                /** @description The task's ref, such as T-42. */
+                task: string;
+                title?: string;
+                notes?: string;
+                /** @enum {string} */
+                status?: "todo" | "in_progress" | "done" | "dropped";
+                /** @description A project name, or null for none. */
+                project?: string | null;
+                spec_path?: string | null;
+                spec_section?: string | null;
+                /** @description Place it after this ref on the same level, or "top". */
+                move_after?: string;
             };
         };
     };
@@ -1680,6 +2088,282 @@ export interface operations {
                 content: {
                     "text/event-stream": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    playground_api_playground_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaygroundRequest"];
+            };
+        };
+        responses: {
+            /** @description The agent's events as SSE */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tasks_api_tasks_get: {
+        parameters: {
+            query?: {
+                project?: string | null;
+                status?: ("todo" | "in_progress" | "done" | "dropped")[] | null;
+                text?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_task_api_tasks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetail"];
+                };
+            };
+            /** @description No such task, or not yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_task_api_tasks__ref__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetail"];
+                };
+            };
+            /** @description No such task, or not yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_task_api_tasks__ref__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetail"];
+                };
+            };
+            /** @description No such task, or not yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tokens_api_tokens_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTokenOut"][];
+                };
+            };
+        };
+    };
+    create_token_api_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApiTokenCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTokenCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_token_api_tokens__token_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Token not found, or not yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
