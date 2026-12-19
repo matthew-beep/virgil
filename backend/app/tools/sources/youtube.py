@@ -42,8 +42,11 @@ async def youtube_video(video: str, start: int = 0) -> dict[str, Any]:
     vid = video_id(video)
     asked = vid or video.strip()
 
-    got = await fetch.monid_fetch(
-        "/free/youtube/video", {"video": asked}, resource_key=f"youtube:video:{vid}" if vid else None
+    got, transcript = await fetch.together(
+        fetch.monid_fetch("/free/youtube/video", {"video": asked}, resource_key=f"youtube:video:{vid}" if vid else None),
+        fetch.monid_fetch(
+            "/free/youtube/transcript", {"video": asked}, resource_key=f"youtube:transcript:{vid}" if vid else None
+        ),
     )
     if isinstance(got, fetch.Refused):
         return got.content()
@@ -53,10 +56,8 @@ async def youtube_video(video: str, start: int = 0) -> dict[str, Any]:
     head = _video(the_video)
     if start == 0:
         head["description"] = fetch.clip(the_video.text, DESCRIPTION_CHARS)
-    return await fetch.transcript_part(
-        head, "/free/youtube/transcript", asked, f"youtube:transcript:{vid}" if vid else None, start,
-        missing="This video has no captions.",
-    )
+        fetch.fit(head, "description", fetch.HEAD_MAX_CHARS)
+    return fetch.transcript_part(head, transcript, start, missing="This video has no captions.")
 
 
 TOOLS = [

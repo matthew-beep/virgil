@@ -31,7 +31,8 @@ from app.tools import Tool, ToolResult, run_tool
 MAX_RESULT_CHARS = 9000
 
 # Per model call in an agent's loop: a tool call is ~100 tokens, findings with a
-# few quoted lines a few hundred.
+# few quoted lines a few hundred. The default: an agent can set its own
+# (Agent.max_tokens).
 AGENT_MAX_TOKENS = 1024
 
 # Low: picking tools and quoting code reward precision. At the server's default
@@ -103,6 +104,9 @@ class Agent:
     instructions: str | None = None
     # Model loop: model calls before it must write its findings.
     max_steps: int = 3
+    # Model loop: the longest answer per model call, findings included. An
+    # agent that writes up long sources (transcripts, threads) needs more.
+    max_tokens: int = AGENT_MAX_TOKENS
 
     def __post_init__(self) -> None:
         if (self.choose is None) == (self.instructions is None):
@@ -293,7 +297,7 @@ async def _ask(agent: Agent, messages: list[dict], schemas: list[dict], steps: S
     ids = {"user_id": steps.user_id, "conversation_id": steps.conversation_id}
     start = time.perf_counter()
     try:
-        turn = await llm.complete_with_tools(messages, schemas, AGENT_MAX_TOKENS, AGENT_TEMPERATURE)
+        turn = await llm.complete_with_tools(messages, schemas, agent.max_tokens, AGENT_TEMPERATURE)
     except openai.APIError as exc:
         record_event(
             "llm.call", "error", **ids, name=agent.name, status="error",

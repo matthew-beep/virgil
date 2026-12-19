@@ -210,7 +210,9 @@ class MonidClient:
         """Monid's own error body (not a run), by HTTP status."""
         code = data.get("errorCode") if isinstance(data, dict) else None
         message = str(data.get("message") if isinstance(data, dict) else "") or f"HTTP {http_status}"
-        message = message.replace(self._key, "[key]")[:300]
+        if self._key:
+            message = message.replace(self._key, "[key]")
+        message = message[:300]
         kw = {"run_id": run_id, "http_status": http_status, "error_code": code}
         if http_status == 429:
             raise RateLimited(f"rate limited: {message}", retry_after=_seconds(retry_after), **kw)
@@ -235,8 +237,13 @@ def _is_run(data: Any) -> bool:
 
 
 def _count(output: Any) -> int:
-    """Records in an output: a list's length, a dict's first list of records, or
-    1 for a dict that is itself the record. Nothing, or only empty lists, is 0."""
+    """Records in an output: a list's length, a wrapper's longest list of
+    records, or 1 for a dict that is itself the record. Nothing, or a wrapper
+    with only empty lists, is 0.
+
+    A record can hold lists of its own (a video's `hashtags`, a transcript's
+    `segments`), possibly empty, so a dict with an id or some text is one
+    record whatever its lists hold."""
     if output is None:
         return 0
     if isinstance(output, list):
@@ -244,6 +251,9 @@ def _count(output: Any) -> int:
     if isinstance(output, dict):
         if not output:
             return 0
+        text = output.get("text")
+        if output.get("id") or (isinstance(text, str) and text.strip()):
+            return 1
         lists = [v for v in output.values() if isinstance(v, list)]
         if lists:
             return max(len(v) for v in lists)
@@ -257,7 +267,7 @@ def _cost(data: dict) -> int | None:
         return None
     per_unit = _MICRO_PER_UNIT.get(str(reported.get("unit")))
     value = reported.get("value")
-    if per_unit is None or not isinstance(value, (int, float)):
+    if per_unit is None or not isinstance(value, (int, float)) or isinstance(value, bool):
         return None
     return round(value * per_unit)
 

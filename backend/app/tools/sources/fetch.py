@@ -2,8 +2,8 @@
 its result in parts. See docs/specs/research-sources.md, Milestone 2 §6.
 
 monid_fetch is the one way a tool calls Monid: cache, then the budget gate,
-then the client, then the adapter, with exactly one provider_calls row per call
-(a cache hit included). A tool gets back items, a Refused it shows the model as
+then the client, then the adapter, and only then the cache write, with exactly
+one provider_calls row per call (a cache hit included). A tool gets back items, a Refused it shows the model as
 a status, or an exception that fails the tool the usual way.
 
 A tool's result has to fit the agent loop's cap on one result
@@ -12,9 +12,11 @@ mid-JSON. text_part and items_part hand back one part that fits, and say how to
 ask for the next; the next part comes from the cache, so paging is free.
 """
 
+import asyncio
 import hashlib
 import json
 import time
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -31,6 +33,9 @@ FREE_PROVIDER = "sft"
 RESULT_MAX_CHARS = 8500
 # A text part's first try; shrunk when JSON escaping makes it too big.
 TEXT_PART_CHARS = 6000
+# Most of a result a reader's own details (title, post text, caption...) may
+# take, as JSON, so a part of the comments or transcript still fits beside them.
+HEAD_MAX_CHARS = 4000
 # Room kept for the "more" note while filling a part with items.
 _MORE_ROOM = 150
 
@@ -92,6 +97,10 @@ async def monid_fetch(endpoint: str, body: dict[str, Any], *, resource_key: str 
         )
         return Fetched(items, cached=True)
 
+    client = monid.get_client()
+    if client is None:
+        raise SourceError("Reddit, YouTube and TikTok sources aren't set up (no MONID_API_KEY)")
+
     decision = await budget.check_monid()
     if not decision.allowed:
         await provider_calls.record(
@@ -99,10 +108,6 @@ async def monid_fetch(endpoint: str, body: dict[str, Any], *, resource_key: str 
             usage={"limit": decision.reason, "used": decision.used},
         )
         return Refused(limit=decision.reason or "monid", resets_at=decision.resets_at)
-
-    client = monid.get_client()
-    if client is None:
-        raise SourceError("Reddit, YouTube and TikTok sources aren't set up (no MONID_API_KEY)")
 
     now = _now()
     try:
@@ -122,12 +127,24 @@ async def monid_fetch(endpoint: str, body: dict[str, Any], *, resource_key: str 
             return Refused(limit="monid_rate_limit", resets_at=lifts)
         raise
 
+    # Read the answer before keeping it: one the adapter can't read is
+    # recorded as an error and not cached, so the next call asks again.
+    try:
+        items = [] if result.empty else adapter(result.output, run_id=result.run_id, fetched_at=now)
+    except Exception as exc:
+        await provider_calls.record(
+            **{
+                **row, **monid.ledger_fields(result),
+                "status": "error", "error": f"unreadable answer: {type(exc).__name__}: {exc}"[:300],
+            },
+            latency_ms=elapsed(),
+        )
+        raise SourceError(f"Monid's answer from {endpoint} couldn't be read") from exc
     await fetch_cache.put(
         PROVIDER, endpoint, hash_,
         output=result.output, empty=result.empty, resource_key=resource_key, external_id=result.run_id,
     )
     await provider_calls.record(**row, **monid.ledger_fields(result), latency_ms=elapsed())
-    items = [] if result.empty else adapter(result.output, run_id=result.run_id, fetched_at=now)
     return Fetched(items, cached=False)
 
 
@@ -142,6 +159,21 @@ def size(result: dict[str, Any]) -> int:
 def clip(text: str | None, chars: int) -> str:
     text = text or ""
     return text if len(text) <= chars else text[: chars - 1] + "…"
+
+
+def fit(out: dict[str, Any], key: str, max_chars: int) -> dict[str, Any]:
+    """Shorten the text at out[key] until `out` takes at most `max_chars` of
+    JSON. Escaping counts: an emoji is 12 characters of JSON, so a short
+    caption full of them can still be too big. Changes `out` and returns it."""
+    while size(out) > max_chars and out.get(key):
+        text = out[key]
+        as_json = size(text) - 2  # without the quotes
+        room = as_json - (size(out) - max_chars)
+        # The characters that make `room` characters of JSON, if the text
+        # escapes evenly; the loop catches it when it doesn't.
+        keep = int(len(text) * room / as_json) - 1
+        out[key] = clip(text, keep) if keep > 1 else ""
+    return out
 
 
 def day(when: datetime | None) -> str | None:
@@ -206,20 +238,38 @@ def items_part(head: dict[str, Any], key: str, items: list[dict[str, Any]], star
             break
         end += 1
     if end < total:
-        out["more"] = f"{total - end} more {what}: ask again with start={end}"
+        left = total - end
+        # "1 more comment", not "1 more comments".
+        noun = what.removesuffix("s") if left == 1 else what
+        out["more"] = f"{left} more {noun}: ask again with start={end}"
     return out
 
 
-async def transcript_part(
-    head: dict[str, Any], endpoint: str, asked: str, resource_key: str | None, start: int, *, missing: str
+async def together(main: Awaitable[Fetched | Refused], extra: Awaitable[Fetched | Refused]) -> tuple[
+    Fetched | Refused, Fetched | Refused | BaseException
+]:
+    """A reader's two calls at once (post and comments, video and transcript):
+    each Monid call takes 2-13 s, and neither needs the other.
+
+    Waits for both even when one fails, so neither is cut off between Monid
+    answering and its ledger row being written. `main`'s error is raised;
+    `extra`'s comes back as the exception, so the reader can still answer."""
+    first, second = await asyncio.gather(main, extra, return_exceptions=True)
+    if isinstance(first, BaseException):
+        raise first
+    if isinstance(second, BaseException) and not isinstance(second, monid.MonidError):
+        raise second
+    return first, second
+
+
+def transcript_part(
+    head: dict[str, Any], got: Fetched | Refused | BaseException, start: int, *, missing: str
 ) -> dict[str, Any]:
     """`head` plus one part of a video's transcript, or a note saying why
     there's none. The video's own details are already in `head`, so the tool
     still answers when only the transcript fails."""
-    try:
-        got = await monid_fetch(endpoint, {"video": asked}, resource_key=resource_key)
-    except monid.MonidError as exc:
-        return {**head, "transcript": None, "note": f"Transcript not read: {exc}"}
+    if isinstance(got, BaseException):
+        return {**head, "transcript": None, "note": f"Transcript not read: {got}"}
     if isinstance(got, Refused):
         return {**head, "transcript": None, "note": got.note()}
     if not got.items or not got.items[0].text:

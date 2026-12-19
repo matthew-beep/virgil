@@ -253,7 +253,7 @@ Three tools, one file per platform in `app/tools/sources/` (`reddit.py`, `youtub
 | `youtube_video(video, start=0)` | video + transcript | details and description, then the transcript in parts |
 | `tiktok_video(video, start=0)` | video + transcript | details and caption, then the transcript in parts |
 
-`web_search_agent` gets all three next to `web_search` and `fetch_page`, with instructions to use them for Reddit, YouTube and TikTok links instead of `fetch_page`, to read only the one or two best, and to attribute opinions to whoever said them. Its `max_steps` goes from 6 to 8.
+`web_search_agent` gets all three next to `web_search` and `fetch_page`, with instructions to use them for Reddit, YouTube and TikTok links instead of `fetch_page` (which can't read those sites), to read only the one or two best, to skip videos in another language, to attribute opinions to whoever said them, and to keep findings under 300 words without headings. Its `max_steps` goes from 6 to 8 and its `max_tokens` from the default 1,024 to 2,048: findings from transcripts were cut off mid-sentence at 1,024. A post Monid cut at 1,000 characters carries a `text_cut` note saying the rest can't be read.
 
 The searches (`reddit_search`, `youtube_search`, `tiktok_search`) and the comment tools (`youtube_comments`, `tiktok_comments`) wait for the research planner, the first thing that would use them. The adapters for all eleven endpoints already exist.
 
@@ -269,6 +269,8 @@ The searches (`reddit_search`, `youtube_search`, `tiktok_search`) and the commen
 6. On an answer: cache it (empty answers too), one ledger row, adapt.
 
 **Results.** Compact dicts, not SourceItems: url, title, date (the day), author or channel, the engagement counts Monid gives, `provider`, and the text. Run ids, fetch times, thumbnails and segments stay out. Each result fits under 8,500 characters of JSON, leaving room for the loop's `cite_as`: a transcript comes in parts of about 6,000 characters cut at a sentence or word, and a thread fills each part with as many comments as fit. A result that has more says `"more": "… ask again with start=N"`. Later parts drop the post body or description but keep url, title and date, so the citation number stays the same. Paging re-reads the cache, so it costs no Monid calls.
+
+**Two calls at once.** Each reader's two Monid calls run together (`fetch.together`), since neither needs the other and each takes 2–13 s. Both are always waited for, so neither is cut off before its ledger row is written; when the post or video is missing or refused, the second call was spent for nothing (a missing post's comments answer empty, which the free quota doesn't count).
 
 **Partial answers.** A refusal on the first call returns `{"status": "quota_exhausted", "limit", "resets_at", "note"}` as a successful result with nothing to cite. A missing post or video fails the tool. When only the second call (comments, transcript) is refused, fails or is empty, the tool still returns the post or video with a `note` saying why.
 

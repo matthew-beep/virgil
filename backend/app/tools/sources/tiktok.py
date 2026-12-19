@@ -10,6 +10,8 @@ from app.tools.sources.items import TikTokVideo
 
 # A caption standing in for a title, in the list of sources under a reply.
 TITLE_CHARS = 80
+# The most hashtags shown; a caption can carry dozens.
+HASHTAGS_MAX = 30
 
 _IN_LINK = re.compile(r"/video/(\d+)")
 _BARE = re.compile(r"\d{15,25}")
@@ -31,7 +33,7 @@ def _video(video: TikTokVideo) -> dict[str, Any]:
         "provider": video.provider,
         "url": video.url or (f"https://www.tiktok.com/@{author}/video/{video.id}" if author else None),
         # TikTok has no titles: the caption's first line, or who posted it.
-        "title": fetch.clip(first_line, TITLE_CHARS) if first_line else f"TikTok by @{author}",
+        "title": fetch.clip(first_line, TITLE_CHARS) if first_line else (f"TikTok by @{author}" if author else "TikTok video"),
         "date": fetch.day(video.posted_at),
         "author": author,
         "views": video.views,
@@ -47,7 +49,12 @@ async def tiktok_video(video: str, start: int = 0) -> dict[str, Any]:
     vid = video_id(video)
     asked = vid or video.strip()
 
-    got = await fetch.monid_fetch("/free/tiktok/video", {"video": asked}, resource_key=f"tiktok:video:{vid}" if vid else None)
+    got, transcript = await fetch.together(
+        fetch.monid_fetch("/free/tiktok/video", {"video": asked}, resource_key=f"tiktok:video:{vid}" if vid else None),
+        fetch.monid_fetch(
+            "/free/tiktok/transcript", {"video": asked}, resource_key=f"tiktok:transcript:{vid}" if vid else None
+        ),
+    )
     if isinstance(got, fetch.Refused):
         return got.content()
     if not got.items:
@@ -55,12 +62,10 @@ async def tiktok_video(video: str, start: int = 0) -> dict[str, Any]:
     the_video = got.items[0]
     head = _video(the_video)
     if start == 0:
+        head["hashtags"] = the_video.hashtags[:HASHTAGS_MAX]
         head["caption"] = the_video.text
-        head["hashtags"] = the_video.hashtags
-    return await fetch.transcript_part(
-        head, "/free/tiktok/transcript", asked, f"tiktok:transcript:{vid}" if vid else None, start,
-        missing="No speech in this video to transcribe.",
-    )
+        fetch.fit(head, "caption", fetch.HEAD_MAX_CHARS)
+    return fetch.transcript_part(head, transcript, start, missing="No speech in this video to transcribe.")
 
 
 TOOLS = [

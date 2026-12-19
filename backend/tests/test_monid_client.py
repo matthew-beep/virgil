@@ -118,6 +118,31 @@ def test_completed_with_no_records_is_empty(output):
     assert result.result_count == 0
 
 
+ADAPTER_FIXTURES = FIXTURES / "adapters"
+
+
+@pytest.mark.parametrize("name", ["reddit_post", "youtube_video", "tiktok_video", "tiktok_transcript"])
+def test_a_real_single_record_is_one_record(name):
+    # The spike's captures, through the client: a record is 1, however many
+    # lists of its own it carries (the TikTok video's hashtags are []).
+    output = json.loads((ADAPTER_FIXTURES / f"{name}.json").read_text())
+    result = go(Monid(httpx.Response(200, json=completed(output=output))))
+    assert (result.empty, result.result_count) == (False, 1)
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        {"id": "7698", "text": "", "hashtags": []},
+        {"id": "7698", "text": "caption", "hashtags": ["a", "b", "c", "d", "e"]},
+        {"videoId": "7698", "text": "Some speech.", "segments": []},
+    ],
+)
+def test_a_record_with_lists_of_its_own_is_one_record(output):
+    result = go(Monid(httpx.Response(200, json=completed(output=output))))
+    assert (result.empty, result.result_count) == (False, 1)
+
+
 def test_list_output_counts_its_records():
     result = go(Monid(httpx.Response(200, json=completed(output={"comments": [{"id": 1}, {"id": 2}], "postId": "p"}))))
     assert (result.empty, result.result_count) == (False, 2)
@@ -270,3 +295,15 @@ def test_cost_unknown_when_not_reported():
     body = completed()
     body.pop("billing")
     assert go(Monid(httpx.Response(200, json=body))).cost_micro_usd is None
+
+
+def test_an_error_with_no_key_set_is_left_as_is():
+    client = monid.MonidClient("", http=httpx.AsyncClient())
+    with pytest.raises(monid.MonidRequestError) as err:
+        client._raise_error(400, {"message": "bad input", "errorCode": "VALIDATION_FAILED"}, None)
+    assert "bad input" in str(err.value) and "[key]" not in str(err.value)
+
+
+@pytest.mark.parametrize(("value", "micro"), [(True, None), (False, None), (2, 20_000), (0.5, 5_000)])
+def test_a_cost_is_a_number_not_a_bool(value, micro):
+    assert monid._cost({"cost": {"unit": "CENT", "value": value}}) == micro

@@ -42,10 +42,24 @@ class FakeFetch:
         # endpoint name ("reddit_comments") -> raw output, a Refused, or an exception
         self.overrides = overrides
         self.calls: list[tuple[str, dict, str | None]] = []
+        # Calls running at once, and the most there ever were.
+        self.in_flight = 0
+        self.most_at_once = 0
         monkeypatch.setattr(fetch, "monid_fetch", self)
 
     async def __call__(self, endpoint, body, *, resource_key=None):
         self.calls.append((endpoint, body, resource_key))
+        self.in_flight += 1
+        self.most_at_once = max(self.most_at_once, self.in_flight)
+        try:
+            # Gives the other call a turn: if the two run together, both are
+            # in flight here.
+            await asyncio.sleep(0)
+            return self._answer(endpoint)
+        finally:
+            self.in_flight -= 1
+
+    def _answer(self, endpoint):
         name = endpoint.removeprefix("/free/").replace("/", "_")
         outcome = self.overrides.get(name, fixture(name))
         if isinstance(outcome, Exception):
@@ -72,6 +86,8 @@ REFUSED = fetch.Refused(limit="monid_hourly", resets_at=LIFTS)
         ("1xr8dci", "1xr8dci"),
         ("t3_1xr8dci", "1xr8dci"),
         ("  1XR8DCI ", "1xr8dci"),
+        ("https://www.reddit.com/u/someone/comments/1xr8dci/my_post/", "1xr8dci"),
+        ("https://www.reddit.com/user/someone/comments/1xr8dci/", "1xr8dci"),
     ],
 )
 def test_reddit_post_id(given, post_id):
@@ -130,6 +146,20 @@ def test_reddit_thread_asks_for_the_post_and_its_comments(monkeypatch):
     ]
 
 
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda: reddit.reddit_thread("1xr8dci"),
+        lambda: youtube.youtube_video("IHByjDc0Qos"),
+        lambda: tiktok.tiktok_video("7698807136528207135"),
+    ],
+)
+def test_a_readers_two_calls_run_at_the_same_time(monkeypatch, read):
+    fake = FakeFetch(monkeypatch)
+    run(read())
+    assert len(fake.calls) == 2 and fake.most_at_once == 2
+
+
 def test_reddit_thread_sends_a_link_it_cant_parse_as_given(monkeypatch):
     fake = FakeFetch(monkeypatch)
     run(reddit.reddit_thread("https://www.reddit.com/r/BBallShoes/s/AbCdEf"))
@@ -154,6 +184,19 @@ def test_reddit_thread_result(monkeypatch):
     assert first["depth"] == 0 and reply["depth"] == 1
     assert "more" not in out
     assert "run_id" not in json.dumps(out) and "fetched_at" not in json.dumps(out)
+
+
+def test_a_post_monid_cut_short_says_so(monkeypatch):
+    post = {**fixture("reddit_post"), "text": "y" * 999 + "…"}
+    FakeFetch(monkeypatch, reddit_post=post)
+    out = run(reddit.reddit_thread("1xr8dci"))
+    assert "first 1,000 characters" in out["text_cut"]
+    assert "fetch_page" in out["text_cut"]
+
+
+def test_a_whole_post_has_no_cut_note(monkeypatch):
+    FakeFetch(monkeypatch)
+    assert "text_cut" not in run(reddit.reddit_thread("1xr8dci"))
 
 
 def test_reddit_thread_cites_the_post(monkeypatch):
@@ -201,11 +244,29 @@ def test_reddit_thread_keeps_the_post_when_comments_fail(monkeypatch):
     assert out["comments"] == [] and "couldn't reach Monid" in out["note"]
 
 
+@pytest.mark.parametrize("filler", ["x", "😀"])
+def test_a_long_post_and_comment_still_fit(monkeypatch, filler):
+    post = {**fixture("reddit_post"), "text": filler * 20000}
+    comments = fixture("reddit_comments")
+    comments["comments"] = [{**comments["comments"][1], "text": filler * 20000}] * 8
+    FakeFetch(monkeypatch, reddit_post=post, reddit_comments=comments)
+    out = run(reddit.reddit_thread("1xr8dci"))
+    assert size({"cite_as": 1, **out}) <= MAX_RESULT_CHARS
+    assert out["text"].endswith("…") and out["comments"][0]["text"].endswith("…")
+    assert "more" in out  # the way to the rest survives
+
+
+def test_a_later_part_keeps_the_note_when_comments_are_refused(monkeypatch):
+    FakeFetch(monkeypatch, reddit_comments=REFUSED)
+    out = run(reddit.reddit_thread("1xr8dci", start=5))
+    assert out["comments"] == [] and "quota" in out["note"]
+
+
 def test_reddit_thread_refused_up_front(monkeypatch):
     fake = FakeFetch(monkeypatch, reddit_post=REFUSED)
     out = run(reddit.reddit_thread("1xr8dci"))
     assert out == REFUSED.content()
-    assert len(fake.calls) == 1  # no comments call either
+    assert len(fake.calls) == 2  # both asked at once
     assert TOOLS["reddit_thread"].citation(out) is None
 
 
@@ -213,7 +274,7 @@ def test_reddit_thread_on_a_missing_post_fails(monkeypatch):
     fake = FakeFetch(monkeypatch, reddit_post=None)
     result = run(run_tool(TOOLS["reddit_thread"], {"post": "zzzzzz"}))
     assert not result.ok and "No Reddit post" in result.error
-    assert len(fake.calls) == 1
+    assert len(fake.calls) == 2  # both asked at once; a missing post's comments answer empty
 
 
 # ---------------------------------------------------------------- youtube_video
@@ -257,6 +318,13 @@ def test_a_long_transcript_comes_in_parts(monkeypatch):
     assert "description" not in nxt and nxt["url"] == first["url"] and nxt["title"] == first["title"]
 
 
+def test_an_emoji_description_still_fits(monkeypatch):
+    raw = {**fixture("youtube_video"), "text": "🏀" * 5000}
+    FakeFetch(monkeypatch, youtube_video=raw)
+    out = run(youtube.youtube_video("IHByjDc0Qos"))
+    assert size({"cite_as": 1, **out}) <= MAX_RESULT_CHARS
+
+
 def test_youtube_video_without_captions(monkeypatch):
     FakeFetch(monkeypatch, youtube_transcript=None)
     out = run(youtube.youtube_video("IHByjDc0Qos"))
@@ -273,7 +341,7 @@ def test_youtube_video_keeps_the_video_when_the_transcript_is_refused(monkeypatc
 def test_youtube_video_refused_up_front(monkeypatch):
     fake = FakeFetch(monkeypatch, youtube_video=REFUSED)
     assert run(youtube.youtube_video("IHByjDc0Qos")) == REFUSED.content()
-    assert len(fake.calls) == 1
+    assert len(fake.calls) == 2
 
 
 def test_youtube_video_on_a_missing_video_fails(monkeypatch):
@@ -314,6 +382,22 @@ def test_a_tiktok_with_no_caption_is_titled_by_its_author(monkeypatch):
     assert out["title"] == "TikTok by @user1"
 
 
+def test_a_tiktok_with_no_caption_or_author(monkeypatch):
+    raw = {**fixture("tiktok_video"), "text": "", "author": None}
+    FakeFetch(monkeypatch, tiktok_video=raw)
+    out = run(tiktok.tiktok_video("7698807136528207135"))
+    assert out["title"] == "TikTok video" and "None" not in out["title"]
+
+
+def test_a_huge_caption_still_leaves_room_for_the_transcript(monkeypatch):
+    raw = {**fixture("tiktok_video"), "text": "🏀" * 4000, "hashtags": [f"tag{i}" for i in range(200)]}
+    FakeFetch(monkeypatch, tiktok_video=raw)
+    out = run(tiktok.tiktok_video("7698807136528207135"))
+    assert size({"cite_as": 1, **out}) <= MAX_RESULT_CHARS
+    assert len(out["hashtags"]) == tiktok.HASHTAGS_MAX
+    assert out["transcript"] == fixture("tiktok_transcript")["text"]
+
+
 def test_tiktok_video_without_speech(monkeypatch):
     FakeFetch(monkeypatch, tiktok_transcript=None)
     out = run(tiktok.tiktok_video("7698807136528207135"))
@@ -346,3 +430,10 @@ def test_the_web_agent_reads_social_links_with_the_readers():
     assert web_search_agent.max_steps == 8
     assert "reddit_thread" in INSTRUCTIONS and "instead of fetch_page" in INSTRUCTIONS
     assert "Reddit" in web_search_agent.description
+
+
+def test_the_web_agent_has_room_for_findings_and_is_told_to_keep_them_short():
+    assert web_search_agent.max_tokens == 2048
+    assert "300 words" in INSTRUCTIONS and "No headings" in INSTRUCTIONS
+    # fetch_page can't read these sites, so the agent shouldn't fall back to it.
+    assert "fetch_page can't read Reddit" in INSTRUCTIONS
