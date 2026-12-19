@@ -3,18 +3,19 @@ import { useEffect, useId, useState } from "react";
 import type { DecisionStep, ToolStep, TurnStep } from "@/hooks/useChat";
 
 import Orb from "@/components/ui/Orb";
-import { agentName, liveLabel, liveOrb } from "@/lib/format/liveLabel";
+import {
+  describeToolStep,
+  liveLabel,
+  liveOrb,
+  turnSummary,
+  type StepIconKind,
+} from "@/lib/format/liveLabel";
 import "./TurnTrace.css";
 
-// The work behind one reply, as one block above it: who decided what, which
-// agent ran which tool, what came back. Always one line, folded unless the
-// reader opens it; opened mid-turn, the steps can be watched landing. The
-// round 3 design in the "Virgil — Conversation view" canvas;
-// docs/specs/"Agent Loop.md" §3.7.
-//
-// One renderer per step kind; a kind it doesn't know never reaches here
-// (useChat skips it). Indent shows who did the work: the orchestrator at the
-// rule, an agent's steps one level in.
+// The work behind one reply, as a quiet editorial activity thread above it:
+// folded to one plain line by default, opening into human-readable steps with
+// soft icons and inline previews rather than raw orchestrator/tool logs.
+// Full technical details remain available in /jobs/[id].
 export default function TurnTrace({
   steps,
   working,
@@ -36,16 +37,12 @@ export default function TurnTrace({
   const id = useId();
   const busy = working || writing;
   const elapsed = useElapsed(busy, startedAt);
-  // Folded unless the reader opens it, working or not.
   const open = userOpen;
 
   const total = steps.reduce((sum, s) => sum + s.latency_ms, 0);
-  const agents = [...new Set(steps.filter(isTool).map((s) => s.agent))];
-  // Agents that made their own decisions: their tools sit under those, a level deeper.
-  const modelLoop = new Set(
-    steps.flatMap((s) => (s.kind === "decision" && s.decision.agent ? [s.decision.agent] : [])),
-  );
-  const summary = agents.length ? `Checked ${agents.map(agentName).join(", ")} ·` : "Planned in";
+  const toolSteps = steps.filter(isTool);
+  const firstObjective = steps.find(isDecision)?.decision.objective;
+  const summary = turnSummary(steps);
 
   return (
     <div className={`trace${open ? " open" : ""}`}>
@@ -58,29 +55,55 @@ export default function TurnTrace({
         aria-controls={id}
         onClick={() => setUserOpen((o) => !o)}
       >
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+        <svg
+          width="11"
+          height="11"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
           <path d="M9 6l6 6-6 6" />
         </svg>
-        {busy && <Orb kind={working ? liveOrb(steps, status) : "composing"} size={16} className="trace-orb" />}
+        {busy && <Orb kind={working ? liveOrb(steps, status) : "composing"} size={15} className="trace-orb" />}
         <span className={busy ? "trace-working trace-shimmer" : undefined}>
-          {working ? liveLabel(steps, status) : writing ? "Writing…" : summary}
+          {working ? liveLabel(steps, status) : writing ? "Writing a reply…" : summary}
         </span>
-        <span className="trace-time">{formatMs(busy ? elapsed : total)}</span>
+        <span className="trace-time">· {formatMs(busy ? elapsed : total)}</span>
       </button>
+
       <div className="trace-body" id={id} inert={!open}>
         <div>
-          <ol className="trace-steps">
-            {steps.map((step, i) =>
-              step.kind === "decision" ? (
-                <DecisionRow key={i} step={step} first={i === 0} />
-              ) : (
-                <ToolRow key={i} step={step} depth={modelLoop.has(step.agent) ? 2 : 1} />
-              ),
+          <ol className="activity-steps">
+            {toolSteps.map((step, i) => (
+              <ToolActivityRow key={i} step={step} />
+            ))}
+
+            {!toolSteps.length && !working && (
+              <li className="activity-step">
+                <div className="activity-row static">
+                  <span className="activity-left">
+                    <span className="activity-ico done">
+                      <StepIcon kind="check" />
+                    </span>
+                    <span className="activity-sentence">
+                      {firstObjective || "Answered directly without extra lookups"}
+                    </span>
+                  </span>
+                </div>
+              </li>
             )}
-            {working && status && (
-              <li className="trace-step trace-pending" data-depth={status.endsWith(" running…") ? 1 : 0}>
-                <Orb kind={liveOrb(steps, status)} size={14} className="trace-orb" />
-                <span className="trace-shimmer">{status}</span>
+
+            {working && (
+              <li className="activity-step">
+                <div className="activity-row static">
+                  <span className="activity-left">
+                    <Orb kind={liveOrb(steps, status)} size={14} className="trace-orb" />
+                    <span className="activity-sentence trace-shimmer">{liveLabel(steps, status)}</span>
+                  </span>
+                </div>
               </li>
             )}
           </ol>
@@ -90,113 +113,245 @@ export default function TurnTrace({
   );
 }
 
-// A decision: who made it, then where it led. Only the first one says what the
-// turn is after; later ones restate it, so they show just their next move.
-function DecisionRow({ step, first }: { step: DecisionStep; first: boolean }) {
-  const { objective, next_action, agent, calls, outcome } = step.decision;
-  return (
-    <li className="trace-step" data-depth={agent ? 1 : 0}>
-      <span className="trace-actor">
-        <span className={agent ? "trace-name mono" : "trace-name"}>{agent ?? "Orchestrator"}</span>
-        <span className="trace-time">{formatMs(step.latency_ms)}</span>
-      </span>
-      {first && objective && <span className="trace-text">{objective}</span>}
-      <span className="trace-arrow">
-        <span className="mono" aria-hidden="true">
-          →
-        </span>
-        {next_action === "ask_user" ? (
-          // The reply asks you (Bugs and Issues B8).
-          "asks you"
-        ) : next_action ? (
-          <>
-            asks <span className="trace-chip">{next_action}</span>
-          </>
-        ) : agent && calls?.length ? (
-          <>
-            calls{" "}
-            {calls.map((c, i) => (
-              <span key={i} className="trace-tag">
-                {c.name}
-              </span>
-            ))}
-          </>
-        ) : agent ? (
-          outcome === "not_found" ? "couldn't find it" : outcome === "partial" ? "reports back, in part" : "reports back"
-        ) : (
-          "answers"
-        )}
-      </span>
-    </li>
+function ToolActivityRow({ step }: { step: ToolStep }) {
+  const info = describeToolStep(step);
+  const detail = extractDetail(step);
+  const hasDetail = detail !== null;
+  const [expanded, setExpanded] = useState(
+    () => detail?.kind === "checks" && detail.items.some((c) => !c.ok),
   );
-}
 
-// A tool an agent ran, and what came back.
-function ToolRow({ step, depth }: { step: ToolStep; depth: number }) {
-  return (
-    <li className="trace-step" data-depth={depth}>
-      <span className="trace-tool">
-        <span className="trace-name mono">{step.agent}</span>
-        ran
-        <span className="trace-tag">{step.name}</span>
-        <span className="trace-time">{formatMs(step.latency_ms)}</span>
-      </span>
-      {step.ok ? (
-        step.result && <ResultItems result={step.result} />
-      ) : (
-        <span className="trace-items">
-          <span className="trace-item bad">
-            <span className="trace-dot" aria-hidden="true" />
-            <span className="trace-value">{step.error ?? "failed"}</span>
-          </span>
-        </span>
-      )}
-    </li>
-  );
-}
-
-// A result's `checks` (name → "ok" or a reason) get green and red dots, always
-// in view; the rest is what the tool returned, folded until opened: a file's
-// lines can run to hundreds. See ToolResult in app/tools/base.py.
-function ResultItems({ result }: { result: Record<string, unknown> }) {
-  const { checks, ...rest } = result;
-  const statuses = isStringMap(checks) ? Object.entries(checks) : [];
-  const facts = Object.entries(isStringMap(checks) ? rest : result).filter(([, v]) => v != null);
-  return (
+  const content = (
     <>
-      {statuses.length > 0 && (
-        <span className="trace-items">
-          {statuses.map(([name, status]) => (
-            <span key={name} className={`trace-item ${status === "ok" ? "good" : "bad"}`}>
-              <span className="trace-dot" aria-hidden="true" />
-              <span className="trace-key">{name}</span>
-              <span className="trace-value">{status}</span>
-            </span>
-          ))}
+      <span className="activity-left">
+        <span className={`activity-ico ${info.tone}`}>
+          <StepIcon kind={info.icon} />
         </span>
-      )}
-      {facts.length > 0 && (
-        <details className="trace-result">
-          <summary>result</summary>
-          <dl>
-            {facts.map(([name, value]) => (
-              <div key={name}>
-                <dt className="trace-key">{name}</dt>
-                <dd className="trace-value">
-                  {typeof value === "object" ? JSON.stringify(value, null, 2) : String(value)}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </details>
+        <span className="activity-sentence">
+          {info.lead}
+          {info.subject ? <> <em>{info.subject}</em></> : null}
+          {info.tail ? ` ${info.tail}` : null}
+        </span>
+      </span>
+      {info.outcome && (
+        <span className={`activity-outcome ${info.tone}`}>{info.outcome}</span>
       )}
     </>
   );
+
+  return (
+    <li className={`activity-step${expanded ? " expanded" : ""}`}>
+      {hasDetail ? (
+        <button
+          type="button"
+          className="activity-row"
+          data-toggle
+          aria-expanded={expanded}
+          onClick={() => setExpanded((e) => !e)}
+        >
+          {content}
+        </button>
+      ) : (
+        <div className="activity-row static">{content}</div>
+      )}
+
+      {expanded && detail && <StepDetailPanel detail={detail} />}
+    </li>
+  );
 }
 
-// Milliseconds since `running` turned on, ticking while it stays on.
-// Time since `startedAt` (when the job started), or since `running` turned on
-// when that isn't known.
+type StepDetail =
+  | { kind: "error"; message: string }
+  | { kind: "checks"; items: { name: string; label: string; ok: boolean }[] }
+  | { kind: "links"; items: { title: string; sub?: string }[]; more: number }
+  | { kind: "facts"; items: { label: string; value: string }[] };
+
+function extractDetail(step: ToolStep): StepDetail | null {
+  if (!step.ok) {
+    return { kind: "error", message: step.error ?? "Something went wrong while running this step." };
+  }
+  const result = step.result;
+  if (!result) return null;
+
+  // 1. Service health checks -> soft status pills
+  const checks = result.checks;
+  if (isStringMap(checks)) {
+    const items = Object.entries(checks).map(([name, status]) => ({
+      name,
+      ok: status === "ok",
+      label: status === "ok" ? `${friendlyName(name)} healthy` : `${friendlyName(name)} · ${status}`,
+    }));
+    if (items.length) return { kind: "checks", items };
+  }
+
+  // 2. Lists of titled results / threads / commits / tasks
+  const listKey = ["results", "items", "tasks", "created", "commits", "repos"].find((k) =>
+    Array.isArray(result[k]),
+  );
+  if (listKey) {
+    const raw = result[listKey] as unknown[];
+    const items: { title: string; sub?: string }[] = [];
+    for (const entry of raw.slice(0, 5)) {
+      if (!entry || typeof entry !== "object") continue;
+      const obj = entry as Record<string, unknown>;
+      const title =
+        firstString(obj, ["title", "name", "message", "path", "ref"]) ??
+        (typeof obj.url === "string" ? shortHost(obj.url) : undefined);
+      if (!title) continue;
+      const sub =
+        (typeof obj.url === "string" ? shortHost(obj.url) : undefined) ??
+        firstString(obj, ["project", "status", "subreddit", "author"]);
+      items.push({ title: truncate(title, 88), sub });
+    }
+    if (items.length) {
+      return { kind: "links", items, more: Math.max(0, raw.length - items.length) };
+    }
+  }
+
+  // 3. Compact human-readable facts fallback
+  const facts: { label: string; value: string }[] = [];
+  for (const [k, v] of Object.entries(result)) {
+    if (v == null || k === "ok" || k === "checks") continue;
+    if (typeof v === "string" && v.trim()) {
+      facts.push({ label: friendlyName(k), value: truncate(v.trim(), 220) });
+    } else if (typeof v === "number" || typeof v === "boolean") {
+      facts.push({ label: friendlyName(k), value: String(v) });
+    }
+    if (facts.length >= 4) break;
+  }
+  return facts.length ? { kind: "facts", items: facts } : null;
+}
+
+function StepDetailPanel({ detail }: { detail: StepDetail }) {
+  if (detail.kind === "error") {
+    return <div className="activity-note is-error">{detail.message}</div>;
+  }
+
+  if (detail.kind === "checks") {
+    return (
+      <div className="activity-note">
+        <div className="activity-pills">
+          {detail.items.map((item) => (
+            <span key={item.name} className={`activity-pill${item.ok ? "" : " down"}`}>
+              <span className="activity-pill-dot" aria-hidden="true" />
+              {item.label}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (detail.kind === "links") {
+    return (
+      <div className="activity-note">
+        <div className="activity-sources">
+          {detail.items.map((item, i) => (
+            <div key={i} className="activity-source-row">
+              <span className="activity-source-title">{item.title}</span>
+              {item.sub && <span className="activity-source-sub">{item.sub}</span>}
+            </div>
+          ))}
+          {detail.more > 0 && <div className="activity-source-more">+{detail.more} more</div>}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="activity-note">
+      <dl className="activity-facts">
+        {detail.items.map((f) => (
+          <div key={f.label}>
+            <dt>{f.label}</dt>
+            <dd>{f.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function StepIcon({ kind }: { kind: StepIconKind }) {
+  const common = {
+    width: 14,
+    height: 14,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 2,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+
+  switch (kind) {
+    case "search":
+      return (
+        <svg {...common}>
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-3.5-3.5" />
+        </svg>
+      );
+    case "video":
+      return (
+        <svg {...common}>
+          <polygon points="6 4 20 12 6 20 6 4" />
+        </svg>
+      );
+    case "globe":
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3.6 9h16.8M3.6 15h16.8M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18" />
+        </svg>
+      );
+    case "file":
+      return (
+        <svg {...common}>
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+        </svg>
+      );
+    case "git":
+      return (
+        <svg {...common}>
+          <circle cx="6" cy="6" r="2.5" />
+          <circle cx="18" cy="6" r="2.5" />
+          <circle cx="6" cy="18" r="2.5" />
+          <path d="M6 8.5v7M18 8.5c0 4-3 5.5-12 5.5" />
+        </svg>
+      );
+    case "pulse":
+      return (
+        <svg {...common}>
+          <polyline points="22 12 18 12 15 20 9 4 6 12 2 12" />
+        </svg>
+      );
+    case "task":
+      return (
+        <svg {...common}>
+          <rect x="4" y="4" width="16" height="16" rx="4" />
+          <path d="M9 12l2 2 4-4" />
+        </svg>
+      );
+    case "image":
+      return (
+        <svg {...common}>
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <circle cx="8.5" cy="9.5" r="1.5" />
+          <path d="M21 16l-5-5-6 6" />
+        </svg>
+      );
+    default:
+      return (
+        <svg {...common}>
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+      );
+  }
+}
+
 function useElapsed(running: boolean, startedAt?: number): number {
   const [start, setStart] = useState<number | null>(null);
   const [now, setNow] = useState(0);
@@ -215,8 +370,42 @@ function isTool(step: TurnStep): step is ToolStep {
   return step.kind === "tool";
 }
 
+function isDecision(step: TurnStep): step is DecisionStep {
+  return step.kind === "decision";
+}
+
 function isStringMap(value: unknown): value is Record<string, string> {
-  return typeof value === "object" && value !== null && Object.values(value).every((v) => typeof v === "string");
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((v) => typeof v === "string")
+  );
+}
+
+function firstString(obj: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const k of keys) {
+    const v = obj[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return undefined;
+}
+
+function shortHost(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+function friendlyName(key: string): string {
+  const spaced = key.replace(/[_-]+/g, " ");
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+function truncate(s: string, max: number): string {
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
 function formatMs(ms: number): string {
