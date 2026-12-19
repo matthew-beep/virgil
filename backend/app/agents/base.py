@@ -7,6 +7,7 @@ result before choosing the next. Both run tools the same way (_run_call).
 See docs/specs/"Agent Loop.md" §3 and docs/specs/agents/"GitHub Agent.md" §6.
 """
 
+import asyncio
 import json
 import re
 import time
@@ -196,31 +197,16 @@ async def _model_loop(
             steps,
         )
         # Its own turn goes back in first, so it sees what it asked for, then
-        # each result tagged with the call it answers.
+        # each result tagged with the call it answers, in the order it asked.
         messages.append(turn.message)
-        for n, model_call in enumerate(turn.calls):
+        outcomes: list[tuple[ToolCall, ToolResult]] = []
+        async for event in _run_step(agent, allowed, turn.calls, steps, outcomes):
+            yield event
+        for n, (model_call, (call, result)) in enumerate(zip(turn.calls, outcomes)):
             if n >= MAX_CALLS_PER_STEP:
-                # Every call needs an answer, so this one gets a refusal.
-                call = ToolCall(model_call.name)
-                result = ToolResult(
-                    ok=False, error=f"Not run: at most {MAX_CALLS_PER_STEP} tool calls per step. Ask again if you still need it."
-                )
-                result, event = await _record_call(agent, call, result, 0, steps)
-                yield event
+                # Refused, so not evidence, and it takes no room.
                 messages.append({"role": "tool", "tool_call_id": model_call.id, "content": json.dumps({"error": result.error})})
                 continue
-            try:
-                args = json.loads(model_call.arguments)
-                if not isinstance(args, dict):
-                    raise ValueError("not an object")
-            except ValueError:
-                call = ToolCall(model_call.name)
-                result = ToolResult(ok=False, error=f"The arguments weren't a JSON object: {model_call.arguments[:200]}")
-                result, event = await _record_call(agent, call, result, 0, steps)
-            else:
-                call = ToolCall(model_call.name, args)
-                result, event = await _run_call(agent, allowed, call, steps)
-            yield event
             results.append((call, result))
             content = json.dumps(result.content if result.ok else {"error": result.error}, default=str)
             if len(content) > room:
@@ -326,6 +312,76 @@ def split_outcome(text: str) -> tuple[str | None, str]:
         return None, text
     word = match.group(1).upper().replace(" ", "_")
     return {"ANSWERED": "answered", "PARTIAL": "partial", "NOT_FOUND": "not_found"}[word], text[match.end():]
+
+
+async def _run_step(
+    agent: Agent,
+    allowed: dict[str, Tool],
+    model_calls: list[llm.ModelCall],
+    steps: Steps,
+    outcomes: list[tuple[ToolCall, ToolResult]],
+) -> AsyncIterator[Event]:
+    """Run one step's tool calls, yielding each tool_call event as it finishes,
+    and fill `outcomes` with (call, result) in the order the model asked.
+
+    Calls past MAX_CALLS_PER_STEP and calls with arguments that aren't a JSON
+    object are answered first, without running anything. The rest run at the
+    same time, so a step takes as long as its slowest call, not the sum
+    (Agent Loop §3.2). If any of them is to a tool that changes something, the
+    whole step runs one call at a time instead: an update mustn't race the
+    create it depends on.
+    """
+    slots: list[tuple[ToolCall, ToolResult] | None] = [None] * len(model_calls)
+    to_run: dict[int, ToolCall] = {}
+    for n, model_call in enumerate(model_calls):
+        if n >= MAX_CALLS_PER_STEP:
+            # Every call needs an answer, so this one gets a refusal.
+            refused = ToolResult(
+                ok=False, error=f"Not run: at most {MAX_CALLS_PER_STEP} tool calls per step. Ask again if you still need it."
+            )
+            call = ToolCall(model_call.name)
+            result, event = await _record_call(agent, call, refused, 0, steps)
+            slots[n] = (call, result)
+            yield event
+            continue
+        try:
+            args = json.loads(model_call.arguments)
+            if not isinstance(args, dict):
+                raise ValueError("not an object")
+        except ValueError:
+            bad = ToolResult(ok=False, error=f"The arguments weren't a JSON object: {model_call.arguments[:200]}")
+            call = ToolCall(model_call.name)
+            result, event = await _record_call(agent, call, bad, 0, steps)
+            slots[n] = (call, result)
+            yield event
+        else:
+            to_run[n] = ToolCall(model_call.name, args)
+
+    writes = any(allowed[c.name].mutating for c in to_run.values() if c.name in allowed)
+    if writes or len(to_run) < 2:
+        for n, call in to_run.items():
+            result, event = await _run_call(agent, allowed, call, steps)
+            slots[n] = (call, result)
+            yield event
+    else:
+        # Plain tasks rather than a TaskGroup: a TaskGroup cancels its parent
+        # task when a child fails, and this generator's task may be paused at
+        # a yield, in its caller's code. run_tool never raises, so one failing
+        # tool can't stop the others.
+        tasks = {asyncio.create_task(_run_call(agent, allowed, call, steps)): n for n, call in to_run.items()}
+        try:
+            async for task in asyncio.as_completed(tasks):
+                result, event = task.result()
+                n = tasks[task]
+                slots[n] = (to_run[n], result)
+                yield event
+        finally:
+            # Stopped, cancelled or closed part way: leave nothing running.
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    outcomes.extend(slot for slot in slots if slot is not None)
 
 
 def _unfinished(agent: Agent, results: list[tuple[ToolCall, ToolResult]], why: str) -> Findings:
