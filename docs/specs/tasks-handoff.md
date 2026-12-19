@@ -67,7 +67,7 @@ New tables only. Nothing existing changes until slice 3.
 |---|---|
 | `projects` | `id`, `user_id`, `name` (unique per user, ignoring case; some names are refused, below), `archived_at`, `created_at` |
 | `tasks` | `id`, `user_id`, `number` (identity, unique), `project_id` (nullable), `parent_id` (nullable), `title`, `notes` (markdown), `status`, `position`, `spec_path`, `spec_section`, `external_ref`, `created_at`, `updated_at`, `done_at` |
-| `task_changes` | `id`, `user_id`, `task_id` (on delete cascade), `source` (`mcp` / `web` / `script`), `before`, `after` (JSONB, changed fields only), `at` |
+| `task_changes` | `id`, `user_id`, `task_id` (on delete cascade), `source` (`mcp` / `web` / `script`; `agent` added for [Tasks Agent](agents/Tasks%20Agent.md)), `before`, `after` (JSONB, changed fields only), `at` |
 
 **Rules**
 
@@ -122,7 +122,7 @@ In `app/tools/tasks.py`, over functions in `app/tasks.py` that the web endpoints
 - **Writes are an explicit list.** `MCP_WRITE_TOOLS = {"create_tasks", "update_task"}`, and the server refuses to start if any other mutating tool is listed.
 - **The client is told the truth**: write tools have `read_only_hint` false, so Claude Code can ask before a call.
 - **That prompt is the confirm gate.** Keep Claude Code asking before each task write; don't allowlist `create_tasks` or `update_task`. There's no preview-then-confirm step in Virgil: the same Claude would send both calls, so it would only confirm itself.
-- **Virgil's own agents never get the write tools.** A test checks it.
+- **Of Virgil's own agents, only `tasks_agent` gets the write tools** (changed Dec 18, 2026), under the limits in [Tasks Agent](agents/Tasks%20Agent.md) §5. A test checks that no other agent does.
 - **Task text is data, not instructions.** It's read back into later sessions, so the tool descriptions say so.
 
 ### Build order

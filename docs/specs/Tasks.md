@@ -132,7 +132,9 @@ Status has one home. Once an item is a task, its checkbox or status leaves the d
 **`tasks_agent`**, a model-loop agent with its own spec under [agents/](agents/README.md) when Phase D starts.
 
 - **Read tools**: tasks by day, project or tag; time by task, project and range.
-- **Write tools**: create, plan, reschedule, complete. How these are allowed before Phase 4's approval exists is open (§9). A1's MCP exception doesn't cover them: it's for Claude Code, not Virgil's agents.
+- **Write tools**: create, plan, reschedule, complete. Before Phase 4's approval exists, they're allowed under the rules in [Tasks Agent](agents/Tasks%20Agent.md) §5 (decided Dec 18, 2026): only in a chat turn the user started, and never after another tool in the same turn.
+
+**A first `tasks_agent` comes before Phase D** ([Tasks Agent](agents/Tasks%20Agent.md)): the four A1 tools, so chat can read and change the list now. Phase D grows it with day planning and time.
 - **Suggestions**: the card on Today. A suggestion names what it would change and offers it ("Move them" / "Not now"); accepting is the user's action, not the agent's.
 
 **Errands** ([Errands](Errands.md)) that use it:
@@ -168,7 +170,7 @@ A1 is next, decided Dec 14, 2026, on its own branch, `feat/tasks`, from whicheve
 
 - [x] **When to start**: A1 now (Dec 14, 2026). A2 onward: still open
 - [x] **Claude Code's writes before approval**: allowed for the task tools only (Dec 14, 2026; MCP Server §5)
-- [ ] **Virgil's agents' writes before approval**: allow them only when asked directly in chat ("add X to today") with errands read-only (leaning), or wait for Phase 4
+- [x] **Virgil's agents' writes before approval**: allowed when asked directly in chat, with errands and `ask_virgil` read-only, and never after outside text in the same turn (Dec 18, 2026; [Tasks Agent](agents/Tasks%20Agent.md) §5)
 - [ ] **Online-only** acceptable, with no offline or phone app
 - [ ] **Import from Super Productivity**: is there real SP data worth importing
 - [ ] **Which features matter most**, to order A2–C: tasks, time tracking, timeboxing, Pomodoro

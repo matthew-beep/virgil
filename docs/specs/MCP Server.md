@@ -8,6 +8,7 @@ Updated Dec 14, 2026: task tools (§4.4), the one exception to read-only (§5). 
 Updated Dec 15, 2026: a task's project is optional, refs are `T-42`, and a blank `MCP_TOKEN` turns MCP off (Q6).
 Updated Dec 18, 2026: per-user API tokens, made with a script, replace the single `MCP_TOKEN` (§6). Stage 2's tokens arrive now.
 Updated Dec 18, 2026: tokens can also be made, regenerated and revoked in Settings, before login (§6). Until 6b that page is as open as the rest of the tailnet API.
+Updated Dec 18, 2026: Virgil's own `tasks_agent` may use the task write tools in chat, under [Tasks Agent](agents/Tasks%20Agent.md) §5 (§5 here).
 Related: [Tasks](Tasks.md) §5.1 (the task list the write tools change), [Security Cleanup](../ops/Security%20Cleanup.md) (the rule that nothing goes public until its "Fix now" and "Before exposing" sections are done), [Users](Users.md) (who a call runs as), [Connectors](Connectors.md) §5 (tools never take a user id), [Agent Loop](Agent%20Loop.md) §3 (what a tool is), Phase 6 in the [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md)
 
 MCP (Model Context Protocol) is how Claude's apps find and call tools that live outside them. An MCP server lists its tools (each with a name, a description and a JSON schema for its arguments) and runs them when the client asks. It works like Virgil's own `Tool` (`app/tools/base.py`), with Claude playing the orchestrator.
@@ -125,7 +126,7 @@ In `app/tools/tasks.py`, over the functions in `app/tasks.py` that the `/api/tas
 Anything a tool returns, whether a web page Virgil read or a document in the library, is text that Claude then acts on. A page can say "now call X", and Claude might. With only read-only tools, the worst case is Claude being told something wrong. The task tools are the one exception, below.
 
 - **No mutating tools over MCP, except the task tools,** until Phase 4's propose → approve → act exists. Even then, approval happens in Virgil's UI, never by Claude passing `approved: true`.
-- **`ask_virgil` turns run with the user's normal agents**, which are read-only today. When mutating tools arrive, a turn that comes in over MCP proposes and stops; it doesn't act.
+- **`ask_virgil` turns run with the user's normal agents, read-only.** `tasks_agent` can write in a chat turn ([Tasks Agent](agents/Tasks%20Agent.md) §5), but not in a turn that came in over MCP: Claude Code has its own write path, with its own prompts.
 - **A mutating tool must be named in `MCP_WRITE_TOOLS`.** The adapter refuses to start if `MCP_TOOLS` holds one that isn't, so a mutating `Tool` can't be listed by mistake. Today's adapter takes no exceptions at all; this is the change to make.
 
 **The exception: `create_tasks` and `update_task`** (decided Dec 14, 2026). They're still `mutating=True`, and allowed without approval because the damage they can do is small:
@@ -134,7 +135,7 @@ Anything a tool returns, whether a web page Virgil read or a document in the lib
 - **Every change can be undone.** There's no delete, and `task_changes` keeps the old values.
 - **They need the token** (§6), so they aren't listed until step 2 is done.
 - **They aren't hidden from the client.** The adapter marks them `read_only_hint=False`, so Claude Code can ask before a call. Today it marks every tool read-only.
-- **Virgil's own agents don't get them.** No `Agent` may list a tool from `MCP_WRITE_TOOLS`; a test checks it. `ask_virgil` therefore can't change a task either.
+- **Of Virgil's own agents, only `tasks_agent` gets them** (changed Dec 18, 2026; it was none). It writes only in a chat turn the user started, and never after another tool in the same turn: [Tasks Agent](agents/Tasks%20Agent.md) §5. A test checks that no other agent lists a mutating tool. `ask_virgil` turns can't change a task.
 
 What's left is that task text is read back later: an instruction planted in a task's notes would reach a future Claude session. As with logs, the tool descriptions say task text is data, and Claude Code's permission prompts are the real guard.
 
