@@ -276,12 +276,25 @@ The searches (`reddit_search`, `youtube_search`, `tiktok_search`) and the commen
 
 **Citations.** Each reader cites the thread or video: its result's top-level `url`, `title` and `date`. TikTok has no titles, so the caption's first line stands in, or "TikTok by @handle".
 
+### 7. yt-dlp for YouTube
+
+`youtube_video` reads with yt-dlp first (`app/tools/sources/ytdlp.py`), run on Virgil's own machine: free, and about 2 s a video against Monid's 9–11 s. Monid stays as the fallback. A spike on Dec 19 read six videos from a real trace this way, with no bot checks.
+
+- **One extraction, both items.** yt-dlp's info gives the video's details (title, channel, views, likes, comment count, duration, upload time, full description, language), and one caption track is a plain download in `json3` (timed segments). Two cache rows under `provider = "ytdlp"`: `video` (7 days) and `transcript` (30 days), with the same `resource_key`s as Monid's copies. Only the fields the adapter reads are cached, not yt-dlp's whole info (formats, caption URLs).
+- **Which captions.** English when there's any (manual, then the automatic original, then automatic), else the video's own language. English on a video in another language is YouTube's machine translation: the transcript carries `translated_from`, the tool result says names and numbers may be off, and `web_search_agent` is told to treat them as approximate. (The spike's Japanese video came back in English, with "HALI2" turned into "All-Pro Nitro 2".)
+- **Order.** Cache, then yt-dlp, then Monid only when yt-dlp fails (an error, a bot check, a timeout of 30 s) or the link gave no id. When yt-dlp says a video is missing or has no captions, Monid isn't asked: its copy comes from the same captions.
+- **Safety.** yt-dlp reads 1,000+ sites, so it only gets a `youtube.com/watch?v=<id>` address built from a parsed id, with only its YouTube extractor allowed, no config files, cookies or cache directory. One extraction at a time, so YouTube never sees a burst.
+- **No JavaScript runtime.** Without one, yt-dlp warns that video formats may be missing; Virgil never downloads video, so that warning is dropped. With node it wanted to download a challenge solver from GitHub and still failed.
+- **Ledger.** Each extraction writes one `provider_calls` row (`provider = "ytdlp"`, cost 0, cache hits too), so a run of bot checks (`blocked`) shows in the Monitor. The budget gate counts only Monid.
+- **Off switch.** `YTDLP_ENABLED=false` sends YouTube straight to Monid, for when YouTube is blocking the address.
+- **Version.** Pinned (`yt-dlp==2026.12.12`). YouTube changes often; when reads start failing, upgrade this first. The Monid fallback covers the gap.
+
 ## Non-goals
 
 These are deliberately left for later handoffs:
 
 - The research planner, claim extraction, aggregation and the comparison page. How much to fetch per run, and when to stop, is the planner's call, with guardrails in its prompt or loop, not in the source layer. Extraction also judges sponsorship per claim: whether the source has a financial tie to that product (affiliate links, discount codes, free product, a sponsor read). A keyword check can't tell an unrelated ad from a conflict of interest, so the source layer doesn't flag it.
-- yt-dlp captions and local Whisper transcription. The tool interface should let a YouTube or TikTok transcript come from a local source later without callers changing.
+- Local Whisper transcription, for videos without captions, and TikTok through yt-dlp. (yt-dlp captions for YouTube are §7.)
 - SearXNG discovery and Crawl4AI articles, which already exist
 - Runtime `discover` calls or letting the agent pick Monid endpoints itself
 - Any paid Monid endpoint, paid budget UI, or wallet top-up
@@ -318,7 +331,6 @@ Tests follow the repo's TDD approach: pure logic is tested directly, and the net
 - Should SourceItems be persisted in their own table now, or only once extraction exists? The default is a model only, no table.
 - Where should job context come from when a tool runs outside a job, such as in a plain chat turn? The default is `job_id = null` and the tag `chat`.
 - **Reader tool.** A tool that reads long content (a long transcript, a big thread) against a question with the local model, in chunks, and returns the relevant quotes instead of every part. It would save the agent's result budget and steps. Costs: llama-server has one slot (`-np 1`), so each chunk queues behind the agent's own calls, and a summary loses detail the agent might have wanted. It overlaps with claim extraction, so it belongs with that work; it would be a tool, not a nested agent.
-- **yt-dlp for YouTube.** The next piece: yt-dlp captions (`json3`, pinned version) as the main source for `youtube_video`'s transcript, Monid as the fallback. Cached under `provider = "ytdlp"`, found across providers by `resource_key`, with no gate or ledger row since it costs nothing.
 
 ## Claude Code prompt
 

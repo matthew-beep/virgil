@@ -14,7 +14,7 @@ import pytest
 from app.agents.base import MAX_RESULT_CHARS
 from app.agents.web import INSTRUCTIONS, web_search_agent
 from app.tools import TOOLS, run_tool
-from app.tools.sources import fetch, reddit, tiktok, youtube
+from app.tools.sources import fetch, reddit, tiktok, youtube, ytdlp
 from app.tools.sources.adapters import MONID_ADAPTERS
 from app.tools.sources.monid import MonidUnavailable
 
@@ -70,6 +70,40 @@ class FakeFetch:
 
 
 REFUSED = fetch.Refused(limit="monid_hourly", resets_at=LIFTS)
+
+
+class FakeYtdlp:
+    """ytdlp.read: by default yt-dlp fails, so youtube_video goes on to Monid."""
+
+    def __init__(self, monkeypatch, outcome=None):
+        self.outcome = outcome if outcome is not None else ytdlp.YtdlpError("unavailable")
+        self.calls: list[str] = []
+        monkeypatch.setattr(ytdlp, "read", self)
+
+    async def __call__(self, video_id):
+        self.calls.append(video_id)
+        if isinstance(self.outcome, Exception):
+            raise self.outcome
+        return self.outcome
+
+
+@pytest.fixture(autouse=True)
+def ytdlp_fails(monkeypatch):
+    """No test runs yt-dlp; the Monid tests below see it fail first."""
+    return FakeYtdlp(monkeypatch)
+
+
+def ytdlp_read(*, transcript_text=None, translated_from=None, video=True, cached=False):
+    """A ytdlp.Read built from the yt-dlp fixtures."""
+    yfix = Path(__file__).parent / "fixtures" / "ytdlp"
+    info = json.loads((yfix / "info.json").read_text())
+    caps = json.loads((yfix / "captions.json3").read_text())
+    [v] = ytdlp.adapt_video(ytdlp.trim_info(info), run_id=None, fetched_at=FETCHED)
+    out = ytdlp.transcript_output(v.id, ytdlp.Track("en-orig", "https://x", translated_from), "en", caps)
+    if transcript_text is not None:
+        out["segments"] = [{"startMs": 0, "durationMs": 1, "text": transcript_text}]
+    [t] = ytdlp.adapt_transcript(out, run_id=None, fetched_at=FETCHED)
+    return ytdlp.Read(v if video else None, t, cached)
 
 
 # ---------------------------------------------------------------- IDs from links
@@ -348,6 +382,79 @@ def test_youtube_video_on_a_missing_video_fails(monkeypatch):
     FakeFetch(monkeypatch, youtube_video=None)
     result = run(run_tool(TOOLS["youtube_video"], {"video": "AAAAAAAAAAA"}))
     assert not result.ok and "No YouTube video" in result.error
+
+
+# ---------------------------------------------------------------- youtube_video through yt-dlp
+
+
+def test_youtube_video_reads_with_ytdlp_first_and_spends_no_monid(monkeypatch):
+    FakeYtdlp(monkeypatch, ytdlp_read())
+    fake = FakeFetch(monkeypatch)
+    out = run(youtube.youtube_video("https://youtu.be/0Zt3LLgq_2Y"))
+    assert fake.calls == []
+    assert out["provider"] == "ytdlp"
+    assert out["url"] == "https://www.youtube.com/watch?v=0Zt3LLgq_2Y"
+    assert out["title"] == "Top 10 Best Basketball Shoes of 2026" and out["channel"] == "user2"
+    assert out["date"] == "2026-12-05" and out["duration_seconds"] == 769
+    assert out["transcript"].startswith("If you think the best basketball shoe")
+    assert out["description"].startswith("Number 10.")
+    assert TOOLS["youtube_video"].citation(out)["url"] == out["url"]
+
+
+def test_ytdlp_gets_the_parsed_id(monkeypatch):
+    fake = FakeYtdlp(monkeypatch, ytdlp_read())
+    FakeFetch(monkeypatch)
+    run(youtube.youtube_video("https://www.youtube.com/watch?v=0Zt3LLgq_2Y&t=30s"))
+    assert fake.calls == ["0Zt3LLgq_2Y"]
+
+
+def test_a_link_that_doesnt_parse_skips_ytdlp(monkeypatch):
+    fake = FakeYtdlp(monkeypatch, ytdlp_read())
+    monid = FakeFetch(monkeypatch)
+    run(youtube.youtube_video("https://www.youtube.com/@somechannel/featured"))
+    assert fake.calls == [] and monid.calls
+
+
+@pytest.mark.parametrize("kind", ["error", "blocked"])
+def test_when_ytdlp_fails_monid_answers(monkeypatch, kind):
+    FakeYtdlp(monkeypatch, ytdlp.YtdlpError("nope", kind=kind))
+    fake = FakeFetch(monkeypatch)
+    out = run(youtube.youtube_video("IHByjDc0Qos"))
+    assert out["provider"] == "monid" and len(fake.calls) == 2
+
+
+def test_a_video_ytdlp_says_is_missing_fails_without_monid(monkeypatch):
+    FakeYtdlp(monkeypatch, ytdlp_read(video=False))
+    fake = FakeFetch(monkeypatch)
+    result = run(run_tool(TOOLS["youtube_video"], {"video": "AAAAAAAAAAA"}))
+    assert not result.ok and "No YouTube video" in result.error
+    assert fake.calls == []
+
+
+def test_no_captions_from_ytdlp_doesnt_ask_monid(monkeypatch):
+    read = ytdlp_read()
+    FakeYtdlp(monkeypatch, ytdlp.Read(read.video, None, False))
+    fake = FakeFetch(monkeypatch)
+    out = run(youtube.youtube_video("0Zt3LLgq_2Y"))
+    assert out["transcript"] is None and "captions" in out["note"] and fake.calls == []
+
+
+def test_a_translated_transcript_is_marked(monkeypatch):
+    FakeYtdlp(monkeypatch, ytdlp_read(translated_from="ja"))
+    FakeFetch(monkeypatch)
+    out = run(youtube.youtube_video("0Zt3LLgq_2Y"))
+    assert out["translated_from"] == "ja"
+    assert "machine translation" in out["translation_note"]
+
+
+def test_a_long_ytdlp_transcript_comes_in_parts(monkeypatch):
+    FakeYtdlp(monkeypatch, ytdlp_read(transcript_text=" ".join(f"sentence {i} about shoes." for i in range(2000))))
+    FakeFetch(monkeypatch)
+    first = run(youtube.youtube_video("0Zt3LLgq_2Y"))
+    assert size({"cite_as": 1, **first}) <= MAX_RESULT_CHARS and "more" in first
+    start = int(first["more"].rsplit("start=", 1)[1])
+    nxt = run(youtube.youtube_video("0Zt3LLgq_2Y", start=start))
+    assert nxt["start"] == start and "description" not in nxt and nxt["provider"] == "ytdlp"
 
 
 # ---------------------------------------------------------------- tiktok_video

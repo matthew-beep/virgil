@@ -111,6 +111,9 @@ class Transcript(SourceItem):
     # The video it's of. Its own `id` is the video's id too.
     parent_id: str
     language: str | None = None
+    # The video's own language when this is a translation of its words (an
+    # English track on a Japanese video): names and numbers may be off.
+    translated_from: str | None = None
     segments: list[Segment] = []
 
 

@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     # these leave headroom.
     monid_free_per_hour: int = 45
     monid_free_per_day: int = 190
+    # YouTube through yt-dlp, run here, before Monid. Off: straight to Monid
+    # (for when YouTube is blocking this address).
+    ytdlp_enabled: bool = True
 
     # Stand-in for real auth until Phase 6: every request is treated as this
     # user. Must match a row created with `python -m app.scripts.create_user`.
