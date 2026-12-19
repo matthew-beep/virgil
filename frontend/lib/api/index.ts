@@ -27,6 +27,7 @@ export {
   type PlaygroundStepEvent,
 } from "./playground";
 export { getHealth, getModel } from "./system";
+export { createApiToken, listApiTokens, revokeApiToken } from "./tokens";
 
 import type { components } from "./types";
 
@@ -59,3 +60,5 @@ export type Stage = Schemas["Stage"];
 export type StageItem = Schemas["StageItem"];
 export type TurnStage = Schemas["TurnStage"];
 export type Agent = Schemas["AgentOut"];
+export type ApiToken = Schemas["ApiTokenOut"];
+export type ApiTokenCreated = Schemas["ApiTokenCreated"];

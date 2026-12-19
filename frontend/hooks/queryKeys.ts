@@ -11,4 +11,5 @@ export const queryKeys = {
   // Home's issues box: warnings and errors since a time.
   issues: (since: string) => ["events", "issues", since] as const,
   timeline: (jobId: string) => ["turns", jobId, "timeline"] as const,
+  apiTokens: ["apiTokens"] as const,
 };

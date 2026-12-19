@@ -6,7 +6,8 @@ Status: step 1 built Dec 1, 2026 (§9): `app/mcp/`, serving `get_service_health`
 Updated Nov 30, 2026: tools are defined once as Virgil `Tool`s and shared with the agents (§4.1); the log tools from the [Observability Agent](agents/Observability%20Agent.md) are exposed here too (§4.3).
 Updated Dec 14, 2026: task tools (§4.4), the one exception to read-only (§5). Not built.
 Updated Dec 15, 2026: a task's project is optional, refs are `T-42`, and a blank `MCP_TOKEN` turns MCP off (Q6).
-Updated Dec 18, 2026: per-user API tokens, made with a script, replace the single `MCP_TOKEN` (§6). Stage 2's tokens arrive now; only the Settings page for them waits for login.
+Updated Dec 18, 2026: per-user API tokens, made with a script, replace the single `MCP_TOKEN` (§6). Stage 2's tokens arrive now.
+Updated Dec 18, 2026: tokens can also be made, regenerated and revoked in Settings, before login (§6). Until 6b that page is as open as the rest of the tailnet API.
 Related: [Tasks](Tasks.md) §5.1 (the task list the write tools change), [Security Cleanup](../ops/Security%20Cleanup.md) (the rule that nothing goes public until its "Fix now" and "Before exposing" sections are done), [Users](Users.md) (who a call runs as), [Connectors](Connectors.md) §5 (tools never take a user id), [Agent Loop](Agent%20Loop.md) §3 (what a tool is), Phase 6 in the [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md)
 
 MCP (Model Context Protocol) is how Claude's apps find and call tools that live outside them. An MCP server lists its tools (each with a name, a description and a JSON schema for its arguments) and runs them when the client asks. It works like Virgil's own `Tool` (`app/tools/base.py`), with Claude playing the orchestrator.
@@ -146,11 +147,13 @@ A new write tool needs its own decision here. This exception isn't a precedent f
 | Stage | Who a call runs as | How |
 |---|---|---|
 | Now (decided Dec 18, 2026) | The user who owns the token | `Authorization: Bearer <token>`. `McpAuth` hashes it, finds its row in `api_tokens`, and sets that user. Missing, unknown or revoked is 401 |
-| After login (6b) | The same | Tokens can also be made and revoked in Settings |
+| After login (6b) | The same | The Settings page's tokens are the logged-in user's, not the dev user's |
 
 **Tokens** live in `api_tokens`: `id`, `user_id`, `name` ("MacBook Claude Code"), `prefix` (`vgl_3f9c2a71`, to tell them apart), `token_hash` (SHA-256 of the whole token, unique), `created_at`, `last_used_at` (updated at most once a minute), `revoked_at`. The token itself is `vgl_` plus 32 random bytes, shown once when it's made and never stored. A plain SHA-256 is enough because the token is long and random: nothing can be guessed back from the hash.
 
-**Made and revoked with a script**, like users: `python -m app.scripts.api_tokens create <username> "<name>"`, `list <username>`, `revoke <prefix>`. With no tokens, every call is 401, so there's no setting to forget and no "off" switch (Q6).
+**Made and revoked with a script**, like users: `python -m app.scripts.api_tokens create <username> "<name>"`, `rotate <username> "<name>"` (revokes that user's active tokens with the name, then makes a new one), `list <username>`, `revoke <prefix>`. With no tokens, every call is 401, so there's no setting to forget and no "off" switch (Q6).
+
+**And in Settings** (decided Dec 18, 2026, ahead of login), through `/api/tokens` (`app/api/tokens.py`): `GET` lists the current user's active tokens, `POST {name}` makes one and returns it this once (replacing any active token with that name, so Regenerate is the same call), `DELETE /{id}` revokes one of the user's own. The page shows the new token once with a Copy button. **Until login (6b) this weakens the token:** the current user is the dev user, so anything on the tailnet that can reach `/api/mcp` can also reach `/api/tokens` and make a token first. What's kept is revocation, names and `last_used_at`, and keeping out clients that don't know to do that. Accepted because the tailnet is the boundary for the rest of the API anyway; 6b closes it.
 
 **Why a token at all while it's tailnet-only?** `/api/chat` is open to the tailnet already, so for the read tools this protects nothing new today. The task tools (§4.4) are different: without a token, anything that can reach the port could change the list. It also costs a few lines, keeps tokens out of URLs from the start, and means Phase 6 only changes where tokens come from.
 
@@ -174,7 +177,7 @@ Each call records `mcp.call` with the tool name, `status` (`ok` or the error), `
 | # | Stage | Reachable by | Needs |
 |---|---|---|---|
 | 1 | Tailnet, dev user, no token | Claude Code and Desktop on tailnet machines | Built Dec 1 |
-| 2 | Tailnet, per-user tokens | Same, as each household member | Tokens: now, by script (§6). Settings page: Phase 6b. Members: [Users](Users.md) roles |
+| 2 | Tailnet, per-user tokens | Same, as each household member | Tokens: now, by script or Settings (§6); Settings is tailnet-open until 6b. Members: [Users](Users.md) roles |
 | 3 | Public | claude.ai, mobile, the API | Everything below |
 
 **Stage 3 is the security buildout**, and it isn't scheduled. Before it:

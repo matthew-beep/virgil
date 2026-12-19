@@ -384,3 +384,30 @@ class AgentOut(BaseModel):
     kind: Literal["fixed", "model_loop"]
     max_steps: int
     tools: list[AgentToolOut]
+
+
+class ApiTokenOut(BaseModel):
+    """One API token, without the token itself (only its hash is stored).
+    See docs/specs/"MCP Server.md" §6."""
+
+    id: UUID
+    name: str
+    # Its first characters ("vgl_3f9c2a71"), to tell tokens apart.
+    prefix: str
+    created_at: datetime
+    last_used_at: datetime | None
+    revoked_at: datetime | None
+
+
+class ApiTokenCreate(BaseModel):
+    """POST /api/tokens. Replaces the user's active tokens with this name."""
+
+    name: str = Field(min_length=1, max_length=100)
+
+
+class ApiTokenCreated(ApiTokenOut):
+    """The new token, shown this once."""
+
+    token: str
+    # How many active tokens with this name it replaced (revoked).
+    replaced: int

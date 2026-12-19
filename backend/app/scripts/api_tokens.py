@@ -1,12 +1,15 @@
 """Make, list and revoke API tokens. Run from backend/ with the venv active:
 
     python -m app.scripts.api_tokens create matthew "MacBook Claude Code"
+    python -m app.scripts.api_tokens rotate matthew "MacBook Claude Code"
     python -m app.scripts.api_tokens list matthew
     python -m app.scripts.api_tokens revoke vgl_3f9c2a71
 
 `create` prints the token once; copy it straight into Claude Code. Only its
-hash is stored, so it can't be shown again: make a new one if it's lost, and
-revoke the old one. See docs/specs/"MCP Server.md" §6.
+hash is stored, so it can't be shown again: if it's lost, `rotate` revokes the
+user's active tokens with that name and makes a new one (the same as
+Regenerate on the Settings page; it also works when there's none yet).
+See docs/specs/"MCP Server.md" §6.
 """
 
 import argparse
@@ -22,13 +25,16 @@ def _when(value) -> str:
 
 async def run(args: argparse.Namespace) -> None:
     sessions = db.get_sessionmaker()
-    if args.command == "create":
-        token, row = await api_tokens.create_token(sessions, args.username, args.name)
+    if args.command in ("create", "rotate"):
+        user_id = await api_tokens.user_id_for(sessions, args.username)
+        token, row = await api_tokens.create_token(sessions, user_id, args.name, replace=args.command == "rotate")
+        if row["replaced"]:
+            print(f"Revoked {row['replaced']} active token(s) called {row['name']!r}.")
         print(f"Created {row['prefix']} ({row['name']}) for {args.username}.")
         print("The token, shown this once:")
         print(token)
     elif args.command == "list":
-        rows = await api_tokens.list_tokens(sessions, args.username)
+        rows = await api_tokens.list_tokens(sessions, await api_tokens.user_id_for(sessions, args.username))
         if not rows:
             print(f"{args.username} has no tokens.")
         for r in rows:
@@ -45,6 +51,9 @@ def main() -> None:
     create = commands.add_parser("create", help="make a token for a user")
     create.add_argument("username")
     create.add_argument("name", help='what it\'s for, e.g. "MacBook Claude Code"')
+    rotate = commands.add_parser("rotate", help="revoke a user's tokens with this name and make a new one")
+    rotate.add_argument("username")
+    rotate.add_argument("name", help='what it\'s for, e.g. "MacBook Claude Code"')
     listing = commands.add_parser("list", help="a user's tokens")
     listing.add_argument("username")
     revoke = commands.add_parser("revoke", help="switch a token off")

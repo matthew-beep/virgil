@@ -94,7 +94,7 @@ New tables only. Nothing existing changes until slice 3.
 A table, a script and `McpAuth`, a small ASGI layer around the MCP route ([MCP Server](MCP%20Server.md) §3, §6, which has the details):
 
 - **`api_tokens`**: `id`, `user_id`, `name`, `prefix`, `token_hash` (SHA-256, unique), `created_at`, `last_used_at`, `revoked_at`. The token is never stored.
-- **`python -m app.scripts.api_tokens create <username> "<name>"`** prints a new `vgl_...` token once. `list` and `revoke <prefix>` do the rest.
+- **`python -m app.scripts.api_tokens create <username> "<name>"`** prints a new `vgl_...` token once. `rotate` swaps one for a new one with the same name; `list` and `revoke <prefix>` do the rest. Settings → API tokens does the same for the current user (MCP Server.md §6).
 - **`McpAuth`** reads `Authorization: Bearer <token>`, hashes it and looks it up. Missing, unknown or revoked is 401. Otherwise it sets `request_context.user_id` to the token's user, and `last_used_at` at most once a minute. A test must confirm that a tool sees the user, since the MCP SDK runs each call in its own task.
 - Records `mcp.call` (tool, status, time, client) and `mcp.rejected`, never the arguments or the token.
 

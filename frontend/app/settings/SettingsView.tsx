@@ -13,6 +13,8 @@ import Rise from "@/components/ui/Rise";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import Switch from "@/components/ui/Switch";
 
+import ApiTokens from "./ApiTokens";
+
 const THEMES: { value: ThemeChoice; label: string }[] = [
   { value: "dark", label: "Dark" },
   { value: "light", label: "Light" },
@@ -128,6 +130,8 @@ export default function SettingsView() {
           </Row>
         </Card>
       </section>
+
+      <ApiTokens />
     </div>
   );
 }

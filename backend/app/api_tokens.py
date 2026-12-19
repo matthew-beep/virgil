@@ -3,8 +3,8 @@
 See docs/specs/"MCP Server.md" §6. A token is `vgl_` plus 32 random bytes,
 shown once when it's made. Only its SHA-256 is stored, with its first
 characters as `prefix` so tokens can be told apart. Tokens are made, listed and
-revoked from the command line (app/scripts/api_tokens.py); a Settings page
-comes with login.
+revoked from the command line (app/scripts/api_tokens.py) and from the Settings
+page (app/api/tokens.py).
 """
 
 import hashlib
@@ -38,46 +38,77 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-async def _user_id(s: AsyncSession, username: str) -> uuid.UUID:
-    user_id = await s.scalar(select(User.id).where(User.username == username))
+async def user_id_for(sessions: Sessions, username: str) -> uuid.UUID:
+    """The id of the user called `username`, for the script, which names users."""
+    async with sessions() as s:
+        user_id = await s.scalar(select(User.id).where(User.username == username))
     if user_id is None:
         raise TokenError(f"No user called {username!r}.")
     return user_id
 
 
-async def create_token(sessions: Sessions, username: str, name: str) -> tuple[str, dict]:
-    """A new token for `username`. Returns the token, which is never shown again, and its row."""
+def _out(row: ApiToken) -> dict:
+    return {
+        "id": row.id,
+        "prefix": row.prefix,
+        "name": row.name,
+        "created_at": row.created_at,
+        "last_used_at": row.last_used_at,
+        "revoked_at": row.revoked_at,
+    }
+
+
+async def create_token(sessions: Sessions, user_id: uuid.UUID, name: str, *, replace: bool = False) -> tuple[str, dict]:
+    """A new token for the user. Returns the token, which is never shown again, and its row.
+
+    With `replace`, the user's active tokens with the same name are revoked in
+    the same transaction: running it again for "MacBook Claude Code" swaps that
+    token for a new one instead of adding a second. The row's `replaced` says
+    how many were revoked.
+    """
     name = " ".join((name or "").split())
     if not name:
         raise TokenError('Give the token a name, such as "MacBook Claude Code".')
     token = new_token()
     async with sessions() as s, s.begin():
-        row = ApiToken(
-            user_id=await _user_id(s, username),
-            name=name,
-            prefix=token[:PREFIX_LENGTH],
-            token_hash=hash_token(token),
-        )
+        replaced = 0
+        if replace:
+            result = await s.execute(
+                update(ApiToken)
+                .where(ApiToken.user_id == user_id, ApiToken.name == name, ApiToken.revoked_at.is_(None))
+                .values(revoked_at=func.now())
+            )
+            replaced = result.rowcount
+        row = ApiToken(user_id=user_id, name=name, prefix=token[:PREFIX_LENGTH], token_hash=hash_token(token))
         s.add(row)
         await s.flush()
-        return token, {"prefix": row.prefix, "name": row.name}
+        # created_at comes from the database.
+        await s.refresh(row)
+        return token, {**_out(row), "replaced": replaced}
 
 
-async def list_tokens(sessions: Sessions, username: str) -> list[dict]:
+async def list_tokens(sessions: Sessions, user_id: uuid.UUID, *, include_revoked: bool = True) -> list[dict]:
+    query = select(ApiToken).where(ApiToken.user_id == user_id)
+    if not include_revoked:
+        query = query.where(ApiToken.revoked_at.is_(None))
     async with sessions() as s:
-        rows = await s.scalars(
-            select(ApiToken).where(ApiToken.user_id == await _user_id(s, username)).order_by(ApiToken.created_at)
+        return [_out(r) for r in await s.scalars(query.order_by(ApiToken.created_at, ApiToken.id))]
+
+
+async def revoke_token_by_id(sessions: Sessions, user_id: uuid.UUID, token_id: uuid.UUID) -> dict | None:
+    """Revoke one of the user's tokens. None if it isn't theirs or doesn't exist;
+    an already revoked token is returned as it is."""
+    async with sessions() as s, s.begin():
+        row = await s.scalar(
+            select(ApiToken).where(ApiToken.id == token_id, ApiToken.user_id == user_id).with_for_update()
         )
-        return [
-            {
-                "prefix": r.prefix,
-                "name": r.name,
-                "created_at": r.created_at,
-                "last_used_at": r.last_used_at,
-                "revoked_at": r.revoked_at,
-            }
-            for r in rows
-        ]
+        if row is None:
+            return None
+        if row.revoked_at is None:
+            row.revoked_at = func.now()
+            await s.flush()
+            await s.refresh(row)
+        return _out(row)
 
 
 async def revoke_token(sessions: Sessions, prefix: str) -> dict:
