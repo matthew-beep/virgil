@@ -18,7 +18,8 @@ The repo is `matthew-beep/virgil`, a rebuild on FastAPI, PostgreSQL + ParadeDB, 
 
 What the source layer plugs into:
 
-- **Tool registry.** Tools auto-register through a decorator and a directory scan of the tools package. Every `Tool` declares `mutating` and `provenance`. Source tools are read-only (`mutating = False`); provenance marks their output as external, untrusted content.
+- **Tool registry.** Each area of `app/tools/` keeps an explicit `TOOLS` list per file, gathered by the area's `__init__.py` and then by `app/tools/__init__.py` (no decorator or directory scan). Every `Tool` declares `mutating` and `provenance`, one of `observed`, `documented` or `web`. Source tools are read-only (`mutating = False`) with provenance `web`: external, untrusted content. Agents name the tools they may use.
+- **Agent loop.** `app/agents/base.py` cuts any one tool result over 9,000 characters of JSON (`MAX_RESULT_CHARS`), and an agent's results together get 36,000. A tool that reads something long hands it back in parts, as `fetch_page` does with `start`. A tool's `citation` gives `{url, title, date}` from its result, and the loop numbers it for the agent to cite.
 - **Jobs.** `app/jobs.py` runs jobs with an SSE stream, cancel, deadline and an `events` log. A `decision_log` table records one row per step. A research run will be a job; this layer only needs a `job_id` to tag calls with.
 - **Existing web stack.** SearXNG and Crawl4AI already run as services. They handle discovery and articles and are not part of this handoff.
 - **Trust rule from the file architecture.** Fetched content is untrusted input. Tools return data only; nothing in a post, comment or transcript is ever treated as an instruction.
@@ -242,22 +243,36 @@ SourceItem         type, platform, id, url, text, posted_at, provider, run_id, f
 
 Test fixtures are the spike captures trimmed to 3–4 items, with every handle, display name and creator code replaced (`user1`, `CODE2`, ...), since the repo is public.
 
-### 6. Pinned tools
+### 6. Reader tools
 
-Registered through the normal decorator, `mutating = False`, provenance marked external and untrusted:
+Three tools, one file per platform in `app/tools/sources/` (`reddit.py`, `youtube.py`, `tiktok.py`), gathered into `sources.TOOLS`. `mutating = False`, provenance `web`.
 
-| Tool | Calls | Returns |
+| Tool | Monid calls | Returns |
 | --- | --- | --- |
-| `reddit_search(query, sort, time_range)` | search | posts |
-| `reddit_thread(post_id_or_url, comment_limit)` | post + comments | post + top comments |
-| `tiktok_search(query)` | search | video metadata |
-| `tiktok_video(video_id_or_url)` | video + transcript | metadata + transcript |
-| `tiktok_comments(video_id_or_url)` | comments | comments |
-| `youtube_search(query)` | search | video metadata |
-| `youtube_video(video_id_or_url)` | video + transcript | metadata + transcript |
-| `youtube_comments(video_id_or_url)` | comments | comments |
+| `reddit_thread(post, start=0)` | post + comments (25) | the post, then its comments in parts |
+| `youtube_video(video, start=0)` | video + transcript | details and description, then the transcript in parts |
+| `tiktok_video(video, start=0)` | video + transcript | details and caption, then the transcript in parts |
 
-Every tool goes through cache, then gate, then client, then adapter, and writes its ledger row. Each takes `job_id` from the execution context and sends it as the Monid `tag`. Tool calls emit the same `tool.call` events as other tools, so they appear in the job view for free. Input field names come from the spike, not from this doc.
+`web_search_agent` gets all three next to `web_search` and `fetch_page`, with instructions to use them for Reddit, YouTube and TikTok links instead of `fetch_page`, to read only the one or two best, and to attribute opinions to whoever said them. Its `max_steps` goes from 6 to 8.
+
+The searches (`reddit_search`, `youtube_search`, `tiktok_search`) and the comment tools (`youtube_comments`, `tiktok_comments`) wait for the research planner, the first thing that would use them. The adapters for all eleven endpoints already exist.
+
+**IDs.** Each file turns a link into the platform's id (`post_id`, `video_id`): watch, youtu.be, shorts, embed and live links; old and new Reddit links, redd.it and `t3_` ids; TikTok `/video/<digits>`. The id is what's sent, so one item has one cache entry however it was linked. A link that doesn't parse (a Reddit `/s/` share link, a `vm.tiktok.com` short link) goes to Monid as given, without a `resource_key`.
+
+**Pipeline** (`fetch.py`, `monid_fetch(endpoint, body, resource_key=)`):
+
+1. Cache hit: one ledger row (`cache_hit`, status `ok` or `empty`, cost 0), adapt the stored output.
+2. Gate refuses: one ledger row (`quota_exhausted`), return `Refused(limit, resets_at)`.
+3. No `MONID_API_KEY`: fail with "sources aren't set up".
+4. Call Monid: `sft`, `{"body": body}`, `maxCost` 0, tag = the job id or `chat`, idempotency key = sha256 of the input hash and the UTC date (Monid remembers a key for 7 days, so the bare hash would replay an old run after the cache expires).
+5. On an error: one ledger row with its status. Monid's 429 returns `Refused` with its `Retry-After`; anything else fails the tool.
+6. On an answer: cache it (empty answers too), one ledger row, adapt.
+
+**Results.** Compact dicts, not SourceItems: url, title, date (the day), author or channel, the engagement counts Monid gives, `provider`, and the text. Run ids, fetch times, thumbnails and segments stay out. Each result fits under 8,500 characters of JSON, leaving room for the loop's `cite_as`: a transcript comes in parts of about 6,000 characters cut at a sentence or word, and a thread fills each part with as many comments as fit. A result that has more says `"more": "… ask again with start=N"`. Later parts drop the post body or description but keep url, title and date, so the citation number stays the same. Paging re-reads the cache, so it costs no Monid calls.
+
+**Partial answers.** A refusal on the first call returns `{"status": "quota_exhausted", "limit", "resets_at", "note"}` as a successful result with nothing to cite. A missing post or video fails the tool. When only the second call (comments, transcript) is refused, fails or is empty, the tool still returns the post or video with a `note` saying why.
+
+**Citations.** Each reader cites the thread or video: its result's top-level `url`, `title` and `date`. TikTok has no titles, so the caption's first line stands in, or "TikTok by @handle".
 
 ## Non-goals
 
@@ -290,7 +305,8 @@ Tests follow the repo's TDD approach: pure logic is tested directly, and the net
 - [ ] A cache hit costs zero Monid calls and still writes a ledger row
 - [ ] Every tool writes exactly one ledger row per call
 - [ ] With the gate exhausted, a tool returns `quota_exhausted` instead of raising
-- [ ] One manual end-to-end check: `reddit_thread` on a real r/BBallShoes thread returns a post and its comments as `SourceItem`s, with ledger rows tagged by job ID
+- [ ] Every reader result fits the loop's 9,000-character cap, in parts when long
+- [ ] One manual end-to-end check: asked about outdoor basketball shoes on r/BBallShoes, `web_search_agent` reads a thread with `reddit_thread` and cites it, with ledger rows tagged by job ID; asking again makes no new Monid calls
 
 ## Open questions
 
@@ -299,6 +315,8 @@ Tests follow the repo's TDD approach: pure logic is tested directly, and the net
 - Does the TikTok transcript come back for most videos, or often empty?
 - Should SourceItems be persisted in their own table now, or only once extraction exists? The default is a model only, no table.
 - Where should job context come from when a tool runs outside a job, such as in a plain chat turn? The default is `job_id = null` and the tag `chat`.
+- **Reader tool.** A tool that reads long content (a long transcript, a big thread) against a question with the local model, in chunks, and returns the relevant quotes instead of every part. It would save the agent's result budget and steps. Costs: llama-server has one slot (`-np 1`), so each chunk queues behind the agent's own calls, and a summary loses detail the agent might have wanted. It overlaps with claim extraction, so it belongs with that work; it would be a tool, not a nested agent.
+- **yt-dlp for YouTube.** The next piece: yt-dlp captions (`json3`, pinned version) as the main source for `youtube_video`'s transcript, Monid as the fallback. Cached under `provider = "ytdlp"`, found across providers by `resource_key`, with no gate or ledger row since it costs nothing.
 
 ## Claude Code prompt
 
