@@ -3522,12 +3522,11 @@
                     <span style="display:inline-flex;align-items:center;gap:6px">Files &amp; workspaces <span class="concept-pill">Concept</span></span>
                     <button type="button" class="key-btn ghost" data-edit-proj-modal="${esc(p.id)}" style="height:24px;padding:0 8px;font-size:11px">+ Add</button>
                   </div>
-                  ${
-                    (p.files || []).length > 0
-                      ? `<div class="file-list">
+                  ${(p.files || []).length > 0
+          ? `<div class="file-list">
                           ${p.files
-                            .map(
-                              (f) => `
+            .map(
+              (f) => `
                             <div class="file-row">
                               <span class="file-row-left">
                                 ${ICONS.file}
@@ -3538,20 +3537,19 @@
                                 ${f.mode === "pinned" ? "Pinned" : "RAG"}
                               </button>
                             </div>`,
-                            )
-                            .join("")}
+            )
+            .join("")}
                         </div>`
-                      : `<p class="page-sub" style="margin:0">No files attached yet. Add docs, specs, or configs for Virgil to reference.</p>`
-                  }
-                  ${
-                    (p.workspaces || []).length > 0
-                      ? `<div class="file-list" style="margin-top:2px">
+          : `<p class="page-sub" style="margin:0">No files attached yet. Add docs, specs, or configs for Virgil to reference.</p>`
+        }
+                  ${(p.workspaces || []).length > 0
+          ? `<div class="file-list" style="margin-top:2px">
                           ${p.workspaces
-                            .map((ws) => `<div class="ws-chip"><span style="display:inline-flex;align-items:center;gap:7px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${ICONS.folder} ${esc(ws)}</span><span style="font-size:10px;color:var(--off)">linked</span></div>`)
-                            .join("")}
+            .map((ws) => `<div class="ws-chip"><span style="display:inline-flex;align-items:center;gap:7px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${ICONS.folder} ${esc(ws)}</span><span style="font-size:10px;color:var(--off)">linked</span></div>`)
+            .join("")}
                         </div>`
-                      : ""
-                  }
+          : ""
+        }
                 </div>
 
                 <!-- Project Memory -->
@@ -4253,8 +4251,8 @@
                 <input type="text" class="field-input" id="modalProjName" placeholder="e.g. Garden, Studio, Homelab…" value="${esc(m.name)}" autocomplete="off" />
                 <div class="color-swatches" role="radiogroup" aria-label="Project color">
                   ${PROJECT_COLORS.map(
-                    (c) => `<button type="button" class="swatch ${m.color === c ? "active" : ""}" style="background:${c}" data-modal-color="${c}"></button>`,
-                  ).join("")}
+        (c) => `<button type="button" class="swatch ${m.color === c ? "active" : ""}" style="background:${c}" data-modal-color="${c}"></button>`,
+      ).join("")}
                 </div>
               </div>
               <input type="text" class="field-input" id="modalProjSummary" placeholder="Short description of this area of work…" value="${esc(m.summary)}" autocomplete="off" />
@@ -4290,17 +4288,16 @@
                 <div class="sample-row">
                   <span style="font-size:11px;color:var(--off)">Or try a sample:</span>
                   ${SAMPLE_FILES.map(
-                    (sf, idx) => `<button type="button" class="key-btn ghost" data-add-sample-file="${idx}" style="height:24px;padding:0 8px;font-size:11px">+ ${esc(sf.name)}</button>`,
-                  ).join("")}
+        (sf, idx) => `<button type="button" class="key-btn ghost" data-add-sample-file="${idx}" style="height:24px;padding:0 8px;font-size:11px">+ ${esc(sf.name)}</button>`,
+      ).join("")}
                 </div>
               </div>
 
-              ${
-                m.files.length > 0
-                  ? `<div class="file-list">
+              ${m.files.length > 0
+          ? `<div class="file-list">
                       ${m.files
-                        .map(
-                          (f) => `
+            .map(
+              (f) => `
                         <div class="file-row">
                           <span class="file-row-left">
                             ${ICONS.file}
@@ -4312,11 +4309,11 @@
                           </button>
                           <button type="button" class="icon-mini" data-modal-del-file="${f.id}" title="Remove file" style="width:22px;height:22px">✕</button>
                         </div>`,
-                        )
-                        .join("")}
+            )
+            .join("")}
                     </div>`
-                  : ""
-              }
+          : ""
+        }
             </div>
 
             <!-- Workspaces & Repos -->
@@ -4329,21 +4326,20 @@
                 <input type="text" class="field-input" id="modalWsInput" placeholder="Local path or repo (e.g. ~/Documents/code/virgil)…" value="${esc(m.wsDraft)}" autocomplete="off" />
                 <button type="button" class="key-btn" id="modalAddWsBtn" style="height:36px;padding:0 13px">Link</button>
               </div>
-              ${
-                m.workspaces.length > 0
-                  ? `<div class="file-list">
+              ${m.workspaces.length > 0
+          ? `<div class="file-list">
                       ${m.workspaces
-                        .map(
-                          (ws, idx) => `
+            .map(
+              (ws, idx) => `
                         <div class="ws-chip">
                           <span style="display:inline-flex;align-items:center;gap:7px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${ICONS.folder} ${esc(ws)}</span>
                           <button type="button" class="icon-mini" data-modal-del-ws="${idx}" title="Unlink workspace" style="width:22px;height:22px">✕</button>
                         </div>`,
-                        )
-                        .join("")}
+            )
+            .join("")}
                     </div>`
-                  : ""
-              }
+          : ""
+        }
             </div>
 
             <!-- Linked Pages -->
@@ -4354,11 +4350,11 @@
               </div>
               <div class="linked-pages-list">
                 ${ALL_PAGES.map((pg) => {
-                  const active = m.linkedPageIds.includes(pg.id);
-                  return `<button type="button" class="page-toggle-chip ${active ? "active" : ""}" data-modal-toggle-page="${pg.id}">
+          const active = m.linkedPageIds.includes(pg.id);
+          return `<button type="button" class="page-toggle-chip ${active ? "active" : ""}" data-modal-toggle-page="${pg.id}">
                     ${ICONS.page} ${esc(pg.title)}
                   </button>`;
-                }).join("")}
+        }).join("")}
               </div>
             </div>
           </div>
