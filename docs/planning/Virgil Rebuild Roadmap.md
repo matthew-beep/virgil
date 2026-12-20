@@ -24,8 +24,9 @@ Build-order roadmap for the Virgil rebuild: the agent framework (`agents` repo) 
 | Monitor, Home, `/logs` | Done (Nov 21 – Dec 1) | [Monitor](../specs/Monitor.md) |
 | MCP Server | Step 1 of 6 | [MCP Server](../specs/MCP%20Server.md) |
 | Image Chat | Done, steps 1–5 (Dec 6). Captions and image search move to Phase 2 | [Image Chat](../specs/Image%20Chat.md) |
-| Playground | Done, v1 & v2 offline previews (Dec 9); v3 planned: saved versioned `artifacts`, `coding_agent` & split-pane stage (Dec 10) | [Playground](../specs/Playground.md) |
-| **Pages (living topics)** | **Next step 3.** Vision + architecture draft (Dec 9–10): persistent side chat widget with `ui_action` steering, hybrid typed primitives + saved artifacts | [Pages](../specs/Pages.md) |
+| Playground | Done, v1 & v2 offline previews (Dec 9) and v2.5 multi-file `coding_agent` loop (Dec 10); known gaps in §12.5; v3 planned: saved versioned `artifacts` & split-pane stage | [Playground](../specs/Playground.md) |
+| **Core model** (objects, the chat-and-stage shell) | **Next step 3.** Draft (Dec 19), nothing built | [Core Model](../specs/Core%20Model.md) |
+| Pages (living topics) | Last slice of Next step 3. Vision + architecture draft (Dec 9–10): persistent side chat widget with `ui_action` steering, hybrid typed primitives + saved artifacts | [Pages](../specs/Pages.md) |
 | Library (images and files) | Next step 8. Design pass not done | [Library Service](../specs/Library%20Service.md) |
 | Connectors, Errands, Observability Agent | Specced; Connectors step 1 only | [Connectors](../specs/Connectors.md), [Errands](../specs/Errands.md), [Observability Agent](../specs/agents/Observability%20Agent.md) |
 | Tasks (productivity) | Phase A1, a task list over MCP, is specced and next to build (Dec 15). A2–D are a concept, not on the near-term track | [Tasks](../specs/Tasks.md), [handoff](../specs/tasks-handoff.md), [Projects](../specs/Projects.md) |
@@ -38,7 +39,7 @@ The near-term order (reordered Dec 8, updated Dec 9, 2026). Each step lists what
 |---|---|---|---|
 | 1 | ~~**Fix now, the small part**~~ (done Dec 6): the llama-server key (#1) and no `changeme` (#11) | Done | [Security Cleanup](../ops/Security%20Cleanup.md), Fix now below |
 | 2 | ~~**Image Chat step 5**~~ (done Dec 6): `vision_agent` with `look_at_image` + lightbox notes | Done | [Image Chat](../specs/Image%20Chat.md), Image Chat track below |
-| 3 | **Pages (living topics)** (Slices 1–3): structured topic spine, Topic Field, Working Table with hybrid View Primitives + saved Playground artifacts (`coding_agent`), persistent side chat widget (`ui_action` steering), World Digest + async tending | Nothing | [Pages](../specs/Pages.md), [Playground](../specs/Playground.md) §12 |
+| 3 | **Core model**, in four slices: the chat-and-stage shell with tasks, code workspaces with `coding_agent`, diagrams, then pages (living topics, behind their evaluation gate) | Its defaults confirmed (§8) | [Core Model](../specs/Core%20Model.md) §7, [Pages](../specs/Pages.md), [Diagrams](../specs/Diagrams.md) |
 | 4 | **Phase 2 foundations** F1–F3: background jobs behind a chat-first queue, the embed server and model, Postgres and Qdrant kept in step on delete | The embed server back on central | Phase 2 below |
 | 5 | **`search_docs`** (RAG): documents in, hybrid search as a `docs_agent` | Step 4; Decisions to Lock First | [RAG](../specs/RAG.md), Phase 2 below |
 | 6 | **Chat image captions and image search** | Step 4 (F1, F2) | [Image Chat](../specs/Image%20Chat.md) §9 |
@@ -46,7 +47,7 @@ The near-term order (reordered Dec 8, updated Dec 9, 2026). Each step lists what
 | 8 | **Library**: design pass, then Immich and Seafile indexed through one `index_document()`, `search_library`, a Files view | Steps 4–7; Immich's own auth | [Library Service](../specs/Library%20Service.md) |
 | 9 | **Security and Accounts**, the rest: LAN check, Postgres app role, first deploy, login, MCP stage 2 | Per the table below | Then: Security and Accounts |
 
-**Why this order.** Step 1 is an hour and closes a confirmed hole, so it doesn't wait. Step 2 finishes in-flight work. Pages (step 3) are the product's core idea ([Pages](../specs/Pages.md) §1) and need nothing else, so they come before the data layer. RAG's foundations are shared by documents, chat images and the library ([Image Chat](../specs/Image%20Chat.md) §9), so they're built once (step 4) and used three times (steps 5, 6 and 8). The library is the first feature with another person's data in it, so users and roles (step 7) come first. Deploy and login wait: until then Virgil stays on the tailnet and runs from dev machines.
+**Why this order.** Step 1 is an hour and closes a confirmed hole, so it doesn't wait. Step 2 finishes in-flight work. Step 3 is the product's core idea and needs nothing else, so it comes before the data layer. Within it the shell comes first because everything else opens on it, and pages come last because they arrange the rest. RAG's foundations are shared by documents, chat images and the library ([Image Chat](../specs/Image%20Chat.md) §9), so they're built once (step 4) and used three times (steps 5, 6 and 8). The library is the first feature with another person's data in it, so users and roles (step 7) come first. Deploy and login wait: until then Virgil stays on the tailnet and runs from dev machines.
 
 **Portfolio checkpoints.** The Virgil case study ships in two passes: v1 after step 2, on what's already built (the agent loop, decision log and trace, the local model numbers in [LLM Server Baseline](../ops/LLM%20Server%20Baseline.md)); v2 after step 3, leading with pages.
 

@@ -8,7 +8,7 @@ summaries and the event log later in 1b, auth in Phase 6).
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     BigInteger,
@@ -19,6 +19,7 @@ from sqlalchemy import (
     Index,
     LargeBinary,
     MetaData,
+    SmallInteger,
     Text,
     UniqueConstraint,
     func,
@@ -432,7 +433,13 @@ class Task(Base):
     title: Mapped[str]
     notes: Mapped[str] = mapped_column(server_default=text("''"))
     status: Mapped[str] = mapped_column(server_default=text("'todo'"))
-    # Order among tasks with the same parent, across every project.
+    # 1 low, 2 normal, 3 high. app/tasks.py holds the words and the allowed
+    # values, so adding a level needs no migration.
+    priority: Mapped[int] = mapped_column(SmallInteger, server_default=text("2"))
+    # A day, with no time.
+    due_date: Mapped[date | None]
+    # Order among tasks with the same parent, across every project, after
+    # priority and due date.
     position: Mapped[int]
     spec_path: Mapped[str | None]
     spec_section: Mapped[str | None]

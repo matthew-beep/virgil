@@ -17,7 +17,7 @@ import uuid
 from collections import Counter
 from types import SimpleNamespace
 
-from app.agents.orchestrator import decide
+from app.agents.orchestrator import DecisionFailed, decide
 from app.context import build_prompt
 
 # (message, the agent it should go to, or None for no agent)
@@ -53,7 +53,7 @@ async def main(runs: int) -> None:
         got = []
         for _ in range(runs):
             decided = await decide(prompt, **ids)
-            got.append(("FAILED", None) if decided is None else (decided.decision.next_action, decided.decision.query))
+            got.append(("FAILED", None) if isinstance(decided, DecisionFailed) else (decided.decision.next_action, decided.decision.query))
         ok = sum(action == expected for action, _ in got)
         passed += ok
         mark = "ok  " if ok == runs else "MISS"

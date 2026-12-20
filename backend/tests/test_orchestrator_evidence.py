@@ -1,14 +1,19 @@
-"""What the reply's prompt is told after the orchestrator loop, and how an agent
-that runs out of steps hands back its findings. No model, no database."""
+"""What the reply's prompt is told after the orchestrator loop, how an agent
+that runs out of steps hands back its findings, and what a failed decision does
+to the turn. No model, no database."""
 
 import asyncio
+import uuid
 from types import SimpleNamespace
 
 import pytest
 
-from app.agents import base
+from app import turns
+from app.agents import base, orchestrator
 from app.agents.base import Agent, Findings, ToolCall
-from app.agents.orchestrator import Evidence
+from app.agents.orchestrator import Decided, DecisionFailed, Evidence, RoutingFailed, gather_evidence
+from app.agents.steps import Steps
+from app.schemas import Decision
 from app.events import emit_sse
 from app.tools.base import ToolResult
 
@@ -179,3 +184,124 @@ def test_uncounted_prompt_goes_as_is(monkeypatch):
     prompt, evidence = _prompt("question"), _evidence()
     fitted = _fit(prompt, evidence, 10)
     assert fitted.prompt == orchestrator.with_evidence(prompt, evidence) and fitted.tokens is None
+
+
+# ---- a failed decision is never silent (B17) ----
+
+_IDS = {"job_id": uuid.uuid4(), "user_id": uuid.uuid4(), "conversation_id": uuid.uuid4(), "message_id": 1}
+_PROMPT = [{"role": "user", "content": "yes"}]
+
+
+@pytest.fixture
+def quiet(monkeypatch):
+    """No database and no event log: steps and events go nowhere."""
+
+    async def no_save(self, step, ms):
+        pass
+
+    monkeypatch.setattr(Steps, "save", no_save)
+    monkeypatch.setattr(orchestrator, "record_event", lambda *a, **k: None)
+
+
+def _decided(action):
+    decision = Decision.model_validate(
+        {"objective": "o", "known": [], "unknown": [], "next_action": action, "query": "q", "confidence": 0.9}
+    )
+    return Decided(decision, 5)
+
+
+def _gather(evidence):
+    async def run():
+        return [e async for e in gather_evidence(_PROMPT, evidence, **_IDS)]
+
+    return asyncio.run(run())
+
+
+def test_cut_off_form_says_too_long(quiet, monkeypatch):
+    async def cut_off(*args):
+        return '{"objective": "Add notes", "query": "T-2: ... T-15', {"predicted_n": orchestrator.MAX_TOKENS}
+
+    monkeypatch.setattr(orchestrator.llm, "complete_json", cut_off)
+    got = asyncio.run(orchestrator.decide(_PROMPT, user_id=_IDS["user_id"], conversation_id=_IDS["conversation_id"]))
+    assert isinstance(got, DecisionFailed) and "too long" in got.reason
+
+
+def test_bad_form_under_the_cap_isnt_called_too_long(quiet, monkeypatch):
+    async def bad(*args):
+        return "{not json", {"predicted_n": 12}
+
+    monkeypatch.setattr(orchestrator.llm, "complete_json", bad)
+    got = asyncio.run(orchestrator.decide(_PROMPT, user_id=_IDS["user_id"], conversation_id=_IDS["conversation_id"]))
+    assert isinstance(got, DecisionFailed) and "too long" not in got.reason
+
+
+def test_first_decision_failing_raises_before_any_agent(quiet, monkeypatch):
+    async def fail(*args, **kwargs):
+        return DecisionFailed("the request was too long to route in one go")
+
+    async def no_agent(*args):
+        raise AssertionError("no agent may run")
+        yield
+
+    monkeypatch.setattr(orchestrator, "decide", fail)
+    monkeypatch.setattr(orchestrator, "run_agent", no_agent)
+    with pytest.raises(RoutingFailed, match="too long"):
+        _gather(Evidence())
+
+
+def test_later_decision_failing_replies_with_what_was_found(quiet, monkeypatch):
+    answers = iter([_decided("tasks_agent"), DecisionFailed("the model server didn't answer")])
+
+    async def decide(*args, **kwargs):
+        return next(answers)
+
+    async def partial(agent, query, steps):
+        yield Findings(agent="tasks_agent", results=[], text="PARTIAL: T-5 status todo → done", outcome="partial")
+
+    monkeypatch.setattr(orchestrator, "decide", decide)
+    monkeypatch.setattr(orchestrator, "run_agent", partial)
+    evidence = Evidence()
+    _gather(evidence)
+    assert evidence.stopped_early
+    text = evidence.text()
+    assert "T-5 status todo → done" in text and "nothing more was looked up or changed" in text
+
+
+def test_routing_failed_ends_the_turn_with_an_error(monkeypatch):
+    async def load_prompt(conversation_id):
+        return list(_PROMPT)
+
+    async def no_count(*args):
+        return None
+
+    async def fail(*args, **kwargs):
+        raise RoutingFailed("the request was too long to route in one go")
+        yield
+
+    def no_reply(*args):
+        raise AssertionError("the reply model may not be called")
+
+    async def no_keep(*args, **kwargs):
+        raise AssertionError("nothing to keep")
+
+    monkeypatch.setattr(turns.context, "load_prompt", load_prompt)
+    monkeypatch.setattr(turns, "_count_prompt", no_count)
+    monkeypatch.setattr(turns, "gather_evidence", fail)
+    monkeypatch.setattr(turns.llm, "stream_chat", no_reply)
+    monkeypatch.setattr(turns, "_keep_cut_short", no_keep)
+    turn = turns.Turn(
+        job_id=_IDS["job_id"], user_id=_IDS["user_id"], conversation_id=_IDS["conversation_id"],
+        is_first_reply=False, message_id=1, question="yes", think=False,
+    )
+
+    async def run():
+        return [e async for e in turns.run_turn(turn)]
+
+    events = asyncio.run(run())
+    assert events == [
+        {
+            "type": "error",
+            "message": "Virgil couldn't work out how to handle this message: the request was too long "
+            "to route in one go. Nothing was looked up or changed.",
+        }
+    ]

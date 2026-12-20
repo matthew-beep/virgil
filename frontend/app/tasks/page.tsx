@@ -1,5 +1,12 @@
+import { Suspense } from "react";
+
 import TasksView from "./TasksView";
 
 export default function TasksPage() {
-  return <TasksView />;
+  // TasksView reads the URL (?project=), which Next wants inside <Suspense>.
+  return (
+    <Suspense>
+      <TasksView />
+    </Suspense>
+  );
 }

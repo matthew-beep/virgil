@@ -1,8 +1,8 @@
 # Playground
 
-Dec 9, 2026 (updated Dec 10, 2026) · @Matthew Herradura
+Dec 9, 2026 (updated Dec 19, 2026) · @Matthew Herradura
 
-Status: v1 (PR #7) and **v2: offline previews** (§3–§10) built. `/playground` is linked from the sidebar and compiles React previews in the page against a local runtime bundled from `node_modules`. **v2.5: Virtual File Space, `coding_agent` Loop & Refined UI** (§12, concept mockup) and **v3: Saved Artifacts & Split-Pane Stage** (§13) drafted Dec 10, 2026 — not built. Open questions are in §14.
+Status: v1 (PR #7), **v2: offline previews** (§3–§10) and **v2.5: virtual file space, `coding_agent` loop and refined UI** (§12, built Dec 10, 2026 in `454a0b9`) are built. `/playground` is linked from the sidebar and runs `coding_agent` over a stateless multi-file workspace, rendered in the CSP iframe against a local runtime bundled from `node_modules`. Known gaps in v2.5 are in §12.5. **v3: Saved Artifacts & Split-Pane Stage** (§13) is drafted, not built. Open questions are in §14.
 Related: [Frontend Architecture](Frontend%20Architecture.md), [Paper and Key](Paper%20and%20Key.md), [Pages](Pages.md), [Agent Loop](Agent%20Loop.md), [Coding Agent](agents/Coding%20Agent.md), [Image Chat](Image%20Chat.md)
 
 A test bench for code generation: one prompt in, one file out, rendered next to the raw output. Nothing is saved. It exists to learn how well the local model writes UI code before artifacts come to the main chat.
@@ -92,6 +92,8 @@ The exact package list lives in one place in the backend and in one place in `pr
 
 ## 8. Fix error
 
+*Superseded by v2.5 (§12.3): the request now carries `fix_error` and the current `files`, and the agent patches with `edit_file` instead of returning the whole file. Kept as the v2 record.*
+
 When the preview shows an error, a **Fix error** button appears next to it. Still stateless:
 
 - `PlaygroundRequest` gains an optional `fix: { code, error }`.
@@ -107,7 +109,7 @@ When the preview shows an error, a **Fix error** button appears next to it. Stil
 | `frontend/package.json` | Dependencies; `predev`/`prebuild` scripts |
 | `.gitignore` | `frontend/public/playground-runtime/` |
 | `frontend/next.config.ts` | CORS header for the runtime folder |
-| `frontend/app/Sidebar.tsx` | Link to `/playground` |
+| `frontend/components/shell/Sidebar.tsx` | Link to `/playground` |
 | `frontend/app/playground/previewFrame.ts` | `compile()`, local import map, CSP, no Babel/esm.sh/CDN |
 | `frontend/app/playground/PlaygroundView.tsx` | Compile before framing; Fix error button |
 | `frontend/app/playground/Playground.css` | Error bar layout and Fix error button |
@@ -127,12 +129,13 @@ Same headless-Chrome harness as v1 (a parent page holding the sandboxed iframe, 
 
 ## 11. Adding a library (e.g. `three`)
 
-Every library offered to generated React code lives in four places that have to stay in sync:
+Every library offered to generated React code lives in five places that have to stay in sync:
 
 1. **Install as a devDependency** in `frontend/` (`npm --prefix frontend install -D <pkg>`). Runtime libraries are only needed at build time for esbuild.
 2. **Add an entry** in `frontend/scripts/build-playground-runtime.mjs`: `export * from "<pkg>";` for ESM packages, or `commonJsEntry("<pkg>")` for CommonJS. With `splitting: true`, sub-entries (like addons) share the core chunk automatically.
 3. **Allow and map it** in `frontend/app/playground/previewFrame.ts`: add each import specifier to `LIBRARIES` (pointing at its file in `/playground-runtime/`) and add the package name to `OFFERED`.
-4. **Tell the model** in `backend/app/api/playground.py`: add it to `PLAYGROUND_LIBRARIES` (which feeds `PLAYGROUND_PROMPT`).
+4. **Allow it in the build check** in `frontend/scripts/check-playground-build.mjs`: add each specifier to `DEFAULT_ALLOWED` and the package name to `offered` (the error text `check_build` returns to the agent).
+5. **Tell the model** in `backend/app/agents/coding.py`: add it to `PLAYGROUND_LIBRARIES` (which feeds `SYSTEM_PROMPT`).
 
 Then rebuild `frontend/public/playground-runtime/` with `npm --prefix frontend run prebuild` (or restart `npm run dev`).
 
@@ -143,9 +146,9 @@ Then rebuild `frontend/public/playground-runtime/` with `npm --prefix frontend r
 - **React vs HTML:** only React previews get the `<script type="importmap">` today — components mount `THREE.WebGLRenderer` in `useRef`/`useEffect` and dispose on unmount. If plain `html` previews should also `import * as THREE from "three"`, inject the import map into HTML documents too.
 - **Size:** `three` adds ~650 KB minified to the local, cached runtime folder.
 
-## 12. Next (v2.5): Virtual File Space, `coding_agent` Loop & Refined UI
+## 12. v2.5: Virtual File Space, `coding_agent` Loop & Refined UI
 
-Drafted Dec 10, 2026; nothing built yet. Concept mockup below.
+Drafted and built Dec 10, 2026 (`454a0b9`). §12.1–12.2 are the design; §12.3–12.5 describe what was built and where it falls short. The agent itself is specced in [Coding Agent](agents/Coding%20Agent.md).
 
 ![Refined Playground concept](mockups/playground-agent-concept.png)
 
@@ -171,7 +174,40 @@ Moving `/playground` onto [Coding Agent](agents/Coding%20Agent.md) (virtual mult
    - Anchored at the bottom of the left rail so follow-ups (*"add a 64k context preset"*, *"make the chart taller"*) edit the existing virtual file space in place via `edit_file` instead of starting over.
    - A **New** action clears the workspace for a fresh prompt; **Fix error** feeds iframe runtime errors back into the same workspace as a targeted repair turn.
 
+### 12.3 What was built
+
+**Request.** `POST /api/playground` (`backend/app/api/playground.py`) takes `{ prompt, think, files, fix_error }`. It's still stateless: `usePlayground` (`frontend/hooks/usePlayground.ts`) holds `files` in React state and sends them back on every follow-up and fix. No job, conversation or database row.
+
+**Loop.** `run_coding_agent` (`backend/app/agents/coding.py`) runs the six workspace tools (`backend/app/tools/workspace.py`) over an in-memory `VirtualWorkspace`. See [Coding Agent](agents/Coding%20Agent.md) §4–§5 for the tools, caps, step limits and auto-repair.
+
+**SSE events**, in order: `thinking` (per model call, when Think is on), `step` (one per tool call: `op`, `target`, `ok`, `meta`, `tokens`, `latency_ms`, plus `errors` for a failed build), `file_sync` (the whole file map and edited lines after each successful write, edit or delete), `summary` (the model's closing sentence), `done` (totals, `build_ok`, final `files`, `edited_lines` and the esbuild `bundle`) or `error`, then `end`.
+
+**Preview.** `check_build` pipes the file map to `frontend/scripts/check-playground-build.mjs`, which bundles it with esbuild in memory (virtual-FS plugin, runtime packages kept external, a generated mount entry) and returns either `file:line:col` errors or one ESM bundle. When the turn ends with a passing build, `previewFrame.ts` takes that bundle, routes `lucide-react` imports through the Proxy, and renders it inline in the same CSP iframe as v2. With no bundle (a failed build, or `node` missing on the backend), it falls back to compiling each file in the page with sucrase and linking relative imports itself. HTML, SVG and Markdown entries render as before.
+
+**UI.** `PlaygroundView.tsx` matches §12.2: a left rail with each turn's step trace (click a file step to open it), thinking, summary and stats (steps, time, tokens, auto-fixes); a composer that edits in place once files exist; **New**; and a stage with Preview/Code/Split, file tabs with line counts and edited-line markers, an error bar with **Fix error**, Re-render, Copy, Download and Expand.
+
+### 12.4 Where it differs from the design
+
+- **Events.** The design named `step_start`, `file_write`, `file_edit` and `build_check`. The build uses one `step` event per finished tool call plus `file_sync`; nothing is emitted while a step is still generating.
+- **No streaming inside a step.** Each model call is non-streaming (`llm.complete_with_tools`), so the rail shows only "Working…" while a long `write_file` generates.
+- **Runtime fixes are manual.** Compile errors get automatic repairs; iframe runtime errors wait for **Fix error**. There's no automatic runtime-fix pass.
+- **No syntax highlighting** in the Code pane; lines are plain text with diff markers.
+
+### 12.5 Known gaps
+
+Found in a review on Dec 18, 2026; none fixed yet.
+
+1. **Truncated tool calls aren't detected.** `complete_with_tools` reports `truncated` when a step hits `STEP_MAX_TOKENS` (6,144), but `coding.py` ignores it. A cut-off `write_file` reaches the model as "Invalid JSON arguments" with no hint to split the file, so it tends to retry the same oversized write.
+2. **The auto-repair budget is shared with the model's own checks.** A failed `check_build` the model called itself increments `auto_fixes`, so by the time the harness's final check runs, its repairs may already be spent. The rail's "N auto-fix" count includes these too.
+3. **Runtime errors point at the bundle, not the file.** The esbuild bundle has no source map, so a crash reported from the iframe carries bundle line numbers. **Fix error** hands the agent a location it can't find in the workspace.
+4. **Follow-ups don't see earlier turns.** Each request sends only the files; the agent gets no earlier prompts or summaries, so vague follow-ups ("make it taller") lack context.
+5. **Nothing survives a reload.** The workspace and trace live only in React state.
+6. **Separate trace UI.** The rail uses its own `pg-step` rows rather than the shared chat `TurnTrace`.
+7. **No tests** for `VirtualWorkspace` or `run_coding_agent` (also noted in [Backend Architecture](Backend%20Architecture.md) §4).
+
 ## 13. Later (v3): Saved Artifacts & Split-Pane Stage
+
+> **Dec 19, 2026:** superseded by [Core Model](Core%20Model.md) §6. Saved code becomes a multi-file workspace (`W-12`) instead of a single-file `artifacts` row, and the Playground becomes its renderer. Kept for the pipeline detail until `Workspaces.md` is written.
 
 Drafted Dec 10, 2026; nothing built yet. Evolves the stateless `/playground` test bench into the full **chat → research → code/UI generation → saved artifact** pipeline, integrated with [Pages](Pages.md) and [Agent Loop](Agent%20Loop.md).
 
@@ -213,5 +249,5 @@ v2.5 and v3's `coding_agent` operate on a **virtual multi-file frontend workspac
 - **More libraries?** `d3`, `three` and `framer-motion` are the usual next candidates. See §11 for the checklist and `three` notes.
 - **`lucide-react` size.** If the full bundle is too heavy, rewrite `import { X } from "lucide-react"` to per-icon files.
 - **HTML and CDNs.** If useful HTML pages keep wanting Chart.js and the like, either offer the local runtime to HTML too or loosen `script-src` for HTML only.
-- **Auto-fix vs. manual Fix error.** Whether a client-side `compile()` error from `coding_agent` should auto-trigger one silent repair pass or wait for the user to click **Fix error**.
+- **Auto-fix vs. manual Fix error.** Settled for build errors in v2.5: the harness repairs them automatically, up to 2 times. Still open for runtime errors from the iframe: one automatic pass, or keep waiting for **Fix error**? Depends on §12.5 item 3 (source maps) first.
 - **Standalone `/playground` after v3.** Keep `/playground` as a fast zero-orchestrator scratchpad, or have it save into `artifacts` too (opt-in "Save" button)?

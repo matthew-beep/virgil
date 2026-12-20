@@ -135,6 +135,8 @@ erDiagram
         text title
         text notes
         text status
+        smallint priority
+        date due_date
         integer position
         text spec_path
         text spec_section
@@ -563,6 +565,8 @@ CREATE INDEX ix_messages_conversation_id_id ON messages (conversation_id, id);
 | `title` | TEXT |  |  |  |
 | `notes` | TEXT |  | `''` |  |
 | `status` | TEXT |  | `'todo'` |  |
+| `priority` | SMALLINT |  | `2` |  |
+| `due_date` | DATE | yes |  |  |
 | `position` | INTEGER |  |  |  |
 | `spec_path` | TEXT | yes |  |  |
 | `spec_section` | TEXT | yes |  |  |
@@ -590,6 +594,8 @@ CREATE TABLE tasks (
 	title TEXT NOT NULL,
 	notes TEXT DEFAULT '' NOT NULL,
 	status TEXT DEFAULT 'todo' NOT NULL,
+	priority SMALLINT DEFAULT 2 NOT NULL,
+	due_date DATE,
 	position INTEGER NOT NULL,
 	spec_path TEXT,
 	spec_section TEXT,

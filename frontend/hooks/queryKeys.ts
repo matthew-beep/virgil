@@ -12,6 +12,7 @@ export const queryKeys = {
   issues: (since: string) => ["events", "issues", since] as const,
   timeline: (jobId: string) => ["turns", jobId, "timeline"] as const,
   apiTokens: ["apiTokens"] as const,
+  projects: ["projects"] as const,
   tasks: ["tasks"] as const,
   taskList: (filters: object) => ["tasks", "list", filters] as const,
   taskDetail: (ref: string) => ["tasks", "detail", ref] as const,

@@ -48,7 +48,7 @@
 }
 
 .citations li > a:focus-visible {
-  outline: 2px solid var(--muted);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -72,7 +72,7 @@
 }
 
 .citations-count:focus-visible {
-  outline: 2px solid var(--muted);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 

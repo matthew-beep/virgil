@@ -14,13 +14,18 @@ message meant to be read by a person or by Claude.
 
 import re
 import uuid
+from datetime import date
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
+from app import projects as project_logic
+from app.errors import NotFound
+# Tasks raise the shared error under this module's name for it.
+from app.errors import RequestError as TaskError
 from app.models import Project, Task, TaskChange
 
 Sessions = async_sessionmaker[AsyncSession]
@@ -29,28 +34,20 @@ STATUSES = ("todo", "in_progress", "done", "dropped")
 OPEN_STATUSES = ("todo", "in_progress")
 CLOSED_STATUSES = ("done", "dropped")
 SOURCES = ("mcp", "web", "script", "agent")
+# Stored as the number, so it sorts; people, the API and the model use the word.
+# Higher matters more, so a level above high is 4.
+PRIORITIES = {"low": 1, "normal": 2, "high": 3}
+PRIORITY_NAMES = {number: name for name, number in PRIORITIES.items()}
 MAX_CREATE = 50
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
 # `list_tasks(project="none")` means tasks without a project.
 NO_PROJECT = "none"
 
-CREATE_FIELDS = {"title", "project", "notes", "parent", "spec_path", "spec_section", "external_ref"}
-UPDATE_FIELDS = {"title", "notes", "status", "project", "spec_path", "spec_section", "move_after"}
+CREATE_FIELDS = {"title", "project", "priority", "due_date", "notes", "parent", "spec_path", "spec_section", "external_ref"}
+UPDATE_FIELDS = {"title", "notes", "status", "priority", "due_date", "project", "parent", "spec_path", "spec_section", "move_after"}
 
 _REF = re.compile(r"^\s*(?:t-)?(\d+)\s*$", re.IGNORECASE)
-_REF_LIKE = re.compile(r"^\s*t-?\d+\s*$", re.IGNORECASE)
-# Names that would read as something else: "None" is how list_tasks names tasks
-# without a project, "General" is what the app calls them.
-_RESERVED_NAMES = {"none", "general"}
-
-
-class TaskError(Exception):
-    """A request that can't be done as asked. The message says why."""
-
-
-class NotFound(TaskError):
-    pass
 
 
 # --- refs and small checks ----------------------------------------------------
@@ -89,35 +86,26 @@ def _optional_text(value: Any, field: str, where: str = "") -> str | None:
     return value.strip() or None
 
 
-def check_project_name(name: Any) -> str:
-    """The name a new project may have, tidied, or TaskError."""
-    if not isinstance(name, str) or not name.strip():
-        raise TaskError("A project needs a name.")
-    name = " ".join(name.split())
-    if name.lower() in _RESERVED_NAMES or _REF_LIKE.match(name):
-        raise TaskError(f"{name!r} can't be a project name: it would read as {'a task ref' if _REF_LIKE.match(name) else 'no project'}.")
-    return name
+def _priority(value: Any, where: str = "") -> int:
+    if not isinstance(value, str) or value not in PRIORITIES:
+        raise TaskError(f"{where}Unknown priority {value!r}. Use {', '.join(PRIORITIES)}.")
+    return PRIORITIES[value]
+
+
+def _day(value: Any, field: str, where: str = "") -> date | None:
+    if value is None or isinstance(value, date):
+        return value
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError):
+        raise TaskError(f"{where}{field} must be a date like 2026-12-31, not {value!r}.") from None
+
+
+def _iso(day: date | None) -> str | None:
+    return day.isoformat() if day else None
 
 
 # --- loading ------------------------------------------------------------------
-
-
-async def _projects(s: AsyncSession, user_id: uuid.UUID) -> dict[str, Project]:
-    """The user's projects by lowercased name."""
-    rows = await s.scalars(select(Project).where(Project.user_id == user_id))
-    return {p.name.lower(): p for p in rows}
-
-
-def _active_names(projects: dict[str, Project]) -> list[str]:
-    return sorted((p.name for p in projects.values() if p.archived_at is None), key=str.lower)
-
-
-def _resolve_project(projects: dict[str, Project], name: Any, where: str = "") -> Project:
-    if not isinstance(name, str) or name.lower().strip() not in projects:
-        names = _active_names(projects)
-        known = ", ".join(names) if names else "none yet"
-        raise TaskError(f"{where}There's no project called {name!r}. Projects: {known}.")
-    return projects[name.lower().strip()]
 
 
 async def _task(s: AsyncSession, user_id: uuid.UUID, ref: Any, *, lock: bool = False) -> Task:
@@ -136,6 +124,8 @@ def _row_view(task: Task, project: Project | None, parent_number: int | None) ->
         "ref": format_ref(task.number),
         "title": task.title,
         "status": task.status,
+        "priority": PRIORITY_NAMES[task.priority],
+        "due_date": _iso(task.due_date),
         "project": project.name if project else None,
         "parent": format_ref(parent_number) if parent_number else None,
         "spec_path": task.spec_path,
@@ -161,7 +151,7 @@ async def _full_view(s: AsyncSession, user_id: uuid.UUID, number: int) -> dict:
     subtasks = await s.scalars(
         select(Task)
         .where(Task.parent_id == task.id)
-        .order_by(Task.position, Task.number)
+        .order_by(Task.priority.desc(), Task.due_date.nulls_last(), Task.position, Task.number)
         .execution_options(populate_existing=True)
     )
     return {
@@ -185,14 +175,18 @@ async def list_tasks(
     project: str | None = None,
     status: str | list[str] | None = None,
     text: str | None = None,
+    due_by: str | date | None = None,
     limit: int | None = None,
 ) -> dict:
-    """Tasks in the one order, each subtask straight after its parent.
+    """Tasks by priority, then due date (none last), then the user's own order,
+    each subtask straight after its parent.
 
     project: a name, NO_PROJECT for tasks without one, or None for all.
     status: one status or a list; default the open ones.
     text: matched against titles and notes, case ignored.
+    due_by: only tasks due on or before this day, so overdue ones too.
     """
+    last_day = _day(due_by, "due_by")
     statuses = [status] if isinstance(status, str) else list(status or OPEN_STATUSES)
     bad = [x for x in statuses if x not in STATUSES]
     if bad:
@@ -204,7 +198,7 @@ async def list_tasks(
     limit = min(limit, MAX_LIMIT)
 
     async with sessions() as s:
-        projects = await _projects(s, user_id)
+        projects = await project_logic.by_name(s, user_id)
         parent = aliased(Task)
         query = (
             select(Task, Project, parent.number)
@@ -216,16 +210,23 @@ async def list_tasks(
             if project.strip().lower() == NO_PROJECT:
                 query = query.where(Task.project_id.is_(None))
             else:
-                query = query.where(Task.project_id == _resolve_project(projects, project).id)
+                query = query.where(Task.project_id == project_logic.resolve(projects, project).id)
         if text and text.strip():
             pattern = "%" + re.sub(r"([\\%_])", r"\\\1", text.strip()) + "%"
             query = query.where(or_(Task.title.ilike(pattern, escape="\\"), Task.notes.ilike(pattern, escape="\\")))
-        # Top-level tasks by their position; a subtask sorts under its parent's
-        # position, then by its own.
+        if last_day is not None:
+            query = query.where(Task.due_date <= last_day)
+        # A subtask sorts under its parent's values, then by its own. The due
+        # date can't be a coalesce: a parent without one would lend its
+        # subtasks' and be split from them.
         query = query.order_by(
+            func.coalesce(parent.priority, Task.priority).desc(),
+            case((Task.parent_id.is_(None), Task.due_date), else_=parent.due_date).nulls_last(),
             func.coalesce(parent.position, Task.position),
             func.coalesce(parent.number, Task.number),
             Task.parent_id.is_not(None),
+            Task.priority.desc(),
+            Task.due_date.nulls_last(),
             Task.position,
             Task.number,
         ).limit(limit + 1)
@@ -234,7 +235,8 @@ async def list_tasks(
     return {
         "tasks": [_row_view(t, p, n) for t, p, n in rows[:limit]],
         "more": len(rows) > limit,
-        "projects": _active_names(projects),
+        # For the list_tasks tool; pages use /api/projects.
+        "projects": project_logic.active_names(projects),
     }
 
 
@@ -258,8 +260,8 @@ async def _last_position(s: AsyncSession, user_id: uuid.UUID, parent_id: uuid.UU
 async def create_tasks(sessions: Sessions, user_id: uuid.UUID, items: list[dict], *, source: str) -> dict:
     """Add up to MAX_CREATE tasks, all or none.
 
-    Each item: title, and optionally project, notes, parent (a ref), spec_path,
-    spec_section, external_ref. Every item is checked before anything is saved.
+    Each item: title, and optionally project, priority, due_date, notes, parent
+    (a ref), spec_path, spec_section, external_ref. Every item is checked before anything is saved.
     An item whose external_ref is already stored comes back as "existed".
     """
     _check_source(source)
@@ -269,7 +271,7 @@ async def create_tasks(sessions: Sessions, user_id: uuid.UUID, items: list[dict]
         raise TaskError(f"At most {MAX_CREATE} tasks at a time; got {len(items)}.")
 
     async with sessions() as s, s.begin():
-        projects = await _projects(s, user_id)
+        projects = await project_logic.by_name(s, user_id)
         planned = []
         seen_refs: dict[str, int] = {}
         for i, item in enumerate(items, 1):
@@ -281,7 +283,7 @@ async def create_tasks(sessions: Sessions, user_id: uuid.UUID, items: list[dict]
                 raise TaskError(f"{where}unknown field {sorted(unknown)[0]!r}.")
             title = _title(item.get("title"), where)
             where = f"Item {i} ({title!r}): "
-            project = _resolve_project(projects, item["project"], where) if item.get("project") is not None else None
+            project = project_logic.resolve_active(projects, item["project"], where) if item.get("project") is not None else None
             parent = None
             if item.get("parent") is not None:
                 try:
@@ -302,6 +304,8 @@ async def create_tasks(sessions: Sessions, user_id: uuid.UUID, items: list[dict]
                     "title": title,
                     "project_id": parent.project_id if parent else (project.id if project else None),
                     "parent": parent,
+                    "priority": _priority(item["priority"], where) if item.get("priority") is not None else PRIORITIES["normal"],
+                    "due_date": _day(item.get("due_date"), "due_date", where),
                     "notes": _notes(item.get("notes"), where),
                     "spec_path": _optional_text(item.get("spec_path"), "spec_path", where),
                     "spec_section": _optional_text(item.get("spec_section"), "spec_section", where),
@@ -334,6 +338,8 @@ async def create_tasks(sessions: Sessions, user_id: uuid.UUID, items: list[dict]
                 "title": plan["title"],
                 "notes": plan["notes"],
                 "status": "todo",
+                "priority": plan["priority"],
+                "due_date": plan["due_date"],
                 "position": next_position[level],
                 "spec_path": plan["spec_path"],
                 "spec_section": plan["spec_section"],
@@ -359,6 +365,8 @@ async def create_tasks(sessions: Sessions, user_id: uuid.UUID, items: list[dict]
             after = {
                 "title": plan["title"],
                 "status": "todo",
+                "priority": PRIORITY_NAMES[plan["priority"]] if plan["priority"] != PRIORITIES["normal"] else None,
+                "due_date": _iso(plan["due_date"]),
                 "project": names.get(plan["project_id"]),
                 "parent": format_ref(parent.number) if parent else None,
                 "notes": plan["notes"],
@@ -381,7 +389,10 @@ def _notes(value: Any, where: str = "") -> str:
 
 async def update_task(sessions: Sessions, user_id: uuid.UUID, ref: Any, changes: dict, *, source: str) -> dict:
     """Change only the fields given. A key that's present with None clears it
-    (project, spec_path, spec_section); a key that's absent is left alone.
+    (project, parent, due_date, spec_path, spec_section); a key that's absent is left alone.
+
+    parent: a ref makes it that task's subtask, last in line and in its project;
+    None makes it a top-level task again, last in line, keeping its project.
 
     move_after: a ref, or "top". It stays on one level: a task moves among
     top-level tasks, a subtask among its parent's subtasks.
@@ -397,8 +408,19 @@ async def update_task(sessions: Sessions, user_id: uuid.UUID, ref: Any, changes:
         raise TaskError(f"Unknown field {sorted(unknown)[0]!r}.")
 
     async with sessions() as s, s.begin():
+        if changes.get("parent") is not None:
+            # Both rows, in one order, so two moves at once (A under B, B under
+            # A) wait for each other instead of deadlocking.
+            numbers = [parse_ref(ref), parse_ref(changes["parent"])]
+            await s.scalars(
+                select(Task)
+                .where(Task.user_id == user_id, Task.number.in_(numbers))
+                .order_by(Task.number)
+                .with_for_update()
+            )
         task = await _task(s, user_id, ref, lock=True)
-        projects = await _projects(s, user_id)
+        old_position = task.position
+        projects = await project_logic.by_name(s, user_id)
         names = {p.id: p.name for p in projects.values()}
         before: dict[str, Any] = {}
         after: dict[str, Any] = {}
@@ -421,6 +443,15 @@ async def update_task(sessions: Sessions, user_id: uuid.UUID, ref: Any, changes:
                 note(field, getattr(task, field), value)
                 setattr(task, field, value)
 
+        if "priority" in changes:
+            priority = _priority(changes["priority"])
+            note("priority", PRIORITY_NAMES[task.priority], changes["priority"])
+            task.priority = priority
+        if "due_date" in changes:
+            due = _day(changes["due_date"], "due_date")
+            note("due_date", _iso(task.due_date), _iso(due))
+            task.due_date = due
+
         finished = False
         if "status" in changes:
             status = changes["status"]
@@ -432,10 +463,28 @@ async def update_task(sessions: Sessions, user_id: uuid.UUID, ref: Any, changes:
                 task.done_at = func.now() if status == "done" else None
                 task.status = status
 
+        # Before project, so a subtask can be taken out and given a project at once.
+        if "parent" in changes:
+            old_parent = await s.get(Task, task.parent_id) if task.parent_id else None
+            new_parent = None if changes["parent"] is None else await _new_parent(s, user_id, task, changes["parent"])
+            if new_parent is not old_parent:
+                note(
+                    "parent",
+                    format_ref(old_parent.number) if old_parent else None,
+                    format_ref(new_parent.number) if new_parent else None,
+                )
+                level = new_parent.id if new_parent else None
+                position = await _last_position(s, user_id, level) + 1
+                note("position", old_position, position)
+                task.parent_id, task.position = level, position
+                if new_parent:
+                    note("project", names.get(task.project_id), names.get(new_parent.project_id))
+                    task.project_id = new_parent.project_id
+
         moved_subtasks: list[Task] = []
         if "project" in changes:
             wanted = changes["project"]
-            project_id = None if wanted is None else _resolve_project(projects, wanted).id
+            project_id = None if wanted is None else project_logic.resolve_active(projects, wanted).id
             if project_id != task.project_id:
                 if task.parent_id is not None:
                     parent_number = await s.scalar(select(Task.number).where(Task.id == task.parent_id))
@@ -461,8 +510,7 @@ async def update_task(sessions: Sessions, user_id: uuid.UUID, ref: Any, changes:
                 task.project_id = project_id
 
         if "move_after" in changes:
-            old, new = await _move(s, user_id, task, changes["move_after"])
-            note("position", old, new)
+            note("position", old_position, await _move(s, user_id, task, changes["move_after"]))
 
         if before:
             task.updated_at = func.now()
@@ -487,9 +535,24 @@ async def update_task(sessions: Sessions, user_id: uuid.UUID, ref: Any, changes:
     return view
 
 
-async def _move(s: AsyncSession, user_id: uuid.UUID, task: Task, target: Any) -> tuple[int, int]:
+async def _new_parent(s: AsyncSession, user_id: uuid.UUID, task: Task, ref: Any) -> Task:
+    """The task `ref`, if `task` may become its subtask. Subtasks go one level deep."""
+    try:
+        parent = await _task(s, user_id, ref)
+    except NotFound as exc:
+        raise NotFound(f"parent: {exc}") from None
+    if parent.id == task.id:
+        raise TaskError("A task can't be its own subtask.")
+    if parent.parent_id is not None:
+        raise TaskError(f"{format_ref(parent.number)} is already a subtask; subtasks go one level deep.")
+    if await s.scalar(select(Task.id).where(Task.parent_id == task.id).limit(1)):
+        raise TaskError(f"{format_ref(task.number)} has subtasks of its own; subtasks go one level deep.")
+    return parent
+
+
+async def _move(s: AsyncSession, user_id: uuid.UUID, task: Task, target: Any) -> int:
     """Put `task` right after `target` ("top" for first) among its siblings, and
-    renumber the siblings 0, 1, 2... Returns the task's old and new position.
+    renumber the siblings 0, 1, 2... Returns the task's new position.
 
     Only the moved task gets a task_changes row; the others just make room.
     """
@@ -499,7 +562,6 @@ async def _move(s: AsyncSession, user_id: uuid.UUID, task: Task, target: Any) ->
             select(Task).where(Task.user_id == user_id, level).order_by(Task.position, Task.number).with_for_update()
         )
     )
-    old = task.position
     rest = [x for x in siblings if x.id != task.id]
     if isinstance(target, str) and target.strip().lower() == "top":
         index = 0
@@ -520,20 +582,4 @@ async def _move(s: AsyncSession, user_id: uuid.UUID, task: Task, target: Any) ->
         # Only position changes on the siblings, so their updated_at stays put.
         if sibling.position != position:
             sibling.position = position
-    return old, index
-
-
-# --- projects -----------------------------------------------------------------
-
-
-async def create_project(sessions: Sessions, user_id: uuid.UUID, name: str) -> dict:
-    """For app/scripts/create_project.py. Claude can't make projects."""
-    name = check_project_name(name)
-    async with sessions() as s, s.begin():
-        projects = await _projects(s, user_id)
-        if name.lower() in projects:
-            raise TaskError(f"There's already a project called {projects[name.lower()].name!r}.")
-        project = Project(user_id=user_id, name=name)
-        s.add(project)
-        await s.flush()
-        return {"id": str(project.id), "name": project.name}
+    return index

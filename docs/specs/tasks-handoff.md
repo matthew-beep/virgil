@@ -2,7 +2,7 @@
 
 Dec 15, 2026 · @Matthew Herradura
 
-Status: slice 1, step 1 (the specs) written Dec 15, 2026 and waiting for the owner's review. No code yet. Written to be picked up cold, by a person or a new Claude Code session.
+Status: slice 1 built, and checked from Claude Code over MCP Dec 19, 2026. The `/tasks` and `/projects` pages are built too; slices 2 and 3 aren't. Written to be picked up cold, by a person or a new Claude Code session.
 Related: [Tasks](Tasks.md) (the larger idea), [Projects](Projects.md) (what a project is, and slice 3), [MCP Server](MCP%20Server.md), [Pages](Pages.md), [Migration Process and Schema](Migration%20Process%20and%20Schema.md)
 
 **Where this doc and the specs disagree, this doc wins.** [Tasks](Tasks.md) §5.1 and [MCP Server](MCP%20Server.md) §4.4 were brought in line with it on Dec 15, 2026.
@@ -66,7 +66,7 @@ New tables only. Nothing existing changes until slice 3.
 | Table | Columns |
 |---|---|
 | `projects` | `id`, `user_id`, `name` (unique per user, ignoring case; some names are refused, below), `archived_at`, `created_at` |
-| `tasks` | `id`, `user_id`, `number` (identity, unique), `project_id` (nullable), `parent_id` (nullable), `title`, `notes` (markdown), `status`, `position`, `spec_path`, `spec_section`, `external_ref`, `created_at`, `updated_at`, `done_at` |
+| `tasks` | `id`, `user_id`, `number` (identity, unique), `project_id` (nullable), `parent_id` (nullable), `title`, `notes` (markdown), `status`, `priority`, `due_date`, `position`, `spec_path`, `spec_section`, `external_ref`, `created_at`, `updated_at`, `done_at` |
 | `task_changes` | `id`, `user_id`, `task_id` (on delete cascade), `source` (`mcp` / `web` / `script`; `agent` added for [Tasks Agent](agents/Tasks%20Agent.md)), `before`, `after` (JSONB, changed fields only), `at` |
 
 **Rules**
@@ -75,6 +75,8 @@ New tables only. Nothing existing changes until slice 3.
 - **No deletes from Claude or the app.** Work that won't happen is `dropped`, with the reason in its notes. The schema still allows a later cleanup script the owner runs: `task_changes.task_id` and `tasks.parent_id` are `ON DELETE CASCADE`, so deleting a task removes its history and subtasks. Numbers are never reused.
 - **Subtasks go one level deep** and always share their parent's project. Moving a parent moves them in the same transaction. Moving a subtask on its own is an error.
 - **One order for all of a user's tasks.** `position` isn't per project, so filtering by project keeps the order and moving a task between projects doesn't change it. Subtasks are ordered within their parent. New tasks go last, in the order given.
+- **A task can move under another** (`parent` on `update_task`, or by dragging on `/tasks`; added Dec 19, 2026). It goes last among the parent's subtasks and takes its project. Refused if it has subtasks of its own or the parent is a subtask. `parent: null` makes it top-level again, last in line, keeping its project.
+- **Priority and due date** (added Dec 19, 2026). Priority is stored as a number (1 low, 2 normal, 3 high) and is a word everywhere else; `app/tasks.py` maps the two, so a new level needs no migration. `due_date` is a day with no time. Lists sort by priority, then due date (none last), then `position`. A subtask's own values only sort it within its parent. A model sets either only when the user asks.
 - **Finishing or dropping a parent leaves its subtasks alone.** It's allowed while some are open, and `update_task` lists the ones that still are.
 - **Project names that would be ambiguous are refused**, ignoring case: `None` (what `list_tasks` uses for tasks without a project), `General` (what the app calls them), and anything that looks like a task ref (`T-5`).
 - **Every write adds a `task_changes` row in the same transaction.** That makes a bad edit recoverable by hand; there's no undo tool. Don't use the event log for this: it writes in batches after the fact.
@@ -104,10 +106,10 @@ In `app/tools/tasks.py`, over functions in `app/tasks.py` that the web endpoints
 
 | Tool | Arguments | Returns | Writes |
 |---|---|---|---|
-| `list_tasks` | optional `project` (a name, or `none` for tasks without one), `status` (default `todo` and `in_progress`), `text` (searches titles and notes), `limit` (default 50, max 200) | Ref, title, status, project, parent and spec link, in order; `more: true` when cut short; the names of active projects | No |
+| `list_tasks` | optional `project` (a name, or `none` for tasks without one), `status` (default `todo` and `in_progress`), `text` (searches titles and notes), `due_by` (a day: due then or earlier), `limit` (default 50, max 200) | Ref, title, status, project, parent and spec link, in order; `more: true` when cut short; the names of active projects | No |
 | `get_task` | `task` | Everything on it, with notes and subtasks | No |
-| `create_tasks` | up to 50 of `title`, with optional `project`, `notes`, `parent`, `spec_path`, `spec_section`, `external_ref` | Each ref, and whether it was created or already existed | Yes |
-| `update_task` | `task`, and any of `title`, `notes`, `status`, `project` (`null` removes it), `spec_path`, `spec_section`, `move_after` (a ref, or `top`) | The task after the change, and any subtasks still open if it was finished or dropped | Yes |
+| `create_tasks` | up to 50 of `title`, with optional `project`, `priority` (`low`, `normal`, `high`), `due_date`, `notes`, `parent`, `spec_path`, `spec_section`, `external_ref` | Each ref, and whether it was created or already existed | Yes |
+| `update_task` | `task`, and any of `title`, `notes`, `status`, `priority`, `due_date` (`null` removes it), `project` (`null` removes it), `parent` (a ref, or `null` for top-level), `spec_path`, `spec_section`, `move_after` (a ref, or `top`) | The task after the change, and any subtasks still open if it was finished or dropped | Yes |
 
 - **`create_tasks` is all or nothing.** One bad item and none are saved, with an error naming it.
 - **`update_task` changes only the fields it's given**, so a missing `project` and `project: null` must be told apart.

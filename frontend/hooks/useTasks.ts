@@ -1,6 +1,6 @@
 "use client";
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { createTask, getTask, listTasks, updateTask, type TaskCreate, type TaskFilters, type TaskUpdate } from "@/lib/api";
 
@@ -34,7 +34,7 @@ export function useCreateTask() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (task: TaskCreate) => createTask(api, task),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.tasks }),
+    onSettled: () => refetchTasks(queryClient),
   });
 }
 
@@ -43,6 +43,14 @@ export function useUpdateTask() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ ref, changes }: { ref: string; changes: TaskUpdate }) => updateTask(api, ref, changes),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.tasks }),
+    onSettled: () => refetchTasks(queryClient),
   });
+}
+
+// Projects too: they show how many of their tasks are open.
+function refetchTasks(queryClient: QueryClient) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.tasks }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.projects }),
+  ]);
 }

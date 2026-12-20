@@ -8,7 +8,7 @@ import asyncio
 import pytest
 from sqlalchemy import select
 
-from app import tasks
+from app import projects, tasks
 from app.models import Task, TaskChange
 from app.tasks import NotFound, TaskError
 from tests.task_db import run_db
@@ -16,7 +16,7 @@ from tests.task_db import run_db
 
 async def _projects(db, *names, user=None):
     for name in names:
-        await tasks.create_project(db.session, user or db.user_id, name)
+        await projects.create_project(db.session, user or db.user_id, name)
 
 
 async def _create(db, *items, user=None, source="mcp"):
@@ -306,17 +306,130 @@ def test_list_is_cut_at_the_limit_and_says_so():
     run_db(body)
 
 
-# --- project names -----------------------------------------------------------------------------
+# --- moving under a parent and back out ---------------------------------------------------
 
 
-def test_ambiguous_project_names_are_refused_in_any_case():
+def test_a_task_moves_under_a_parent_and_back_out():
     async def body(db):
-        for name in ("None", "NONE", "General", "general", "T-5", "t-12", "T5"):
-            with pytest.raises(TaskError, match="can't be a project name"):
-                await tasks.create_project(db.session, db.user_id, name)
-        await tasks.create_project(db.session, db.user_id, "Virgil")
-        with pytest.raises(TaskError, match="already a project"):
-            await tasks.create_project(db.session, db.user_id, "virgil")
-        assert (await tasks.list_tasks(db.session, db.user_id))["projects"] == ["Virgil"]
+        await _projects(db, "Virgil")
+        [a, b, c] = await _create(db, {"title": "a", "project": "Virgil"}, "b", "c")
+        await _create(db, {"title": "a1", "parent": a})
+
+        under = await tasks.update_task(db.session, db.user_id, b, {"parent": a}, source="web")
+        assert under["parent"] == a and under["project"] == "Virgil"
+        assert await _titles(db) == ["a", "a1", "b", "c"]
+        async with db.session() as s:
+            change = (await s.scalars(select(TaskChange).order_by(TaskChange.at.desc()).limit(1))).one()
+        assert change.before["parent"] is None and change.after["parent"] == a
+        assert change.before["project"] is None and change.after["project"] == "Virgil"
+
+        # Out again: last in line, keeping the project.
+        out = await tasks.update_task(db.session, db.user_id, b, {"parent": None}, source="web")
+        assert out["parent"] is None and out["project"] == "Virgil"
+        assert await _titles(db) == ["a", "a1", "c", "b"]
+
+        # Everything at once, as an undo does.
+        await tasks.update_task(db.session, db.user_id, b, {"parent": a, "move_after": "top"}, source="web")
+        assert await _titles(db) == ["a", "b", "a1", "c"]
+        back = await tasks.update_task(
+            db.session, db.user_id, b, {"parent": None, "project": None, "move_after": a}, source="web"
+        )
+        assert back["project"] is None
+        assert await _titles(db) == ["a", "a1", "b", "c"]
+        # Already there: nothing to record.
+        assert (await tasks.update_task(db.session, db.user_id, b, {"parent": None}, source="web"))["changed"] == []
+
+    run_db(body)
+
+
+def test_moves_that_would_nest_twice_are_refused():
+    async def body(db):
+        [a, b] = await _create(db, "a", "b")
+        [a1] = await _create(db, {"title": "a1", "parent": a})
+        for ref, parent, why in ((a, a, "its own subtask"), (b, a1, "already a subtask"), (a, b, "subtasks of its own")):
+            with pytest.raises(TaskError, match=why):
+                await tasks.update_task(db.session, db.user_id, ref, {"parent": parent}, source="web")
+        with pytest.raises(NotFound):
+            await tasks.update_task(db.session, db.user_id, a, {"parent": "T-999"}, source="web")
+        [theirs] = [
+            t["ref"] for t in (await tasks.create_tasks(db.session, db.other_user_id, [{"title": "x"}], source="web"))["tasks"]
+        ]
+        with pytest.raises(NotFound):
+            await tasks.update_task(db.session, db.user_id, b, {"parent": theirs}, source="web")
+
+    run_db(body)
+
+
+def test_two_tasks_moved_under_each_other_at_once_dont_loop():
+    async def body(db):
+        [a, b] = await _create(db, "a", "b")
+        results = await asyncio.gather(
+            tasks.update_task(db.session, db.user_id, a, {"parent": b}, source="web"),
+            tasks.update_task(db.session, db.user_id, b, {"parent": a}, source="web"),
+            return_exceptions=True,
+        )
+        assert sorted(isinstance(r, TaskError) for r in results) == [False, True]
+
+    run_db(body)
+
+
+# --- priority and due date ----------------------------------------------------------------
+
+
+def test_priority_then_due_date_then_own_order():
+    async def body(db):
+        [plain, low, late, soon, high] = await _create(
+            db,
+            "plain",
+            {"title": "low", "priority": "low", "due_date": "2026-01-01"},
+            {"title": "late", "due_date": "2026-03-01"},
+            {"title": "soon", "due_date": "2026-02-01"},
+            {"title": "high", "priority": "high"},
+        )
+        assert await _titles(db) == ["high", "soon", "late", "plain", "low"]
+        # Subtasks stay with their parent, whatever their own values, and sort among themselves.
+        await _create(
+            db,
+            {"title": "p1", "parent": plain},
+            {"title": "p2", "parent": plain, "due_date": "2025-01-01"},
+            {"title": "p3", "parent": plain, "priority": "high"},
+            {"title": "s1", "parent": soon, "priority": "low"},
+        )
+        assert await _titles(db) == ["high", "soon", "s1", "late", "plain", "p3", "p2", "p1", "low"]
+        assert [x["title"] for x in (await tasks.get_task(db.session, db.user_id, plain))["subtasks"]] == ["p3", "p2", "p1"]
+        # On or before the day, and nothing without a date.
+        assert await _titles(db, due_by="2026-02-01") == ["soon", "p2", "low"]
+
+    run_db(body)
+
+
+def test_setting_and_clearing_priority_and_due_date_is_recorded():
+    async def body(db):
+        [a] = await _create(db, "a")
+        row = await tasks.get_task(db.session, db.user_id, a)
+        assert row["priority"] == "normal" and row["due_date"] is None
+        row = await tasks.update_task(db.session, db.user_id, a, {"priority": "high", "due_date": "2026-12-31"}, source="web")
+        assert row["priority"] == "high" and row["due_date"] == "2026-12-31" and row["changed"] == ["due_date", "priority"]
+        row = await tasks.update_task(db.session, db.user_id, a, {"due_date": None}, source="web")
+        assert row["due_date"] is None and row["priority"] == "high"
+        async with db.session() as s:
+            changes = list(await s.scalars(select(TaskChange).order_by(TaskChange.at)))
+        assert changes[0].after == {"title": "a", "status": "todo"}
+        assert changes[1].before == {"priority": "normal", "due_date": None}
+        assert changes[2].before == {"due_date": "2026-12-31"}
+
+    run_db(body)
+
+
+def test_bad_priorities_and_dates_are_refused():
+    async def body(db):
+        [a] = await _create(db, "a")
+        for change in ({"priority": "urgent"}, {"priority": 3}, {"priority": None}, {"due_date": "Friday"}, {"due_date": "2026-02-30"}, {"due_date": 5}):
+            with pytest.raises(TaskError, match="priority|due_date"):
+                await tasks.update_task(db.session, db.user_id, a, change, source="web")
+        with pytest.raises(TaskError, match="Item 1"):
+            await tasks.create_tasks(db.session, db.user_id, [{"title": "x", "due_date": "soon"}], source="web")
+        with pytest.raises(TaskError, match="due_by"):
+            await tasks.list_tasks(db.session, db.user_id, due_by="soon")
 
     run_db(body)

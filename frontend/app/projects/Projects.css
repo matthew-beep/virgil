@@ -1,0 +1,108 @@
+/* The /projects page (ProjectsView.tsx): open on art with floating project cards. */
+
+.projects-form-card {
+  max-width: 480px;
+  padding: var(--pad-card);
+}
+
+.projects-note {
+  margin: 0;
+  padding: 0 4px;
+  font-size: var(--text-ui);
+  color: var(--muted);
+}
+
+.projects-error {
+  color: var(--attention);
+}
+
+.projects-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: var(--column-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.projects-card-item {
+  min-width: 0;
+}
+
+.projects-card {
+  position: relative;
+  transition: transform var(--t-hover) var(--ease);
+}
+
+.projects-card:hover {
+  transform: translateY(-1px);
+}
+
+.projects-card.editing,
+.projects-card .projects-error {
+  padding: 14px 16px;
+}
+
+.projects-link {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px 46px 16px 18px;
+  border-radius: inherit;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.projects-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 500 15px/1.35 var(--font-ui);
+  overflow-wrap: anywhere;
+}
+
+.projects-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.projects-count {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.projects-more {
+  position: absolute;
+  top: 12px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.projects-more:hover,
+.projects-more[data-popup-open] {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.projects-archived summary {
+  width: fit-content;
+  margin-bottom: 12px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.projects-archived .projects-link {
+  color: var(--muted);
+}

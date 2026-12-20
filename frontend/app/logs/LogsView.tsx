@@ -10,7 +10,8 @@ import { useTimeline } from "@/hooks/useTurns";
 
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
-import Rise from "@/components/ui/Rise";
+import Pill from "@/components/ui/Pill";
+import ScreenHeader from "@/components/ui/ScreenHeader";
 import { formatWhen } from "@/lib/format/formatWhen";
 import { highlightOf } from "@/lib/format/serverFormat";
 import LogOutput from "./LogOutput";
@@ -51,30 +52,26 @@ export default function LogsView() {
 
   return (
     <div className="stage logs-page">
-      <Rise className="screen-head logs-head">
-        <div className="screen-head-text">
+      <ScreenHeader
+        className="logs-head"
+        eyebrow={
           <Link className="btn logs-back" href="/">
             <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
               <path d="M7.5 2.5L4 6l3.5 3.5" />
             </svg>
             Home
           </Link>
-          <h1 className="screen-title">Server logs</h1>
-        </div>
-        <span className="status-line">
-          {feed.connected ? (
-            <>
-              <span className="live-dot" aria-hidden="true" />
-              LIVE
-            </>
-          ) : (
-            "CONNECTING"
-          )}
-        </span>
-      </Rise>
+        }
+        title="Server logs"
+        actions={
+          <Pill tone={feed.connected ? "done" : "neutral"} dot={feed.connected}>
+            {feed.connected ? "Live" : "Connecting"}
+          </Pill>
+        }
+      />
 
       {turn && (
-        <Rise className="logs-marked">
+        <Card className="logs-marked">
           <span className="logs-marked-band" aria-hidden="true" />
           <span className="logs-marked-text">
             Marked: the lines of <strong>{title ?? "this turn"}</strong>
@@ -86,7 +83,7 @@ export default function LogsView() {
           <Button onClick={() => router.replace("/logs", { scroll: false })}>
             Clear
           </Button>
-        </Rise>
+        </Card>
       )}
 
       <Card className="logs-card">

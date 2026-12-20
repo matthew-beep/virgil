@@ -30,7 +30,7 @@ from app.db import get_sessionmaker
 from app.event_log import record_event
 from app.events import DoneEvent, Event, error_event, status_event
 from app.models import Conversation, Message
-from app.agents.orchestrator import Evidence, fit_evidence, gather_evidence, with_evidence
+from app.agents.orchestrator import Evidence, RoutingFailed, fit_evidence, gather_evidence, with_evidence
 from app.schemas import ChatRequest
 from app.titles import generate_title, placeholder_title
 
@@ -202,8 +202,9 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
                 prompt_tokens = await _count_prompt(prompt, turn.think)
                 _record(turn, "context.dropped", "warning", messages=dropped)
 
-        # The orchestrator loop: decisions, and any agents they choose. Whatever
-        # goes wrong in it, the reply still goes ahead with what was found.
+        # The orchestrator loop: decisions, and any agents they choose. If the
+        # first decision fails it raises RoutingFailed (below); after that, the
+        # reply goes ahead with what was found.
         evidence = Evidence()
         async for event in gather_evidence(
             prompt,
@@ -280,6 +281,15 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
                 yield status_event("Summarizing conversation…")
                 await _summarize(turn, "after the reply")
             yield event
+    except RoutingFailed as exc:
+        # Before any reply text, so nothing to keep. decide() already recorded
+        # decision.failed.
+        settled = True
+        yield error_event(
+            f"Virgil couldn't work out how to handle this message: {exc.reason}. "
+            "Nothing was looked up or changed."
+        )
+        return
     except openai.APIError as exc:
         # Possibly partway through the reply: keep what arrived before reporting it.
         settled = True

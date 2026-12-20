@@ -2,7 +2,7 @@
 
 Dec 15, 2026 · @Matthew Herradura
 
-Status: nothing built. The table and tasks' `project_id` come with slice 1 of the [tasks handoff](tasks-handoff.md); chats, jobs and context are slice 3.
+Status: projects and their tasks built Dec 19, 2026: `app/projects.py`, `/api/projects` and the `/projects` page (create, rename, archive, restore). Chats, jobs and context are slice 3 of the [tasks handoff](tasks-handoff.md); linking pages, files and workspaces comes later.
 Related: [Tasks](Tasks.md), [Pages](Pages.md), [Conversations and Chat](Conversations%20and%20Chat.md) §4 (the prompt), [Job Execution](Job%20Execution.md)
 
 A project is an optional umbrella over tasks, chats and jobs, with context Virgil follows in its chats. Virgil and Homelab are the first two.
@@ -34,8 +34,9 @@ There are two kinds of relationship:
 | Slice 3 | `projects.context`. A nullable `project_id` on `conversations` and `jobs` |
 
 - **Names** are unique per user, ignoring case. `None`, `General` and anything that looks like a task ref (`T-5`) are refused.
-- **Made with a script** at first, like users. Claude Code can't create, rename or archive one.
-- **Archiving** hides a project and leaves what's in it alone. There's no delete.
+- **Made on the `/projects` page**, or with `app/scripts/create_project.py`. Neither Claude Code nor Virgil's chat can create, rename or archive one.
+- **Archiving** takes a project out of the pickers and leaves what's in it alone: its open tasks still show on `/tasks`, but nothing new can be filed in it until it's restored. There's no delete.
+- **One list for every page**: `GET /api/projects`. `/api/tasks` gives each task's project name, not the list of projects.
 - **A job keeps the project it started with**, even if its chat moves later.
 
 ## 3. Context (slice 3)

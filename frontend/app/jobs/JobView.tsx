@@ -12,6 +12,7 @@ import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Pill from "@/components/ui/Pill";
 import Rise from "@/components/ui/Rise";
+import ScreenHeader from "@/components/ui/ScreenHeader";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import { seconds, when } from "@/lib/format/serverFormat";
 import { Entry } from "./TimelineEntry";
@@ -122,29 +123,32 @@ function Loaded({
 
   return (
     <>
-      <Rise className="screen-head job-head">
-        <div className="screen-head-text">
+      <ScreenHeader
+        className="job-head"
+        eyebrow={
           <span className="meta">
             job {timeline.job_id.slice(0, 8)}
             {timeline.request_id && ` · req ${timeline.request_id.slice(0, 8)}`} · {when(timeline.created_at)}
             {timeline.finished_at && ` → ${when(timeline.finished_at)}`}
           </span>
-          <h1 className="screen-title job-title">{title ?? "A turn"}</h1>
-        </div>
-        <span className="screen-head-side">
-          {status}
-          {running && (
-            <Button onClick={cancel} disabled={cancelling}>
-              {cancelling ? "Stopping…" : "Stop"}
-            </Button>
-          )}
-          {timeline.conversation_id && (
-            <Link className="btn" href={`/c/${timeline.conversation_id}`}>
-              Open conversation
-            </Link>
-          )}
-        </span>
-      </Rise>
+        }
+        title={title ?? "A turn"}
+        actions={
+          <>
+            {status}
+            {running && (
+              <Button onClick={cancel} disabled={cancelling}>
+                {cancelling ? "Stopping…" : "Stop"}
+              </Button>
+            )}
+            {timeline.conversation_id && (
+              <Link className="btn" href={`/c/${timeline.conversation_id}`}>
+                Open conversation
+              </Link>
+            )}
+          </>
+        }
+      />
 
       <Card className="job-stats" role="list" aria-label="Summary">
         {stats(timeline, now).map((s) => (
@@ -258,7 +262,7 @@ export function StageCard({
   const listed = stage.kind === "agent" || stage.items.length > 2;
   return (
     <div className="job-stage-wrap">
-      <Rise className={`card job-stage ${stage.status}`}>
+      <Card className={`job-stage ${stage.status}`}>
         <button
           type="button"
           className="job-stage-head"
@@ -303,7 +307,7 @@ export function StageCard({
             )}
           </ol>
         )}
-      </Rise>
+      </Card>
     </div>
   );
 }
@@ -327,14 +331,14 @@ function Ending({ timeline }: { timeline: Timeline }) {
   if (!end) return null;
   return (
     <div className="job-stage-wrap">
-      <Rise className={`job-ending ${end.tone}`}>
+      <Card className={`job-ending ${end.tone}`}>
         <span className="job-ending-text">{end.text}</span>
         {end.tone === "asked" && timeline.conversation_id && (
           <Link className="btn primary" href={`/c/${timeline.conversation_id}`}>
             Reply
           </Link>
         )}
-      </Rise>
+      </Card>
     </div>
   );
 }

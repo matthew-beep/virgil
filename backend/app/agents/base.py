@@ -154,7 +154,7 @@ async def _model_loop(
     """
     assert agent.instructions is not None
     messages: list[dict] = [
-        {"role": "system", "content": agent.instructions.replace("{date}", date.today().isoformat())},
+        {"role": "system", "content": agent.instructions.replace("{date}", date.today().strftime("%A, %Y-%m-%d"))},
         {"role": "user", "content": query},
     ]
     schemas = [tool.openai_schema() for tool in agent.tools]

@@ -1,8 +1,8 @@
 # Coding Agent
 
-Dec 10, 2026 · @Matthew Herradura
+Dec 10, 2026 (updated Dec 19, 2026) · @Matthew Herradura
 
-Status: proposed (concept mockup in [Playground](../Playground.md) §12). Nothing is built.
+Status: built Dec 10, 2026 (`454a0b9`) as the engine behind `/playground` only: `backend/app/agents/coding.py`, `backend/app/tools/workspace.py`, `frontend/scripts/check-playground-build.mjs`. It isn't registered with the orchestrator, and nothing is saved. The steps in §7 are done except the exit check. Known gaps are in [Playground](../Playground.md) §12.5.
 Depends on: [Agent Loop](../Agent%20Loop.md) (the loop, `Steps`, the trace), [Playground](../Playground.md) (offline runtime, CSP iframe, `previewFrame.ts`)
 Related: [Orchestrator](../Orchestrator.md), [Pages](../Pages.md)
 
@@ -41,12 +41,13 @@ A workspace is a flat map of relative paths to UTF-8 text: `dict[str, str]` (in-
 - Relative paths only (`data.ts`, `components/Chart.tsx`); no `..`, no leading `/`.
 - Soft caps to keep local-model context predictable: **max 12 files**, **max 60 KB per file**, **max 200 KB total**.
 
-**Bundling into the existing CSP iframe:**
-Playground v2 already runs `sucrase` + `es-module-lexer` in the browser and loads libraries from `/playground-runtime/` via an import map. To support relative imports (`./data`, `./components/Chart`) across virtual files without a server-side build step:
+**Bundling into the existing CSP iframe (as built):**
+The design was to compile each file in the browser and link relative imports with per-file `blob:` URLs. What was built does the bundling on the backend instead:
 
-- Compile each `.ts`/`.tsx`/`.js`/`.jsx` file with `sucrase` in dependency order (or create one `blob:` URL per compiled file and register each relative specifier in the iframe's `<script type="importmap">`, rewritten to canonical virtual paths like `virgil://data.ts` or `/__vfs__/data.ts`).
-- Keep the exact same `sandbox="allow-scripts allow-modals allow-forms"` and `connect-src 'none'` CSP.
-- External package rules stay identical: only the bundled runtime (`react`, `lucide-react`, `recharts`) is allowed; `.css` imports are stripped; unknown packages return a clear error to `check_build`.
+- `check_build` pipes the file map as JSON to `frontend/scripts/check-playground-build.mjs`, a Node script that runs esbuild in memory with a virtual-FS plugin (no files touch disk, 15 s timeout). Relative imports resolve with the usual extensions and `index` files; runtime packages stay external; `.css` imports become empty modules; unknown packages and missing files are errors with `file:line:col`. It also checks that the entry has a default export.
+- On success it returns one ESM bundle, which the `done` event carries to the page. `previewFrame.ts` routes its `lucide-react` imports through the Proxy and renders it inline in the iframe. If there's no bundle, the page falls back to compiling each file with sucrase itself.
+- If `node` or the script is missing, `check_build` returns `ok` with a warning, so the loop isn't blocked; the page's own compile then catches errors.
+- The iframe keeps the same `sandbox="allow-scripts allow-modals allow-forms"` and `connect-src 'none'` CSP, and only the bundled runtime (`react`, `lucide-react`, `recharts`) is allowed.
 
 ## 4. Tools
 
@@ -57,22 +58,24 @@ Playground v2 already runs `sucrase` + `es-module-lexer` in the browser and load
 | `write_file` | `path`, `content` | `{ ok, path, lines }` | Creates or replaces a file. Encouraged for initial creation and small modules |
 | `edit_file` | `path`, `old_str`, `new_str` | `{ ok, path, lines_added, lines_removed }` or `"old_str not found / not unique"` | Surgical search-and-replace. Preferred for all fixes and follow-up edits |
 | `delete_file` | `path` | `{ ok, path }` | Removes an unused file |
-| `check_build` | *(none)* | `{ ok: true, files }` or `{ ok: false, errors: [{ file, line, col, message }] }` | Runs syntax + import + relative-link validation across all virtual files |
+| `check_build` | *(none)* | `{ ok: true, kind, entry, files, bundle }` or `{ ok: false, errors: [{ file, line, col, message }] }` (the bundle is stripped before the result goes back to the model) | Runs syntax + import + relative-link validation across all virtual files |
 
 ### Context hygiene (important for 16k–64k local models)
 
 A multi-step tool loop can fill a 16k window quickly if old file bodies stay verbatim in the message history:
 - **Workspace state is the source of truth.** The prompt header carries the live file tree (`App.tsx (142 lines)`, `data.ts (68 lines)`, `VramChart.tsx (118 lines)`).
-- **Compact older tool calls:** once a `write_file` or `read_file` is more than 2 steps old, replace its body in the loop's history with a one-line receipt (`write_file data.ts → ok (68 lines)`). The model can always call `read_file` again if it needs exact lines.
-- **Step cap:** `max_steps = 10` for initial builds (enough for 3–5 files + check + 1–2 fixes); `max_steps = 6` for follow-up edits and fixes.
+- **Compact older tool calls:** before each model call, everything but the last 4 messages is compacted: `write_file` arguments over 240 characters become `<written: N lines>`, and `read_file` results over 500 characters become a note with the line range and "call read_file again if needed".
+- **Step cap:** `max_steps = 10` model calls for initial builds (enough for 3–5 files + check + 1–2 fixes); `max_steps = 6` for follow-up edits and fixes (any request that arrives with files). Each call is capped at `STEP_MAX_TOKENS = 6144` at temperature 0.2.
 
 ## 5. The agent loop & auto-repair
 
 1. **Plan & write:** the model creates the needed files (1 file for small widgets, 2–5 files for larger apps).
 2. **Check:** the model calls `check_build` (and if it finishes without calling it, the harness runs `check_build` automatically before accepting completion).
 3. **Auto-repair:** if `check_build` fails, the harness feeds the structured error back into the loop (up to **2 automatic repair attempts**), instructing the model to use `read_file` + `edit_file` rather than rewriting the whole file.
-4. **Runtime errors from the iframe:** when the preview renders and `postMessage` reports a runtime crash (e.g., undefined property or Recharts error), the user can click **Fix error** (or opt into 1 automatic runtime-fix pass), which starts a short follow-up turn with the error message and the existing file space intact.
-5. **Streaming to the UI:** instead of dumping raw tokens into a single `<pre>`, the backend streams structured agent events (`step_start`, `file_write`, `file_edit`, `build_check`, `thinking`, `done`) so Playground can update file tabs live and show a compact step trace.
+4. **Runtime errors from the iframe:** when the preview renders and `postMessage` reports a runtime crash (e.g., undefined property or Recharts error), the user clicks **Fix error**. That sends `fix_error` with the existing files, and the agent gets the file tree and the error and is told to patch with `read_file` + `edit_file`. There is no automatic runtime-fix pass.
+5. **Streaming to the UI:** the backend streams structured events instead of raw tokens: `thinking`, `step` (one per finished tool call), `file_sync` (the file map after each successful write, edit or delete), `summary`, `done` (with the bundle) or `error`, then `end`. Details in [Playground](../Playground.md) §12.3. Model calls themselves aren't streamed, so nothing shows while a step is generating.
+
+If the loop hits its step cap with unchecked edits, the harness runs one last `check_build` and reports the result without repairing it.
 
 ## 6. Safety & later upgrade path
 
@@ -80,6 +83,8 @@ A multi-step tool loop can fill a 16k window quickly if old file bodies stay ver
 - **If full-stack / `npm` / bash is ever needed later:** the same `list_files` / `read_file` / `write_file` / `edit_file` / `check_build` surface (or a delegated Qwen Code sidecar) can sit behind a single locked-down Docker container (`--cap-drop=ALL`, non-root, pre-baked `node_modules`, no internet egress, no host Docker socket) that runs `vite build` and returns a single HTML/JS bundle to the exact same iframe.
 
 ## 7. Build order and exit check
+
+Steps 1–4 were built Dec 10, 2026 (`454a0b9`), with step 1 done as a backend esbuild bundle instead of per-file blob URLs (§3). Step 5 hasn't been run as a recorded check.
 
 1. **Virtual multi-file compiler in `previewFrame.ts`:** compile a `Record<string, string>` file map with `sucrase` + `es-module-lexer` and resolve relative imports via per-file blob URLs in the iframe's import map. Test offline in headless Chrome with a 3-file React app.
 2. **Backend `check_build` + virtual workspace tools:** implement the 6 tools in `backend/app/tools/workspace.py` (with a lightweight JS/TS syntax & import validator, or delegating the check to a small Node/esbuild helper).

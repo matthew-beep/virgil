@@ -39,6 +39,11 @@
   --highlight: rgba(255, 255, 255, 0.07); /* inset top light */
   --scrollbar: rgba(255, 255, 255, 0.135);
 
+  /* Backdrops and inset surfaces */
+  --backdrop: rgba(10, 9, 8, 0.28);
+  --surface-inset: rgba(0, 0, 0, 0.24);
+  --shadow-thumb: 0 1px 4px rgba(0, 0, 0, 0.5);
+
   /* Step away's summary card, over full-strength art */
   --away-glass: rgba(20, 19, 17, 0.62);
   --away-shadow: rgba(0, 0, 0, 0.7);
@@ -58,7 +63,9 @@
 
   /* A turn's stages (app/jobs): agents, the orchestrator's decisions, the reply */
   --stage-agent: #7FA0CF;
+  --stage-agent-wash: rgba(127, 160, 207, 0.16);
   --stage-decision: #CFC8BA;
+  --stage-decision-wash: rgba(207, 200, 186, 0.12);
   --stage-reply: var(--done);
 
   /* Main container */
@@ -82,13 +89,14 @@
   --font-ui: var(--font-geist), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, Menlo, monospace;
 
-  /* Type scale (6 canonical sizes) */
+  /* Type scale (canonical sizes) */
   --text-xs: 11px;
   --text-sm: 12px;
+  --text-ui: 13px;
   --text-base: 14px;
   --text-md: 16px;
   --text-lg: 20px;
-  --text-display: 36px;
+  --text-display: 30px;
   --leading-tight: 1.2;
   --leading-ui: 1.5;
   --leading-prose: 1.65;
@@ -174,6 +182,10 @@
   --highlight: #FFFFFF;
   --scrollbar: rgba(40, 32, 20, 0.182);
 
+  --backdrop: rgba(40, 32, 20, 0.18);
+  --surface-inset: rgba(40, 32, 20, 0.06);
+  --shadow-thumb: 0 1px 3px rgba(40, 32, 20, 0.26);
+
   --away-glass: rgba(232, 229, 221, 0.62);
   --away-shadow: rgba(40, 32, 20, 0.28);
   --virgil: #3557C9;
@@ -188,7 +200,9 @@
   --slow-wash: rgba(138, 90, 14, 0.12);
 
   --stage-agent: #4A6C9E;
+  --stage-agent-wash: rgba(74, 108, 158, 0.14);
   --stage-decision: #8E8676;
+  --stage-decision-wash: rgba(142, 134, 118, 0.14);
 
   --container-0: rgba(232, 229, 221, 0);
   --container-1: rgba(232, 229, 221, 0.1);

@@ -7,13 +7,21 @@ import remarkGfm from "remark-gfm";
 import { usePlayground } from "@/hooks/usePlayground";
 
 import Button from "@/components/ui/Button";
+import Card from "@/components/ui/Card";
 import Pill from "@/components/ui/Pill";
-import Rise from "@/components/ui/Rise";
+import ScreenHeader from "@/components/ui/ScreenHeader";
+import SegmentedControl from "@/components/ui/SegmentedControl";
 import Switch from "@/components/ui/Switch";
 import { detectWorkspaceEntry, prepareWorkspace, type Prepared } from "./previewFrame";
 import "./Playground.css";
 
 type ViewMode = "preview" | "code" | "split";
+
+const VIEW_MODES = [
+  { value: "preview" as const, label: "Preview" },
+  { value: "code" as const, label: "Code" },
+  { value: "split" as const, label: "Split" },
+];
 
 function sortFileNames(names: string[]): string[] {
   const priority = (n: string) => {
@@ -167,34 +175,30 @@ export default function PlaygroundView() {
 
   return (
     <div className="stage playground-page">
-      <Rise className="playground-head">
-        <div className="playground-head-left">
-          <h1 className="screen-title">Playground</h1>
-          <Pill tone="virgil">coding_agent</Pill>
-        </div>
-        <div className="playground-head-right">
-          {hasFiles && (
-            <Pill>
-              <span className="pg-dot agent" aria-hidden="true" />
-              {fileNames.length} {fileNames.length === 1 ? "file" : "files"} · {(totalBytes / 1024).toFixed(1)} KB
+      <ScreenHeader
+        title="Playground"
+        actions={
+          <>
+            <Pill>coding_agent</Pill>
+            {hasFiles && (
+              <Pill>
+                <span className="dot pg-dot-agent" aria-hidden="true" />
+                {fileNames.length} {fileNames.length === 1 ? "file" : "files"} · {(totalBytes / 1024).toFixed(1)} KB
+              </Pill>
+            )}
+            <Pill tone="done" dot>
+              Offline CSP · react, lucide-react, recharts
             </Pill>
-          )}
-          <Pill>
-            <span className="pg-dot done" aria-hidden="true" />
-            Offline CSP · react, lucide-react, recharts
-          </Pill>
-        </div>
-      </Rise>
+          </>
+        }
+      />
 
       <div className="playground-shell">
         {/* Left rail: compact agent step trace + iterative follow-up composer */}
-        <section className="card pg-rail">
+        <Card className="pg-rail">
           <header className="pg-rail-head">
-            <span className="pg-rail-title">
-              <span className="pg-dot virgil" />
-              Agent trace &amp; follow-ups
-            </span>
-            <Button variant="ghost" onClick={resetWorkspace} disabled={!turns.length && !hasFiles}>
+            <span className="pg-rail-title">Agent trace &amp; follow-ups</span>
+            <Button variant="ghost" size="sm" onClick={resetWorkspace} disabled={!turns.length && !hasFiles}>
               New
             </Button>
           </header>
@@ -240,7 +244,7 @@ export default function PlaygroundView() {
                         : step.op === "edit_file"
                           ? "virgil"
                           : step.op === "read_file" || step.op === "list_files"
-                            ? "agent"
+                            ? "pg-dot-agent"
                             : "done";
                       const rowClass = !step.ok
                         ? "pg-step warn"
@@ -256,7 +260,7 @@ export default function PlaygroundView() {
                           onClick={() => clickable && openFile(step.target)}
                           title={step.error || step.errors?.[0]?.message || step.target}
                         >
-                          <span className={`pg-dot ${dotClass}`} />
+                          <span className={`dot ${dotClass}`} />
                           <span className="pg-step-op">{step.op}</span>
                           <span className="pg-step-target">{step.target}</span>
                           {step.meta && (
@@ -315,34 +319,27 @@ export default function PlaygroundView() {
               </label>
               <span className="meta playground-hint">⌘↵ {hasFiles ? "to edit" : "to build"}</span>
               {running ? (
-                <Button onClick={stop}>Stop</Button>
+                <Button size="sm" onClick={stop}>Stop</Button>
               ) : (
-                <Button variant="primary" onClick={() => runTurn()} disabled={!prompt.trim()}>
+                <Button variant="primary" size="sm" onClick={() => runTurn()} disabled={!prompt.trim()}>
                   {hasFiles ? "Send" : "Generate"}
                 </Button>
               )}
             </div>
           </div>
-        </section>
+        </Card>
 
         {/* Main stage: Preview-first with Preview/Code/Split toggle & virtual file tabs */}
         {expanded && <button type="button" className="pg-expand-backdrop" aria-label="Collapse" onClick={() => setExpanded(false)} />}
-        <section className={`card pg-stage${expanded ? " expanded" : ""}`}>
+        <Card className={`pg-stage${expanded ? " expanded" : ""}`}>
           <header className="pg-stage-bar">
-            <div className="pg-segmented" role="tablist" aria-label="View mode">
-              {(["preview", "code", "split"] as ViewMode[]).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === m}
-                  className={`pg-seg-btn${mode === m ? " active" : ""}`}
-                  onClick={() => setMode(m)}
-                >
-                  {m[0].toUpperCase() + m.slice(1)}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              size="sm"
+              aria-label="View mode"
+              options={VIEW_MODES}
+              value={mode}
+              onChange={setMode}
+            />
 
             <div className="pg-file-tabs" role="tablist" aria-label="Workspace files">
               {fileNames.map((name) => {
@@ -356,7 +353,7 @@ export default function PlaygroundView() {
                     className={`pg-file-tab${activeFile === name ? " active" : ""}`}
                     onClick={() => openFile(name)}
                   >
-                    {edited && <span className="pg-dot virgil" />}
+                    {edited && <span className="dot virgil" />}
                     <span>{name}</span>
                     <span className="pg-lines">{lineCount(files[name])}</span>
                   </button>
@@ -372,6 +369,7 @@ export default function PlaygroundView() {
               )}
               <Button
                 variant="ghost"
+                size="sm"
                 disabled={!framed || running}
                 onClick={() => {
                   setFrameErrors([]);
@@ -380,14 +378,15 @@ export default function PlaygroundView() {
               >
                 Re-render
               </Button>
-              <Button variant="ghost" disabled={!activeFile} onClick={copyActive}>
+              <Button variant="ghost" size="sm" disabled={!activeFile} onClick={copyActive}>
                 {copied ? "Copied" : "Copy"}
               </Button>
-              <Button variant="ghost" disabled={!activeFile} onClick={downloadActive}>
+              <Button variant="ghost" size="sm" disabled={!activeFile} onClick={downloadActive}>
                 Download
               </Button>
               <Button
                 variant="ghost"
+                size="sm"
                 aria-pressed={expanded}
                 title={expanded ? "Collapse (Esc)" : "Expand to fill the window"}
                 onClick={() => setExpanded((v) => !v)}
@@ -437,7 +436,7 @@ export default function PlaygroundView() {
                     ))}
                   </div>
                   {canFix && (
-                    <Button onClick={() => runTurn({ fixError: problems.join("\n") })}>
+                    <Button size="sm" onClick={() => runTurn({ fixError: problems.join("\n") })}>
                       Fix error
                     </Button>
                   )}
@@ -450,7 +449,7 @@ export default function PlaygroundView() {
               <div className="pg-code-head">
                 <span>{activeFile ? `${activeFile} · ${lineCount(activeSource)} lines` : "No file selected"}</span>
                 {activeEditedSet.size > 0 && (
-                  <span className="pg-diff-badge">Edited · {activeEditedSet.size} lines</span>
+                  <Pill tone="virgil" className="small">Edited · {activeEditedSet.size} lines</Pill>
                 )}
               </div>
               <div className="pg-code-scroll">
@@ -485,7 +484,7 @@ export default function PlaygroundView() {
             </span>
             <span>{totalTokens > 0 ? `Session: ${totalTokens.toLocaleString()} tok` : ""}</span>
           </footer>
-        </section>
+        </Card>
       </div>
     </div>
   );

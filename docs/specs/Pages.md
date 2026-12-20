@@ -6,6 +6,8 @@ Status: vision + architecture draft, nothing built. Replaces the Dec 8 CRUD stub
 Roadmap: tracked in [Virgil Rebuild Roadmap](../planning/Virgil%20Rebuild%20Roadmap.md).
 Related: [Agent Loop](Agent%20Loop.md) §6 (`page_agent`, `coding_agent`), [Conversations and Chat](Conversations%20and%20Chat.md), [Job Execution](Job%20Execution.md), [Monitor](Monitor.md), [Errands](Errands.md) §5, [Paper and Key](Paper%20and%20Key.md), [Frontend Architecture](Frontend%20Architecture.md), [Playground](Playground.md)
 
+> **Dec 19, 2026:** [Core Model](Core%20Model.md) now owns the chat-and-stage shell (§6) and generated UI (§7), and wins where they differ. The chat widget and `ui_action` move out of Slice 3 and get built first; saved artifacts become code workspaces (`W-12`).
+
 ## 1. Problem
 
 Discrete chat threads force the user to manage context boundaries manually. Work on one topic fractures across six chats, decisions get buried in scrollback, and a change made in one place (`k8s-migration`) never ripples to the topic it affects (`homelab-network`).
