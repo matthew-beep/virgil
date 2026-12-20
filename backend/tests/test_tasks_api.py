@@ -112,3 +112,30 @@ def test_errors_and_other_users(client_for):
             assert (await c.patch("/api/tasks/T-1", json={"status": "done"})).status_code == 404
 
     run_db(body)
+
+
+def test_patch_parent_and_null_parent(client_for):
+    async def body(db_):
+        async with client_for(db_, db_.user_id) as c:
+            for title in ("A", "B"):
+                await c.post("/api/tasks", json={"title": title})
+            assert (await c.patch("/api/tasks/T-2", json={"parent": "T-1"})).json()["parent"] == "T-1"
+            assert (await c.patch("/api/tasks/T-2", json={"title": "B2"})).json()["parent"] == "T-1"
+            assert (await c.patch("/api/tasks/T-2", json={"parent": None})).json()["parent"] is None
+            assert (await c.patch("/api/tasks/T-1", json={"parent": "T-1"})).status_code == 422
+
+    run_db(body)
+
+
+def test_priority_and_due_date_over_http(client_for):
+    async def body(db_):
+        async with client_for(db_, db_.user_id) as c:
+            made = (await c.post("/api/tasks", json={"title": "A", "priority": "high", "due_date": "2026-12-31"})).json()
+            assert made["priority"] == "high" and made["due_date"] == "2026-12-31"
+            assert (await c.patch("/api/tasks/T-1", json={"title": "B"})).json()["due_date"] == "2026-12-31"
+            # A null priority means nothing to change; a null date clears it.
+            r = (await c.patch("/api/tasks/T-1", json={"due_date": None, "priority": None})).json()
+            assert r["due_date"] is None and r["priority"] == "high"
+            assert (await c.patch("/api/tasks/T-1", json={"priority": "urgent"})).status_code == 422
+
+    run_db(body)

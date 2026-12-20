@@ -42,10 +42,11 @@ async def list_tasks(
     project: str | None = None,
     status: list[str] | None = None,
     text: str | None = None,
+    due_by: str | None = None,
     limit: int | None = None,
 ) -> dict[str, Any]:
     return await task_logic.list_tasks(
-        db.get_sessionmaker(), _user(), project=project, status=status, text=text, limit=limit
+        db.get_sessionmaker(), _user(), project=project, status=status, text=text, due_by=due_by, limit=limit
     )
 
 
@@ -66,13 +67,19 @@ async def update_task(task: str, **changes: Any) -> dict[str, Any]:
 _STATUS = {"type": "string", "enum": list(task_logic.STATUSES)}
 _TEXT = {"type": "string"}
 _CLEARABLE = {"type": ["string", "null"]}
+_PRIORITY = {
+    "type": "string",
+    "enum": list(task_logic.PRIORITIES),
+    "description": "Only when the user says how much it matters.",
+}
 _TASK_REF = {"type": "string", "description": "The task's ref, such as T-42."}
 
 TOOLS = [
     Tool(
         name="list_tasks",
         description=(
-            "The user's task list, in their order, each subtask right after its parent. "
+            "The user's task list: high priority first, then by due date, then in their own order, "
+            "each subtask right after its parent. "
             "By default only open tasks (todo and in_progress). Use it to answer \"what's next\" "
             "and to find a task's ref from what the user calls it; the result also names the "
             "active projects. " + _DATA
@@ -90,6 +97,10 @@ TOOLS = [
                     "description": "Statuses to include. Default todo and in_progress.",
                 },
                 "text": {"type": "string", "description": "Find tasks whose title or notes contain this."},
+                "due_by": {
+                    "type": "string",
+                    "description": "YYYY-MM-DD. Only tasks due on or before this day, overdue ones included.",
+                },
                 "limit": {"type": "integer", "minimum": 1, "maximum": task_logic.MAX_LIMIT, "description": "Default 50."},
             },
             "additionalProperties": False,
@@ -135,6 +146,11 @@ TOOLS = [
                         "properties": {
                             "title": {"type": "string"},
                             "project": _TEXT,
+                            "priority": _PRIORITY,
+                            "due_date": {
+                                "type": "string",
+                                "description": "YYYY-MM-DD, only when the user gives a date.",
+                            },
                             "notes": _TEXT,
                             "parent": {"type": "string", "description": "Make it a subtask of this ref."},
                             "spec_path": {"type": "string", "description": "A doc in the repo, such as docs/specs/Tasks.md."},
@@ -159,8 +175,8 @@ TOOLS = [
     Tool(
         name="update_task",
         description=(
-            "Change one task. Only the fields given change; send null for project, spec_path or "
-            "spec_section to remove them. `notes` replaces the notes whole, so read the task with "
+            "Change one task. Only the fields given change; send null for project, parent, due_date, "
+            "spec_path or spec_section to remove them. `notes` replaces the notes whole, so read the task with "
             "get_task first and send the full new text. Before calling, name the task in plain "
             "words (\"Marking 'Add the MCP token check' as done\"), and ask the user if more than "
             "one task could match. Finishing or dropping a task lists any subtasks still open."
@@ -172,7 +188,18 @@ TOOLS = [
                 "title": _TEXT,
                 "notes": _TEXT,
                 "status": _STATUS,
+                "priority": _PRIORITY,
+                "due_date": {
+                    **_CLEARABLE,
+                    "description": "YYYY-MM-DD, only when the user gives a date. Null removes it.",
+                },
                 "project": {**_CLEARABLE, "description": "A project name, or null for none."},
+                "parent": {
+                    **_CLEARABLE,
+                    "description": "A ref: make it that task's subtask, in its project. Null: make it a "
+                    "top-level task again. One level only, so neither the parent can be a subtask nor "
+                    "the task have its own.",
+                },
                 "spec_path": _CLEARABLE,
                 "spec_section": _CLEARABLE,
                 "move_after": {

@@ -11,6 +11,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type DragEvent,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
@@ -26,7 +27,8 @@ import ScreenHeader from "@/components/ui/ScreenHeader";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import { useCreateProject, useProjects } from "@/hooks/useProjects";
 import { useCreateTask, useTask, useTasks, useUpdateTask } from "@/hooks/useTasks";
-import { ApiError, type TaskRow, type TaskStatus, type TaskUpdate } from "@/lib/api";
+import { formatDue } from "@/lib/format/formatDue";
+import { ApiError, type TaskPriority, type TaskRow, type TaskStatus, type TaskUpdate } from "@/lib/api";
 
 import "./Tasks.css";
 
@@ -35,6 +37,8 @@ type GroupBy = "status" | "project";
 
 const ALL = "";
 const GENERAL = "none";
+// The drop target that takes a subtask out of its parent.
+const OUT = "out";
 
 const LAYOUT_OPTIONS = [
   { value: "list" as const, label: "List" },
@@ -47,6 +51,12 @@ const STATUS_META: Record<TaskStatus, { label: string; next: TaskStatus }> = {
   done: { label: "Completed", next: "todo" },
   dropped: { label: "Dropped", next: "todo" },
 };
+
+const PRIORITIES: { value: TaskPriority; label: string }[] = [
+  { value: "high", label: "High" },
+  { value: "normal", label: "Normal" },
+  { value: "low", label: "Low" },
+];
 
 export default function TasksView() {
   const [layout, setLayout] = useState<Layout>("list");
@@ -65,6 +75,11 @@ export default function TasksView() {
   const [addingInGroup, setAddingInGroup] = useState<string | null>(null);
   const [inlineTitle, setInlineTitle] = useState("");
   const [peekRef, setPeekRef] = useState<string | null>(null);
+
+  // Dragging a task onto another makes it a subtask (list view only).
+  const [dragged, setDragged] = useState<TaskRow | null>(null);
+  const [dropRef, setDropRef] = useState<string | null>(null); // the row under it, or OUT
+  const [moved, setMoved] = useState<{ text: string; ref: string; undo: TaskUpdate } | null>(null);
 
   const statuses: TaskStatus[] = showDropped
     ? ["todo", "in_progress", "done", "dropped"]
@@ -112,7 +127,80 @@ export default function TasksView() {
     return () => window.removeEventListener("keydown", onKey);
   }, [addingInGroup, peekRef]);
 
+  // The undo offer goes away on its own.
+  useEffect(() => {
+    if (!moved) return;
+    const timer = setTimeout(() => setMoved(null), 8000);
+    return () => clearTimeout(timer);
+  }, [moved]);
+
   const change = (ref: string, changes: TaskUpdate) => update.mutate({ ref, changes });
+
+  // Puts a task under `parent`, or back at the top level with null.
+  const reparent = (task: TaskRow, parent: TaskRow | null) => {
+    // Only tasks of the same priority and due date show in their own order.
+    const siblings = (task.parent ? (childrenByParent.get(task.parent) ?? []) : topLevel.filter((t) => !t.parent)).filter(
+      (t) => t.priority === task.priority && t.due_date === task.due_date,
+    );
+    const before = siblings[siblings.findIndex((t) => t.ref === task.ref) - 1];
+    const undo: TaskUpdate = { parent: task.parent, move_after: before?.ref ?? "top" };
+    // Going under a parent takes its project, so undoing gives the old one back.
+    if (!task.parent && parent && parent.project !== task.project) undo.project = task.project;
+    update.mutate(
+      { ref: task.ref, changes: { parent: parent?.ref ?? null } },
+      {
+        onSuccess: () => {
+          if (parent) setOpenSubs((prev) => new Set(prev).add(parent.ref));
+          setMoved({
+            text: parent ? `Moved “${task.title}” under “${parent.title}”` : `“${task.title}” is a top-level task again`,
+            ref: task.ref,
+            undo,
+          });
+        },
+      },
+    );
+  };
+
+  // One level deep: a task with subtasks can't be dragged under another, and a
+  // subtask can't be a parent.
+  const dragProps = (row: TaskRow) => ({
+    draggable: !childrenByParent.has(row.ref),
+    onDragStart: (e: DragEvent) => {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", row.title); // Firefox needs some data to start
+      setDragged(row);
+      setMoved(null);
+    },
+    onDragEnd: () => {
+      setDragged(null);
+      setDropRef(null);
+    },
+  });
+
+  const dropProps = (target: TaskRow | null) => {
+    const key = target?.ref ?? OUT;
+    const allowed =
+      dragged !== null && (target ? !target.parent && target.ref !== dragged.ref && target.ref !== dragged.parent : true);
+    return {
+      onDragOver: (e: DragEvent) => {
+        if (!allowed) return;
+        e.preventDefault(); // allows the drop
+        e.dataTransfer.dropEffect = "move";
+        if (dropRef !== key) setDropRef(key);
+      },
+      onDragLeave: (e: DragEvent) => {
+        // Moving onto a child of the same target isn't leaving it.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropRef((r) => (r === key ? null : r));
+      },
+      onDrop: (e: DragEvent) => {
+        if (!allowed || !dragged) return;
+        e.preventDefault();
+        reparent(dragged, target);
+        setDragged(null);
+        setDropRef(null);
+      },
+    };
+  };
 
   const toggleGroup = (key: string) =>
     setCollapsedGroups((prev) => {
@@ -352,9 +440,14 @@ export default function TasksView() {
                           const closed = row.status === "done" || row.status === "dropped";
 
                           return (
-                            <div key={row.ref} className="tasks-row-block">
+                            <div
+                              key={row.ref}
+                              className={`tasks-row-block${dropRef === row.ref ? " drop-target" : ""}`}
+                              {...dropProps(row)}
+                            >
                               <div
-                                className={`tasks-n-row${closed ? " is-done" : ""}${peekRef === row.ref ? " selected" : ""}`}
+                                {...dragProps(row)}
+                                className={`tasks-n-row ${row.priority}${closed ? " is-done" : ""}${peekRef === row.ref ? " selected" : ""}${dragged?.ref === row.ref ? " dragging" : ""}`}
                                 onClick={() => setPeekRef(row.ref)}
                               >
                                 <div className="tasks-n-left">
@@ -370,6 +463,7 @@ export default function TasksView() {
                                     {row.status === "done" ? <CheckIcon /> : row.status === "dropped" ? "–" : null}
                                   </button>
 
+                                  <PriorityMark task={row} />
                                   <span className="tasks-n-title">{row.title}</span>
 
                                   {subs.length > 0 && (
@@ -391,6 +485,7 @@ export default function TasksView() {
 
                                 <div className="tasks-n-right">
                                   <span className="tasks-open-hint">Open</span>
+                                  <DueLabel task={row} />
                                   {groupBy !== "status" && (
                                     <button
                                       type="button"
@@ -426,7 +521,8 @@ export default function TasksView() {
                                     return (
                                       <div
                                         key={sub.ref}
-                                        className={`tasks-subrow${subClosed ? " is-done" : ""}`}
+                                        {...dragProps(sub)}
+                                        className={`tasks-subrow ${sub.priority}${subClosed ? " is-done" : ""}${dragged?.ref === sub.ref ? " dragging" : ""}`}
                                         onClick={() => setPeekRef(sub.ref)}
                                       >
                                         <button
@@ -440,7 +536,9 @@ export default function TasksView() {
                                         >
                                           {sub.status === "done" ? <CheckIcon /> : null}
                                         </button>
+                                        <PriorityMark task={sub} />
                                         <span className="tasks-sub-title">{sub.title}</span>
+                                        <DueLabel task={sub} />
                                       </div>
                                     );
                                   })}
@@ -513,10 +611,13 @@ export default function TasksView() {
                       return (
                         <div
                           key={row.ref}
-                          className={`tasks-board-card${row.status === "done" ? " is-done" : ""}${peekRef === row.ref ? " selected" : ""}`}
+                          className={`tasks-board-card ${row.priority}${row.status === "done" ? " is-done" : ""}${peekRef === row.ref ? " selected" : ""}`}
                           onClick={() => setPeekRef(row.ref)}
                         >
-                          <div className="tasks-board-title">{row.title}</div>
+                          <div className="tasks-board-title">
+                            <PriorityMark task={row} />
+                            {row.title}
+                          </div>
                           <div className="tasks-board-foot">
                             {row.project ? (
                               <span className="tasks-p-pill">
@@ -526,6 +627,7 @@ export default function TasksView() {
                             ) : (
                               <span />
                             )}
+                            <DueLabel task={row} />
                             {subs.length > 0 && (
                               <span className="tasks-sub-count">
                                 {subDone}/{subs.length}
@@ -585,6 +687,27 @@ export default function TasksView() {
           )}
       </Card>
 
+      {/* Fixed, so showing it mid-drag doesn't move the rows. */}
+      {dragged?.parent && (
+        <div className={`tasks-float tasks-drop-out${dropRef === OUT ? " drop-target" : ""}`} {...dropProps(null)}>
+          Drop here to make it a top-level task
+        </div>
+      )}
+      {moved && !dragged && (
+        <div className="tasks-float tasks-moved" role="status">
+          <span className="tasks-moved-text">{moved.text}</span>
+          <Button
+            size="sm"
+            onClick={() => {
+              change(moved.ref, moved.undo);
+              setMoved(null);
+            }}
+          >
+            Undo
+          </Button>
+        </div>
+      )}
+
       {/* SIDE PEEK DRAWER */}
       <TaskSidePeek
         taskRef={peekRef}
@@ -618,6 +741,8 @@ function TaskSidePeek({
   const createProject = useCreateProject();
   const [addingProject, setAddingProject] = useState(false);
   const titleInputRef = useRef<HTMLTextAreaElement>(null);
+  // What this task could go under: any open top-level task, whatever the page's filter.
+  const openTasks = useTasks({}).data?.tasks ?? [];
 
   useEffect(() => {
     if (task) {
@@ -725,6 +850,52 @@ function TaskSidePeek({
                       ))}
                     </div>
 
+                    <div className="tasks-prop-key">Priority</div>
+                    <div className="tasks-prop-val">
+                      {PRIORITIES.map((p) => (
+                        <button
+                          key={p.value}
+                          type="button"
+                          aria-pressed={task.priority === p.value}
+                          className={`tasks-prop-choice${task.priority === p.value ? " active" : ""}`}
+                          onClick={() => update.mutate({ ref: task.ref, changes: { priority: p.value } })}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <label className="tasks-prop-key" htmlFor="task-due">
+                      Due
+                    </label>
+                    <div className="tasks-prop-val">
+                      <input
+                        // A new key shows the saved date after a change or Clear.
+                        key={`${task.ref}:${task.due_date}`}
+                        id="task-due"
+                        type="date"
+                        className="tasks-field"
+                        defaultValue={task.due_date ?? ""}
+                        onChange={(e) => {
+                          // Typing a year passes through 0002, and a half-typed date
+                          // is "": neither is a date to save.
+                          const day = e.target.value;
+                          if (day >= "2000" && day !== task.due_date) {
+                            update.mutate({ ref: task.ref, changes: { due_date: day } });
+                          }
+                        }}
+                      />
+                      {task.due_date && (
+                        <button
+                          type="button"
+                          className="tasks-prop-choice"
+                          onClick={() => update.mutate({ ref: task.ref, changes: { due_date: null } })}
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+
                     {!task.parent && (
                       <>
                         <div className="tasks-prop-key">Project</div>
@@ -768,7 +939,37 @@ function TaskSidePeek({
                         </div>
                       </>
                     )}
+
+                    {task.subtasks.length === 0 && (
+                      <>
+                        <label className="tasks-prop-key" htmlFor="task-parent">
+                          Parent
+                        </label>
+                        <div className="tasks-prop-val">
+                          <select
+                            id="task-parent"
+                            className="tasks-field"
+                            value={task.parent ?? ""}
+                            disabled={update.isPending}
+                            onChange={(e) => update.mutate({ ref: task.ref, changes: { parent: e.target.value || null } })}
+                          >
+                            <option value="">None (top-level)</option>
+                            {task.parent && !openTasks.some((t) => t.ref === task.parent) && (
+                              <option value={task.parent}>{task.parent}</option>
+                            )}
+                            {openTasks
+                              .filter((t) => !t.parent && t.ref !== task.ref)
+                              .map((t) => (
+                                <option key={t.ref} value={t.ref}>
+                                  {t.title}
+                                </option>
+                              ))}
+                          </select>
+                        </div>
+                      </>
+                    )}
                   </div>
+                  {update.error && <p className="tasks-note tasks-error">{errorText(update.error)}</p>}
 
                   {!task.parent && (
                     <div className="tasks-peek-section">
@@ -827,6 +1028,29 @@ function TaskSidePeek({
         )}
       </aside>
     </>
+  );
+}
+
+// High gets a flag; low is dimmed by its row's class; normal shows nothing.
+function PriorityMark({ task }: { task: TaskRow }) {
+  if (task.priority !== "high") return null;
+  return (
+    <svg className="tasks-high" width="12" height="12" viewBox="0 0 24 24" role="img" aria-label="High priority">
+      <path d="M5 22V3h13l-3 5 3 5H7v9z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function DueLabel({ task }: { task: TaskRow }) {
+  if (!task.due_date) return null;
+  const due = formatDue(task.due_date);
+  // Finished work can't be late.
+  const open = task.status === "todo" || task.status === "in_progress";
+  return (
+    <time className={`tasks-due${open ? ` ${due.state}` : ""}`} dateTime={task.due_date}>
+      {open && due.state === "overdue" && <span className="visually-hidden">Overdue: </span>}
+      {due.label}
+    </time>
   );
 }
 

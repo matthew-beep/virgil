@@ -29,7 +29,7 @@ async def list_tasks(
     text: str | None = None,
     limit: Annotated[int, Query(ge=1, le=task_logic.MAX_LIMIT)] = task_logic.MAX_LIMIT,
 ) -> TaskList:
-    """Tasks in their one order, each subtask after its parent.
+    """Tasks by priority, due date, then their own order, each subtask after its parent.
 
     project: a name, "none" for General tasks, or left out for all.
     status: repeat it for several; left out means the open ones.
@@ -64,10 +64,10 @@ async def create_task(body: TaskCreate, user_id: CurrentUserId) -> TaskDetail:
 
 @router.patch("/{ref}", responses=_NOT_FOUND)
 async def update_task(ref: str, body: TaskUpdate, user_id: CurrentUserId) -> TaskDetail:
-    """Change the fields sent: check off, rename, move to a project, reorder."""
+    """Change the fields sent: check off, rename, prioritize, set a due date, reorder, move to a project or under another task."""
     changes = body.model_dump(exclude_unset=True)
-    # Only `project` may be cleared; null elsewhere means nothing to change.
-    changes = {k: v for k, v in changes.items() if v is not None or k == "project"}
+    # Only these may be cleared; null elsewhere means nothing to change.
+    changes = {k: v for k, v in changes.items() if v is not None or k in ("project", "parent", "due_date")}
     try:
         return TaskDetail(**await task_logic.update_task(db.get_sessionmaker(), user_id, ref, changes, source="web"))
     except task_logic.TaskError as exc:

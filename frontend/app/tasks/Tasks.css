@@ -754,3 +754,102 @@
 .tasks-peek-notes::placeholder {
   color: var(--placeholder);
 }
+
+/* Dragging a task under another, and back out */
+.tasks-n-row.dragging,
+.tasks-subrow.dragging {
+  opacity: 0.45;
+}
+
+.tasks-row-block.drop-target {
+  border-radius: 9px;
+  background: var(--wash);
+  box-shadow: 0 0 0 1.5px var(--ink-soft);
+}
+
+.tasks-float {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--frame) + 18px);
+  z-index: 30;
+  transform: translateX(-50%);
+  max-width: min(560px, calc(100vw - 2 * var(--frame)));
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--bubble);
+  box-shadow: var(--shadow-float);
+  color: var(--ink-soft);
+  font: 400 13px/1.4 var(--font-ui);
+}
+
+.tasks-drop-out {
+  padding: 18px 34px;
+  border-style: dashed;
+}
+
+.tasks-drop-out.drop-target {
+  border-color: var(--ink-soft);
+  color: var(--ink);
+}
+
+.tasks-moved {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 10px 9px 16px;
+}
+
+.tasks-moved-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tasks-field {
+  max-width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: 400 12px/1.2 var(--font-ui);
+}
+
+/* Priority and due date */
+.tasks-high {
+  flex: none;
+  color: var(--slow);
+}
+
+.tasks-board-title .tasks-high {
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.tasks-n-row.low .tasks-n-title,
+.tasks-subrow.low .tasks-sub-title,
+.tasks-board-card.low .tasks-board-title {
+  color: var(--muted);
+}
+
+.tasks-due {
+  flex: none;
+  font: 400 12px/1.3 var(--font-ui);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tasks-due.today {
+  color: var(--slow);
+}
+
+.tasks-due.overdue {
+  color: var(--attention);
+}
+
+.tasks-subrow .tasks-due {
+  margin-left: auto;
+}

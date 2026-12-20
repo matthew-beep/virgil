@@ -364,7 +364,7 @@ export interface paths {
         };
         /**
          * List Tasks
-         * @description Tasks in their one order, each subtask after its parent.
+         * @description Tasks by priority, due date, then their own order, each subtask after its parent.
          *
          *     project: a name, "none" for General tasks, or left out for all.
          *     status: repeat it for several; left out means the open ones.
@@ -398,7 +398,7 @@ export interface paths {
         head?: never;
         /**
          * Update Task
-         * @description Change the fields sent: check off, rename, move to a project, reorder.
+         * @description Change the fields sent: check off, rename, prioritize, set a due date, reorder, move to a project or under another task.
          */
         patch: operations["update_task_api_tasks__ref__patch"];
         trace?: never;
@@ -979,6 +979,14 @@ export interface components {
             /** Parent */
             parent?: string | null;
             /**
+             * Priority
+             * @default normal
+             * @enum {string}
+             */
+            priority: "low" | "normal" | "high";
+            /** Due Date */
+            due_date?: string | null;
+            /**
              * Notes
              * @default
              */
@@ -998,6 +1006,13 @@ export interface components {
              * @enum {string}
              */
             status: "todo" | "in_progress" | "done" | "dropped";
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "low" | "normal" | "high";
+            /** Due Date */
+            due_date: string | null;
             /** Project */
             project: string | null;
             /** Parent */
@@ -1056,6 +1071,13 @@ export interface components {
              * @enum {string}
              */
             status: "todo" | "in_progress" | "done" | "dropped";
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "low" | "normal" | "high";
+            /** Due Date */
+            due_date: string | null;
             /** Project */
             project: string | null;
             /** Parent */
@@ -1080,7 +1102,8 @@ export interface components {
         /**
          * TaskUpdate
          * @description PATCH /api/tasks/{ref}. Only the fields sent change. `project: null`
-         *     makes it a General task; leaving `project` out leaves it alone.
+         *     makes it a General task; leaving `project` out leaves it alone. `parent`
+         *     works the same way.
          */
         TaskUpdate: {
             /** Title */
@@ -1089,8 +1112,14 @@ export interface components {
             notes?: string | null;
             /** Status */
             status?: ("todo" | "in_progress" | "done" | "dropped") | null;
+            /** Priority */
+            priority?: ("low" | "normal" | "high") | null;
+            /** Due Date */
+            due_date?: string | null;
             /** Project */
             project?: string | null;
+            /** Parent */
+            parent?: string | null;
             /** Move After */
             move_after?: string | null;
         };
@@ -1537,6 +1566,8 @@ export interface components {
                 status?: ("todo" | "in_progress" | "done" | "dropped")[];
                 /** @description Find tasks whose title or notes contain this. */
                 text?: string;
+                /** @description YYYY-MM-DD. Only tasks due on or before this day, overdue ones included. */
+                due_by?: string;
                 /** @description Default 50. */
                 limit?: number;
             };
@@ -1548,6 +1579,13 @@ export interface components {
                 tasks: {
                     title: string;
                     project?: string;
+                    /**
+                     * @description Only when the user says how much it matters.
+                     * @enum {string}
+                     */
+                    priority?: "low" | "normal" | "high";
+                    /** @description YYYY-MM-DD, only when the user gives a date. */
+                    due_date?: string;
                     notes?: string;
                     /** @description Make it a subtask of this ref. */
                     parent?: string;
@@ -1566,8 +1604,17 @@ export interface components {
                 notes?: string;
                 /** @enum {string} */
                 status?: "todo" | "in_progress" | "done" | "dropped";
+                /**
+                 * @description Only when the user says how much it matters.
+                 * @enum {string}
+                 */
+                priority?: "low" | "normal" | "high";
+                /** @description YYYY-MM-DD, only when the user gives a date. Null removes it. */
+                due_date?: string | null;
                 /** @description A project name, or null for none. */
                 project?: string | null;
+                /** @description A ref: make it that task's subtask, in its project. Null: make it a top-level task again. One level only, so neither the parent can be a subtask nor the task have its own. */
+                parent?: string | null;
                 spec_path?: string | null;
                 spec_section?: string | null;
                 /** @description Place it after this ref on the same level, or "top". */

@@ -11,7 +11,7 @@ types are generated from (`python -m app.scripts.gen_openapi`, then
 in `events.py`; the script adds them to the spec.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Literal, TypedDict
 from uuid import UUID
 
@@ -447,6 +447,7 @@ class ProjectUpdate(BaseModel):
 
 
 TaskStatus = Literal["todo", "in_progress", "done", "dropped"]
+TaskPriority = Literal["low", "normal", "high"]
 
 
 class TaskRow(BaseModel):
@@ -455,6 +456,9 @@ class TaskRow(BaseModel):
     ref: str
     title: str
     status: TaskStatus
+    priority: TaskPriority
+    # A day, with no time.
+    due_date: date | None
     # None for a General task.
     project: str | None
     # The parent's ref, for a subtask.
@@ -498,16 +502,24 @@ class TaskCreate(BaseModel):
     project: str | None = None
     # A ref, to add a subtask. It takes its parent's project.
     parent: str | None = None
+    priority: TaskPriority = "normal"
+    due_date: date | None = None
     notes: str = ""
 
 
 class TaskUpdate(BaseModel):
     """PATCH /api/tasks/{ref}. Only the fields sent change. `project: null`
-    makes it a General task; leaving `project` out leaves it alone."""
+    makes it a General task; leaving `project` out leaves it alone. `parent`
+    works the same way."""
 
     title: str | None = Field(default=None, min_length=1, max_length=500)
     notes: str | None = None
     status: TaskStatus | None = None
+    priority: TaskPriority | None = None
+    # null removes it.
+    due_date: date | None = None
     project: str | None = None
+    # A ref, to make it that task's subtask; null makes it top-level again.
+    parent: str | None = None
     # A ref to move after, or "top". It stays on its level.
     move_after: str | None = None

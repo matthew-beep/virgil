@@ -111,10 +111,10 @@ In `app/tools/tasks.py`, over the functions in `app/tasks.py` that the `/api/tas
 
 | Tool | Arguments | Returns | Writes |
 |---|---|---|---|
-| `list_tasks` | optional `project` (a name, or `none` for tasks without one), `status` (default `todo` and `in_progress`), `text`, `limit` (default 50, max 200) | Ref, title, status, project, parent and spec link for each, in order; `more: true` when cut short; the names of active projects | No |
+| `list_tasks` | optional `project` (a name, or `none` for tasks without one), `status` (default `todo` and `in_progress`), `text`, `due_by` (a day: due then or earlier), `limit` (default 50, max 200) | Ref, title, status, project, parent and spec link for each, in order; `more: true` when cut short; the names of active projects | No |
 | `get_task` | `task` | Everything on it, with its notes and subtasks | No |
-| `create_tasks` | `tasks`: up to 50 of `title`, with optional `project`, `notes`, `parent`, `spec_path`, `spec_section`, `external_ref` | The ref of each, and whether it was created or already existed (same `external_ref`) | Yes |
-| `update_task` | `task`, and any of `title`, `notes`, `status`, `project` (`null` removes it), `spec_path`, `spec_section`, `move_after` (a ref, or `top`) | The task after the change, and any subtasks still open if it was finished or dropped | Yes |
+| `create_tasks` | `tasks`: up to 50 of `title`, with optional `project`, `priority` (`low`, `normal`, `high`), `due_date`, `notes`, `parent`, `spec_path`, `spec_section`, `external_ref` | The ref of each, and whether it was created or already existed (same `external_ref`) | Yes |
+| `update_task` | `task`, and any of `title`, `notes`, `status`, `priority`, `due_date` (`null` removes it), `project` (`null` removes it), `parent` (a ref, or `null` for top-level), `spec_path`, `spec_section`, `move_after` (a ref, or `top`) | The task after the change, and any subtasks still open if it was finished or dropped | Yes |
 
 - **`create_tasks` is all or nothing**: one bad task and none are created, with an error naming it.
 - **An unknown project is an error** that lists the real names, so a typo never files a task wrongly or makes a project.

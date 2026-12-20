@@ -1109,7 +1109,7 @@
           "tasks"
         ],
         "summary": "List Tasks",
-        "description": "Tasks in their one order, each subtask after its parent.\n\nproject: a name, \"none\" for General tasks, or left out for all.\nstatus: repeat it for several; left out means the open ones.",
+        "description": "Tasks by priority, due date, then their own order, each subtask after its parent.\n\nproject: a name, \"none\" for General tasks, or left out for all.\nstatus: repeat it for several; left out means the open ones.",
         "operationId": "list_tasks_api_tasks_get",
         "parameters": [
           {
@@ -1298,7 +1298,7 @@
           "tasks"
         ],
         "summary": "Update Task",
-        "description": "Change the fields sent: check off, rename, move to a project, reorder.",
+        "description": "Change the fields sent: check off, rename, prioritize, set a due date, reorder, move to a project or under another task.",
         "operationId": "update_task_api_tasks__ref__patch",
         "parameters": [
           {
@@ -2666,6 +2666,28 @@
             ],
             "title": "Parent"
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high"
+            ],
+            "title": "Priority",
+            "default": "normal"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
           "notes": {
             "type": "string",
             "title": "Notes",
@@ -2698,6 +2720,27 @@
               "dropped"
             ],
             "title": "Status"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high"
+            ],
+            "title": "Priority"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
           },
           "project": {
             "anyOf": [
@@ -2809,6 +2852,8 @@
           "ref",
           "title",
           "status",
+          "priority",
+          "due_date",
           "project",
           "parent",
           "spec_path",
@@ -2864,6 +2909,27 @@
             ],
             "title": "Status"
           },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high"
+            ],
+            "title": "Priority"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
           "project": {
             "anyOf": [
               {
@@ -2914,6 +2980,8 @@
           "ref",
           "title",
           "status",
+          "priority",
+          "due_date",
           "project",
           "parent",
           "spec_path",
@@ -2994,6 +3062,34 @@
             ],
             "title": "Status"
           },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "normal",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "due_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
           "project": {
             "anyOf": [
               {
@@ -3004,6 +3100,17 @@
               }
             ],
             "title": "Project"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
           },
           "move_after": {
             "anyOf": [
@@ -3019,7 +3126,7 @@
         },
         "type": "object",
         "title": "TaskUpdate",
-        "description": "PATCH /api/tasks/{ref}. Only the fields sent change. `project: null`\nmakes it a General task; leaving `project` out leaves it alone."
+        "description": "PATCH /api/tasks/{ref}. Only the fields sent change. `project: null`\nmakes it a General task; leaving `project` out leaves it alone. `parent`\nworks the same way."
       },
       "TimelineEntry": {
         "properties": {
@@ -4220,6 +4327,10 @@
                 "type": "string",
                 "description": "Find tasks whose title or notes contain this."
               },
+              "due_by": {
+                "type": "string",
+                "description": "YYYY-MM-DD. Only tasks due on or before this day, overdue ones included."
+              },
               "limit": {
                 "type": "integer",
                 "minimum": 1,
@@ -4257,6 +4368,19 @@
                     },
                     "project": {
                       "type": "string"
+                    },
+                    "priority": {
+                      "type": "string",
+                      "enum": [
+                        "low",
+                        "normal",
+                        "high"
+                      ],
+                      "description": "Only when the user says how much it matters."
+                    },
+                    "due_date": {
+                      "type": "string",
+                      "description": "YYYY-MM-DD, only when the user gives a date."
                     },
                     "notes": {
                       "type": "string"
@@ -4312,12 +4436,35 @@
                   "dropped"
                 ]
               },
+              "priority": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "normal",
+                  "high"
+                ],
+                "description": "Only when the user says how much it matters."
+              },
+              "due_date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "YYYY-MM-DD, only when the user gives a date. Null removes it."
+              },
               "project": {
                 "type": [
                   "string",
                   "null"
                 ],
                 "description": "A project name, or null for none."
+              },
+              "parent": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A ref: make it that task's subtask, in its project. Null: make it a top-level task again. One level only, so neither the parent can be a subtask nor the task have its own."
               },
               "spec_path": {
                 "type": [

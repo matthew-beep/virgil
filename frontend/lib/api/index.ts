@@ -68,9 +68,11 @@ export type ProjectRow = Schemas["ProjectRow"];
 export type ProjectListRow = Schemas["ProjectListRow"];
 export type ProjectList = Schemas["ProjectList"];
 export type ProjectUpdate = Schemas["ProjectUpdate"];
+export type TaskPriority = Schemas["TaskRow"]["priority"];
 export type TaskStatus = Schemas["TaskRow"]["status"];
 export type TaskRow = Schemas["TaskRow"];
 export type TaskList = Schemas["TaskList"];
 export type TaskDetail = Schemas["TaskDetail"];
-export type TaskCreate = Schemas["TaskCreate"];
+// The generator marks a field with a default as required; left out, it's normal.
+export type TaskCreate = Omit<Schemas["TaskCreate"], "priority"> & { priority?: TaskPriority };
 export type TaskUpdate = Schemas["TaskUpdate"];
