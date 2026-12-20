@@ -3,97 +3,34 @@
    Paper & Key tokens. */
 
 .tasks-surface {
-  flex: 1 1 0;
-  min-height: 0;
-  overflow-y: auto;
+  flex: none;
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  padding: 34px 38px 36px;
-  border-radius: var(--r-side);
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-6) var(--space-6);
 }
 
 @media (max-width: 680px) {
   .tasks-surface {
-    padding: 22px 18px 28px;
+    padding: var(--space-4) var(--space-4) var(--space-5);
   }
 }
 
-.tasks-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.tasks-serif-title {
-  margin: 0;
-  font: 400 32px/1.15 var(--font-serif);
-  color: var(--ink);
-  letter-spacing: -0.01em;
-}
-
-.tasks-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-/* View tabs & toolbar */
+/* View toggle & toolbar */
 .tasks-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
-}
-
-.tasks-view-tabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.tasks-view-tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 12px 10px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font: 500 13px/1 var(--font-ui);
-  cursor: pointer;
-  transition: color var(--t-hover) var(--ease);
-}
-
-.tasks-view-tab:hover {
-  color: var(--ink-soft);
-}
-
-.tasks-view-tab.active {
-  color: var(--ink);
-}
-
-.tasks-view-tab.active::after {
-  content: "";
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--ink);
 }
 
 .tasks-tools {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-bottom: 7px;
   flex-wrap: wrap;
 }
 
@@ -294,37 +231,6 @@
   gap: 8px;
   min-width: 0;
   flex: 1;
-}
-
-.tasks-sub-toggle {
-  width: 18px;
-  height: 18px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--off);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  padding: 0;
-  flex: none;
-  transition: transform 180ms var(--ease), background var(--t-hover) var(--ease);
-}
-
-.tasks-sub-toggle:hover {
-  background: var(--wash);
-  color: var(--ink);
-}
-
-.tasks-sub-toggle.open {
-  transform: rotate(90deg);
-  color: var(--muted);
-}
-
-.tasks-sub-toggle.empty {
-  visibility: hidden;
-  pointer-events: none;
 }
 
 .tasks-ring {
@@ -554,7 +460,7 @@
 .tasks-board-col {
   background: var(--wash-soft);
   border: 1px solid var(--line);
-  border-radius: 15px;
+  border-radius: var(--r-card);
   padding: 12px;
   display: flex;
   flex-direction: column;
@@ -570,8 +476,9 @@
 
 .tasks-board-card {
   padding: 11px 12px;
-  border-radius: 11px;
+  border-radius: var(--r-well);
   background: var(--card-glass);
+  backdrop-filter: var(--blur-card);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-key);
   cursor: pointer;
@@ -652,7 +559,7 @@
   position: fixed;
   inset: 0;
   z-index: 40;
-  background: rgba(10, 9, 8, 0.25);
+  background: var(--backdrop);
   opacity: 0;
   pointer-events: none;
   transition: opacity 220ms var(--ease);
@@ -665,16 +572,17 @@
 
 .tasks-peek {
   position: fixed;
-  top: 14px;
-  right: 14px;
-  bottom: 14px;
-  width: min(460px, calc(100vw - 28px));
+  top: var(--frame);
+  right: var(--frame);
+  bottom: var(--frame);
+  width: min(460px, calc(100vw - 2 * var(--frame)));
   z-index: 50;
-  border-radius: 20px;
+  border-radius: var(--r-side);
   background: var(--card-glass);
-  backdrop-filter: blur(22px) saturate(130%);
+  backdrop-filter: var(--blur-side);
   border: 1px solid var(--line-strong);
   box-shadow: var(--shadow-float);
+  text-shadow: none;
   display: flex;
   flex-direction: column;
   transform: translateX(calc(100% + 28px));
@@ -744,9 +652,8 @@
   border: 0;
   outline: 0;
   background: transparent;
-  font-family: var(--font-serif);
-  font-size: 24px;
-  line-height: 1.28;
+  font: 500 var(--text-lg)/1.3 var(--font-ui);
+  letter-spacing: -0.01em;
   color: var(--ink);
   resize: none;
 }

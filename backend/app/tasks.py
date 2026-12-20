@@ -21,6 +21,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
+from app import projects as project_logic
+from app.errors import NotFound
+# Tasks raise the shared error under this module's name for it.
+from app.errors import RequestError as TaskError
 from app.models import Project, Task, TaskChange
 
 Sessions = async_sessionmaker[AsyncSession]
@@ -39,18 +43,6 @@ CREATE_FIELDS = {"title", "project", "notes", "parent", "spec_path", "spec_secti
 UPDATE_FIELDS = {"title", "notes", "status", "project", "spec_path", "spec_section", "move_after"}
 
 _REF = re.compile(r"^\s*(?:t-)?(\d+)\s*$", re.IGNORECASE)
-_REF_LIKE = re.compile(r"^\s*t-?\d+\s*$", re.IGNORECASE)
-# Names that would read as something else: "None" is how list_tasks names tasks
-# without a project, "General" is what the app calls them.
-_RESERVED_NAMES = {"none", "general"}
-
-
-class TaskError(Exception):
-    """A request that can't be done as asked. The message says why."""
-
-
-class NotFound(TaskError):
-    pass
 
 
 # --- refs and small checks ----------------------------------------------------
@@ -89,35 +81,7 @@ def _optional_text(value: Any, field: str, where: str = "") -> str | None:
     return value.strip() or None
 
 
-def check_project_name(name: Any) -> str:
-    """The name a new project may have, tidied, or TaskError."""
-    if not isinstance(name, str) or not name.strip():
-        raise TaskError("A project needs a name.")
-    name = " ".join(name.split())
-    if name.lower() in _RESERVED_NAMES or _REF_LIKE.match(name):
-        raise TaskError(f"{name!r} can't be a project name: it would read as {'a task ref' if _REF_LIKE.match(name) else 'no project'}.")
-    return name
-
-
 # --- loading ------------------------------------------------------------------
-
-
-async def _projects(s: AsyncSession, user_id: uuid.UUID) -> dict[str, Project]:
-    """The user's projects by lowercased name."""
-    rows = await s.scalars(select(Project).where(Project.user_id == user_id))
-    return {p.name.lower(): p for p in rows}
-
-
-def _active_names(projects: dict[str, Project]) -> list[str]:
-    return sorted((p.name for p in projects.values() if p.archived_at is None), key=str.lower)
-
-
-def _resolve_project(projects: dict[str, Project], name: Any, where: str = "") -> Project:
-    if not isinstance(name, str) or name.lower().strip() not in projects:
-        names = _active_names(projects)
-        known = ", ".join(names) if names else "none yet"
-        raise TaskError(f"{where}There's no project called {name!r}. Projects: {known}.")
-    return projects[name.lower().strip()]
 
 
 async def _task(s: AsyncSession, user_id: uuid.UUID, ref: Any, *, lock: bool = False) -> Task:
@@ -204,7 +168,7 @@ async def list_tasks(
     limit = min(limit, MAX_LIMIT)
 
     async with sessions() as s:
-        projects = await _projects(s, user_id)
+        projects = await project_logic.by_name(s, user_id)
         parent = aliased(Task)
         query = (
             select(Task, Project, parent.number)
@@ -216,7 +180,7 @@ async def list_tasks(
             if project.strip().lower() == NO_PROJECT:
                 query = query.where(Task.project_id.is_(None))
             else:
-                query = query.where(Task.project_id == _resolve_project(projects, project).id)
+                query = query.where(Task.project_id == project_logic.resolve(projects, project).id)
         if text and text.strip():
             pattern = "%" + re.sub(r"([\\%_])", r"\\\1", text.strip()) + "%"
             query = query.where(or_(Task.title.ilike(pattern, escape="\\"), Task.notes.ilike(pattern, escape="\\")))
@@ -234,7 +198,8 @@ async def list_tasks(
     return {
         "tasks": [_row_view(t, p, n) for t, p, n in rows[:limit]],
         "more": len(rows) > limit,
-        "projects": _active_names(projects),
+        # For the list_tasks tool; pages use /api/projects.
+        "projects": project_logic.active_names(projects),
     }
 
 
@@ -269,7 +234,7 @@ async def create_tasks(sessions: Sessions, user_id: uuid.UUID, items: list[dict]
         raise TaskError(f"At most {MAX_CREATE} tasks at a time; got {len(items)}.")
 
     async with sessions() as s, s.begin():
-        projects = await _projects(s, user_id)
+        projects = await project_logic.by_name(s, user_id)
         planned = []
         seen_refs: dict[str, int] = {}
         for i, item in enumerate(items, 1):
@@ -281,7 +246,7 @@ async def create_tasks(sessions: Sessions, user_id: uuid.UUID, items: list[dict]
                 raise TaskError(f"{where}unknown field {sorted(unknown)[0]!r}.")
             title = _title(item.get("title"), where)
             where = f"Item {i} ({title!r}): "
-            project = _resolve_project(projects, item["project"], where) if item.get("project") is not None else None
+            project = project_logic.resolve_active(projects, item["project"], where) if item.get("project") is not None else None
             parent = None
             if item.get("parent") is not None:
                 try:
@@ -398,7 +363,7 @@ async def update_task(sessions: Sessions, user_id: uuid.UUID, ref: Any, changes:
 
     async with sessions() as s, s.begin():
         task = await _task(s, user_id, ref, lock=True)
-        projects = await _projects(s, user_id)
+        projects = await project_logic.by_name(s, user_id)
         names = {p.id: p.name for p in projects.values()}
         before: dict[str, Any] = {}
         after: dict[str, Any] = {}
@@ -435,7 +400,7 @@ async def update_task(sessions: Sessions, user_id: uuid.UUID, ref: Any, changes:
         moved_subtasks: list[Task] = []
         if "project" in changes:
             wanted = changes["project"]
-            project_id = None if wanted is None else _resolve_project(projects, wanted).id
+            project_id = None if wanted is None else project_logic.resolve_active(projects, wanted).id
             if project_id != task.project_id:
                 if task.parent_id is not None:
                     parent_number = await s.scalar(select(Task.number).where(Task.id == task.parent_id))
@@ -521,19 +486,3 @@ async def _move(s: AsyncSession, user_id: uuid.UUID, task: Task, target: Any) ->
         if sibling.position != position:
             sibling.position = position
     return old, index
-
-
-# --- projects -----------------------------------------------------------------
-
-
-async def create_project(sessions: Sessions, user_id: uuid.UUID, name: str) -> dict:
-    """For app/scripts/create_project.py. Claude can't make projects."""
-    name = check_project_name(name)
-    async with sessions() as s, s.begin():
-        projects = await _projects(s, user_id)
-        if name.lower() in projects:
-            raise TaskError(f"There's already a project called {projects[name.lower()].name!r}.")
-        project = Project(user_id=user_id, name=name)
-        s.add(project)
-        await s.flush()
-        return {"id": str(project.id), "name": project.name}

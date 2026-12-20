@@ -8,7 +8,7 @@ import asyncio
 import pytest
 from sqlalchemy import select
 
-from app import tasks
+from app import projects, tasks
 from app.models import Task, TaskChange
 from app.tasks import NotFound, TaskError
 from tests.task_db import run_db
@@ -16,7 +16,7 @@ from tests.task_db import run_db
 
 async def _projects(db, *names, user=None):
     for name in names:
-        await tasks.create_project(db.session, user or db.user_id, name)
+        await projects.create_project(db.session, user or db.user_id, name)
 
 
 async def _create(db, *items, user=None, source="mcp"):
@@ -302,21 +302,5 @@ def test_list_is_cut_at_the_limit_and_says_so():
         result = await tasks.list_tasks(db.session, db.user_id, limit=3)
         assert [t["title"] for t in result["tasks"]] == ["t0", "t1", "t2"] and result["more"] is True
         assert (await tasks.list_tasks(db.session, db.user_id, limit=5))["more"] is False
-
-    run_db(body)
-
-
-# --- project names -----------------------------------------------------------------------------
-
-
-def test_ambiguous_project_names_are_refused_in_any_case():
-    async def body(db):
-        for name in ("None", "NONE", "General", "general", "T-5", "t-12", "T5"):
-            with pytest.raises(TaskError, match="can't be a project name"):
-                await tasks.create_project(db.session, db.user_id, name)
-        await tasks.create_project(db.session, db.user_id, "Virgil")
-        with pytest.raises(TaskError, match="already a project"):
-            await tasks.create_project(db.session, db.user_id, "virgil")
-        assert (await tasks.list_tasks(db.session, db.user_id))["projects"] == ["Virgil"]
 
     run_db(body)

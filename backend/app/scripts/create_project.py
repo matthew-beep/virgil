@@ -3,14 +3,14 @@
     python -m app.scripts.create_project matthew "Virgil"
 
 Claude can file tasks under a project but never make one (MCP Server.md §4.4),
-so projects come from here until the /tasks page exists. See
-docs/specs/tasks-handoff.md.
+so projects come from here or the /projects page. See docs/specs/Projects.md.
 """
 
 import asyncio
 import sys
 
-from app import api_tokens, db, tasks
+from app import api_tokens, db, projects
+from app.errors import RequestError
 
 
 async def main() -> None:
@@ -19,9 +19,9 @@ async def main() -> None:
     sessions = db.get_sessionmaker()
     try:
         user_id = await api_tokens.user_id_for(sessions, sys.argv[1])
-        project = await tasks.create_project(sessions, user_id, sys.argv[2])
+        project = await projects.create_project(sessions, user_id, sys.argv[2])
         print(f"Created project {project['name']!r} for {sys.argv[1]}.")
-    except (api_tokens.TokenError, tasks.TaskError) as exc:
+    except (api_tokens.TokenError, RequestError) as exc:
         sys.exit(str(exc))
     finally:
         await db.get_engine().dispose()

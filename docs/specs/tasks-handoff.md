@@ -2,7 +2,7 @@
 
 Dec 15, 2026 · @Matthew Herradura
 
-Status: slice 1, step 1 (the specs) written Dec 15, 2026 and waiting for the owner's review. No code yet. Written to be picked up cold, by a person or a new Claude Code session.
+Status: slice 1 built, and checked from Claude Code over MCP Dec 19, 2026. The `/tasks` and `/projects` pages are built too; slices 2 and 3 aren't. Written to be picked up cold, by a person or a new Claude Code session.
 Related: [Tasks](Tasks.md) (the larger idea), [Projects](Projects.md) (what a project is, and slice 3), [MCP Server](MCP%20Server.md), [Pages](Pages.md), [Migration Process and Schema](Migration%20Process%20and%20Schema.md)
 
 **Where this doc and the specs disagree, this doc wins.** [Tasks](Tasks.md) §5.1 and [MCP Server](MCP%20Server.md) §4.4 were brought in line with it on Dec 15, 2026.

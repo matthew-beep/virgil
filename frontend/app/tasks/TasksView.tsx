@@ -15,8 +15,16 @@ import {
   type KeyboardEvent,
 } from "react";
 
+import { useRouter, useSearchParams } from "next/navigation";
+
+import ProjectNameForm from "@/components/projects/ProjectNameForm";
+import { projectColor } from "@/components/projects/projectColor";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/Menu";
+import ScreenHeader from "@/components/ui/ScreenHeader";
+import SegmentedControl from "@/components/ui/SegmentedControl";
+import { useCreateProject, useProjects } from "@/hooks/useProjects";
 import { useCreateTask, useTask, useTasks, useUpdateTask } from "@/hooks/useTasks";
 import { ApiError, type TaskRow, type TaskStatus, type TaskUpdate } from "@/lib/api";
 
@@ -28,6 +36,11 @@ type GroupBy = "status" | "project";
 const ALL = "";
 const GENERAL = "none";
 
+const LAYOUT_OPTIONS = [
+  { value: "list" as const, label: "List" },
+  { value: "board" as const, label: "Board" },
+];
+
 const STATUS_META: Record<TaskStatus, { label: string; next: TaskStatus }> = {
   todo: { label: "Up next", next: "in_progress" },
   in_progress: { label: "In progress", next: "done" },
@@ -35,20 +48,14 @@ const STATUS_META: Record<TaskStatus, { label: string; next: TaskStatus }> = {
   dropped: { label: "Dropped", next: "todo" },
 };
 
-// Warm project dot palette — deliberately excludes Virgil blue (--virgil).
-const PROJECT_DOTS = ["#d9a45b", "#6fa888", "#c4847a", "#b8946e", "#9f85a6", "#7a9e9f"];
-
-function projectColor(name: string | null): string | null {
-  if (!name) return null;
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-  return PROJECT_DOTS[hash % PROJECT_DOTS.length];
-}
-
 export default function TasksView() {
   const [layout, setLayout] = useState<Layout>("list");
   const [groupBy, setGroupBy] = useState<GroupBy>("status");
-  const [project, setProject] = useState(ALL);
+  // The filter lives in the URL, so a project can link to its tasks.
+  const router = useRouter();
+  const project = useSearchParams().get("project") ?? ALL;
+  const setProject = (next: string) =>
+    router.replace(next === ALL ? "/tasks" : `/tasks?project=${encodeURIComponent(next)}`);
   const [showDropped, setShowDropped] = useState(false);
   const [search, setSearch] = useState("");
   const text = useDeferredValue(search);
@@ -68,7 +75,11 @@ export default function TasksView() {
   const create = useCreateTask();
 
   const rows = tasks.data?.tasks ?? [];
-  const projects = tasks.data?.projects ?? [];
+  const projectList = useProjects().data;
+  const projects = useMemo(
+    () => (projectList?.projects ?? []).filter((p) => !p.archived).map((p) => p.name),
+    [projectList],
+  );
 
   // Partition rows into top-level tasks and children keyed by parent ref.
   const { topLevel, childrenByParent } = useMemo(() => {
@@ -119,18 +130,15 @@ export default function TasksView() {
       return next;
     });
 
-  const cycleProjectFilter = () => {
-    const order = [ALL, GENERAL, ...projects];
-    const next = order[(order.indexOf(project) + 1) % order.length];
-    setProject(next);
-  };
-
   const handleInlineAdd = (e: FormEvent, groupKey: string) => {
     e.preventDefault();
     const title = inlineTitle.trim();
     if (!title) return;
 
-    const [kind, val] = groupKey.split(":");
+    // Only the first colon: a project's name can have its own.
+    const cut = groupKey.indexOf(":");
+    const kind = groupKey.slice(0, cut);
+    const val = groupKey.slice(cut + 1);
     const targetProject =
       kind === "project"
         ? val === GENERAL
@@ -191,9 +199,13 @@ export default function TasksView() {
       }));
     }
 
+    // Archived projects aren't offered, but their tasks still need a group.
+    const archived = new Set<string>();
+    for (const t of topLevel) if (t.project && !projects.includes(t.project)) archived.add(t.project);
+
     const projOrder: (string | null)[] =
       project === ALL
-        ? [...projects, null]
+        ? [...projects, ...archived, null]
         : project === GENERAL
           ? [null]
           : [project];
@@ -216,48 +228,30 @@ export default function TasksView() {
   ];
 
   return (
-    <div className="stage bare">
-      <Card className="tasks-surface">
-        <div className="tasks-header">
-          <div>
-            <h1 className="tasks-serif-title">Tasks</h1>
-            <p className="tasks-subtitle">
-              {tasks.isSuccess ? `${inProgressCount} in progress · ${todoCount} up next` : "Loading…"}
-            </p>
-          </div>
+    <div className="stage scrolls tasks-page">
+      <ScreenHeader
+        title="Tasks"
+        subtitle={tasks.isSuccess ? `${inProgressCount} in progress · ${todoCount} up next` : "Loading…"}
+        actions={
           <Button type="button" variant="primary" disabled={create.isPending} onClick={handleNewTopTask}>
             + New
           </Button>
-        </div>
+        }
+      />
 
-        {/* Notion-style view tabs & compact toolbar */}
+      <Card className="tasks-surface">
+        {/* View toggle & compact toolbar */}
         <div className="tasks-toolbar">
-            <div className="tasks-view-tabs" role="tablist" aria-label="View">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={layout === "list"}
-                className={`tasks-view-tab${layout === "list" ? " active" : ""}`}
-                onClick={() => {
-                  setLayout("list");
-                  setAddingInGroup(null);
-                }}
-              >
-                <ListIcon /> List
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={layout === "board"}
-                className={`tasks-view-tab${layout === "board" ? " active" : ""}`}
-                onClick={() => {
-                  setLayout("board");
-                  setAddingInGroup(null);
-                }}
-              >
-                <BoardIcon /> Board
-              </button>
-            </div>
+            <SegmentedControl
+              size="sm"
+              aria-label="View"
+              options={LAYOUT_OPTIONS}
+              value={layout}
+              onChange={(next) => {
+                setLayout(next);
+                setAddingInGroup(null);
+              }}
+            />
 
             <div className="tasks-tools">
               {layout === "list" && (
@@ -273,16 +267,26 @@ export default function TasksView() {
                 </button>
               )}
 
-              <button
-                type="button"
-                className={`tasks-tool-chip${project !== ALL ? " active" : ""}`}
-                onClick={cycleProjectFilter}
-              >
-                {project !== ALL && project !== GENERAL && (
-                  <span className="tasks-p-dot" style={{ background: projectColor(project) ?? undefined }} />
-                )}
-                Project: {projectLabel}
-              </button>
+              <Menu>
+                <MenuTrigger className={`tasks-tool-chip${project !== ALL ? " active" : ""}`}>
+                  {project !== ALL && project !== GENERAL && (
+                    <span className="tasks-p-dot" style={{ background: projectColor(project) ?? undefined }} />
+                  )}
+                  Project: {projectLabel}
+                </MenuTrigger>
+                <MenuContent>
+                  <MenuItem onClick={() => setProject(ALL)}>All</MenuItem>
+                  <MenuItem onClick={() => setProject(GENERAL)}>General</MenuItem>
+                  {projects.map((p) => (
+                    <MenuItem key={p} onClick={() => setProject(p)}>
+                      <span className="tasks-p-dot" style={{ background: projectColor(p) ?? undefined }} />
+                      {p}
+                    </MenuItem>
+                  ))}
+                  <MenuSeparator />
+                  <MenuItem onClick={() => router.push("/projects")}>Manage projects…</MenuItem>
+                </MenuContent>
+              </Menu>
 
               {layout === "list" && (
                 <button
@@ -456,19 +460,19 @@ export default function TasksView() {
                               value={inlineTitle}
                               onChange={(e) => setInlineTitle(e.target.value)}
                             />
-                            <Button type="submit" variant="primary" disabled={create.isPending}>
+                            <Button type="submit" size="sm" disabled={create.isPending}>
                               Add
                             </Button>
-                            <button
-                              type="button"
-                              className="tasks-cancel-btn"
+                            <Button
+                              variant="ghost"
+                              size="sm"
                               onClick={() => {
                                 setAddingInGroup(null);
                                 setInlineTitle("");
                               }}
                             >
                               Cancel
-                            </button>
+                            </Button>
                           </form>
                         ) : (
                           <button
@@ -543,19 +547,19 @@ export default function TasksView() {
                           onChange={(e) => setInlineTitle(e.target.value)}
                         />
                         <div className="tasks-board-form-actions">
-                          <Button type="submit" variant="primary" disabled={create.isPending}>
+                          <Button type="submit" size="sm" disabled={create.isPending}>
                             Add
                           </Button>
-                          <button
-                            type="button"
-                            className="tasks-cancel-btn"
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             onClick={() => {
                               setAddingInGroup(null);
                               setInlineTitle("");
                             }}
                           >
                             Cancel
-                          </button>
+                          </Button>
                         </div>
                       </form>
                     ) : (
@@ -611,6 +615,8 @@ function TaskSidePeek({
   const [titleDraft, setTitleDraft] = useState("");
   const [notesDraft, setNotesDraft] = useState("");
   const [subTitle, setSubTitle] = useState("");
+  const createProject = useCreateProject();
+  const [addingProject, setAddingProject] = useState(false);
   const titleInputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -619,6 +625,9 @@ function TaskSidePeek({
       setNotesDraft(task.notes);
     }
   }, [task?.ref, task?.title, task?.notes]);
+
+  // A half-typed project name doesn't follow you to another task.
+  useEffect(() => setAddingProject(false), [taskRef]);
 
   const saveTitle = () => {
     if (!task) return;
@@ -741,6 +750,21 @@ function TaskSidePeek({
                               </button>
                             );
                           })}
+                          {addingProject ? (
+                            <ProjectNameForm
+                              label="New project"
+                              onCancel={() => setAddingProject(false)}
+                              onSave={async (name) => {
+                                const made = await createProject.mutateAsync(name);
+                                setAddingProject(false);
+                                update.mutate({ ref: task.ref, changes: { project: made.name } });
+                              }}
+                            />
+                          ) : (
+                            <button type="button" className="tasks-prop-choice" onClick={() => setAddingProject(true)}>
+                              + New project
+                            </button>
+                          )}
                         </div>
                       </>
                     )}
@@ -803,24 +827,6 @@ function TaskSidePeek({
         )}
       </aside>
     </>
-  );
-}
-
-function ListIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-      <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
-    </svg>
-  );
-}
-
-function BoardIcon() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="3" width="5" height="18" rx="1.5" />
-      <rect x="10" y="3" width="5" height="12" rx="1.5" />
-      <rect x="17" y="3" width="4" height="15" rx="1.5" />
-    </svg>
   );
 }
 

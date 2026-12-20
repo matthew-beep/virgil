@@ -23,6 +23,7 @@ from app.api import attachments as attachments_api
 # share these names.
 from app.api import events as events_api
 from app.api import jobs as jobs_api
+from app.api import projects as projects_api
 from app.api import tasks as tasks_api
 from app.api import tokens as tokens_api
 from app.config import get_settings
@@ -112,6 +113,7 @@ api.include_router(jobs_api.router)
 api.include_router(model.router)
 api.include_router(monitor_api.router)
 api.include_router(playground.router)
+api.include_router(projects_api.router)
 api.include_router(tasks_api.router)
 api.include_router(tokens_api.router)
 app.include_router(api)

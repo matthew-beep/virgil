@@ -417,6 +417,35 @@ class ApiTokenCreated(ApiTokenOut):
 # The /tasks page's view of app/tasks.py. A task is named by its ref ("T-42"),
 # never its id, the same as over MCP.
 
+class ProjectRow(BaseModel):
+    id: UUID
+    name: str
+    archived: bool
+
+
+class ProjectListRow(ProjectRow):
+    # Top-level tasks that are to do or in progress.
+    open_tasks: int
+
+
+class ProjectList(BaseModel):
+    projects: list[ProjectListRow]
+
+
+class ProjectCreate(BaseModel):
+    """POST /api/projects."""
+
+    name: str
+
+
+class ProjectUpdate(BaseModel):
+    """PATCH /api/projects/{id}. Only the fields sent change."""
+
+    name: str | None = None
+    # true archives it, false restores it.
+    archived: bool | None = None
+
+
 TaskStatus = Literal["todo", "in_progress", "done", "dropped"]
 
 
@@ -438,8 +467,6 @@ class TaskList(BaseModel):
     tasks: list[TaskRow]
     # More tasks matched than `limit`.
     more: bool
-    # The user's projects that aren't archived, by name.
-    projects: list[str]
 
 
 class TaskSubtask(BaseModel):
