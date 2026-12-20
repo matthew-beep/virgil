@@ -173,7 +173,7 @@ The instructions are the Orchestrator §3.3 text, plus the agent list and the ru
 | `next_action` is null or `ask_user` | Reply |
 | Step cap reached (3 for this slice; the spec's 6 rounds would mean about 30 s of decision calls) | Reply, told that the work is incomplete. The `agents` repo goes silent here, which Orchestrator §10.4 says not to copy |
 | The tool fails | The failure becomes the result, and the next decision can see it |
-| A later decision call fails | Reply with the evidence so far |
+| A later decision call fails | Reply with the evidence so far, told that the next step failed (`Evidence.stopped_early`). The first one failing ends the turn with an error instead (Orchestrator §5.1) |
 | Stop is pressed | Cancelled like the rest of the job |
 
 ### 4.3 Simpler than Orchestrator §7.3, for now

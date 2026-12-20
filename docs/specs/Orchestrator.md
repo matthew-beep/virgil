@@ -154,7 +154,7 @@ The architecture doc lists a low-confidence `null` as a `Blocked` trigger, but i
 
 | What happens | Result |
 |---|---|
-| The decision call fails or returns bad JSON | Part 1: a warning in the backend log, and the reply still happens. Part 2: `decision.failed` event, no row, and the reply still happens |
+| The decision call fails or returns bad JSON | `decision.failed` event (with `cut_off` when the form hit `MAX_TOKENS`) and no row. The **first** decision: the turn ends with an error saying nothing was looked up or changed, and Regenerate (`RoutingFailed`). A reply with nothing to go on read as if the work was done (Bugs and Issues B17). A **later** one: the reply goes ahead with the findings so far, told that Virgil stopped early, since an agent may already have changed something |
 | The `decision_log` write fails or takes over 5 s | `decision.save_failed` event, no row, and the panel and reply still happen |
 | Stop is pressed during the decision call | Cancelled like any other part of the job; Regenerate covers it |
 | The reply call fails | As today |

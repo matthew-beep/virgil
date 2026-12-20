@@ -6,9 +6,11 @@ agent, the agent runs and its findings become evidence for the next decision
 and for the reply. See docs/specs/"Agent Loop.md" §3-§4 and
 docs/specs/Orchestrator.md §2-§5.
 
-Nothing that goes wrong here can cost the reply: `decide` handles its own
-failures and returns None, a tool failure is evidence, and a lost row is only
-logged.
+Little that goes wrong here can cost the reply: `decide` handles its own
+failures and returns DecisionFailed, a tool failure is evidence, and a lost row
+is only logged. The exception is a first decision that fails: with nothing
+found, the turn ends with RoutingFailed instead of a reply that could read as
+if the work was done (Bugs and Issues B17).
 """
 
 import json
@@ -138,6 +140,9 @@ class Evidence:
     # Cited excerpts left out of the reply's prompt for room (fit_evidence).
     # The user still sees them under the reply.
     excerpts_left_out: int = 0
+    # A decision after the first failed: the reply has the findings so far,
+    # and nothing more was done (gather_evidence).
+    stopped_early: bool = False
 
     def text(self) -> str:
         """The evidence as the model reads it, or "" if there is none."""
@@ -174,6 +179,11 @@ class Evidence:
             )
         if self.incomplete:
             lines.append("The step limit was reached before the work was finished. Say so if it matters.")
+        if self.stopped_early:
+            lines.append(
+                "Virgil stopped after the steps above: the next step failed, so nothing more was "
+                "looked up or changed. Say what was done and what wasn't."
+            )
         if self.ask_user is not None:
             # Without this the reply never learns it was meant to ask (Bugs and Issues B8).
             lines.append("You need more from the user to answer this well. Ask them, briefly and specifically.")
@@ -284,8 +294,13 @@ async def gather_evidence(
     for n in range(1, MAX_DECISIONS + 1):
         yield status_event("Deciding…")
         decided = await decide(with_evidence(prompt, evidence), user_id=user_id, conversation_id=conversation_id)
-        if decided is None:
-            # The reply goes ahead with whatever was found so far.
+        if isinstance(decided, DecisionFailed):
+            if not ran:
+                # Nothing to reply from: an error can't be read as "done".
+                raise RoutingFailed(decided.reason)
+            # An agent already ran, maybe changing something: the reply has its
+            # findings, where an error would hide the change.
+            evidence.stopped_early = True
             return
         evidence.decision_ms += decided.latency_ms
         await steps.save({"kind": "decision", **decided.decision.model_dump()}, decided.latency_ms)
@@ -335,9 +350,27 @@ class Decided:
     latency_ms: int
 
 
-async def decide(prompt: list[dict], *, user_id: UUID, conversation_id: UUID) -> Decided | None:
+@dataclass
+class DecisionFailed:
+    """Why a decision call gave no decision, in plain words: the user may see it."""
+
+    reason: str
+
+
+class RoutingFailed(Exception):
+    """The first decision failed, before any agent ran. run_turn ends the turn
+    with an error instead of a reply: a reply with nothing to go on read as if
+    the work was done (Bugs and Issues B17)."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+async def decide(prompt: list[dict], *, user_id: UUID, conversation_id: UUID) -> Decided | DecisionFailed:
     """Fill in the form for this prompt, which already carries any evidence.
-    `prompt` isn't changed. None if the call failed or the form didn't parse.
+    `prompt` isn't changed. DecisionFailed if the call failed or the form
+    didn't parse.
     Saving it is the caller's job.
 
     Stop, the deadline and shutdown still pass through: cancellation isn't an
@@ -359,7 +392,7 @@ async def decide(prompt: list[dict], *, user_id: UUID, conversation_id: UUID) ->
         error = {"error_type": type(exc).__name__, "error": str(exc)}
         record_event("llm.call", "error", **ids, name="decision", status="error", total_ms=_ms_since(start), **error)
         record_event("decision.failed", "warning", **ids, **error)
-        return None
+        return DecisionFailed("the model server didn't answer")
     latency_ms = _ms_since(start)
     timings = timings or {}
     logger.info("decision form=%s", raw)
@@ -377,11 +410,16 @@ async def decide(prompt: list[dict], *, user_id: UUID, conversation_id: UUID) ->
     try:
         decision = _Form.model_validate_json(raw)
     except ValidationError as exc:
+        # Output that reached the cap stops mid-field, so the JSON is cut off.
+        cut_off = (timings.get("predicted_n") or 0) >= MAX_TOKENS
         logger.warning("decision form didn't parse: %s", exc)
         record_event(
-            "decision.failed", "warning", **ids, error_type="ValidationError", error=str(exc), raw=raw[:500]
+            "decision.failed", "warning", **ids,
+            error_type="ValidationError", error=str(exc), raw=raw[:500], cut_off=cut_off,
         )
-        return None
+        return DecisionFailed(
+            "the request was too long to route in one go" if cut_off else "the routing answer wasn't valid"
+        )
 
     record_event(
         "decision.made", **ids, next_action=decision.next_action, confidence=decision.confidence, latency_ms=latency_ms
