@@ -17,3 +17,5 @@ backend/logs/
 
 # Monid spike captures (backend/scripts/spikes/monid_spike.py).
 backend/scripts/spikes/out/
+# Diagram eval runs: raw model output (evals/diagram_ops/run.py).
+evals/diagram_ops/data/
