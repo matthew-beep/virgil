@@ -1,0 +1,246 @@
+/* The diagram canvas (components/graph): React Flow restyled in Paper & Key.
+   Kinds are told apart by icon and shape, never color; --virgil marks only
+   what Virgil just changed (docs/specs/Diagrams.md §8). */
+
+.graph-canvas.react-flow {
+  color-scheme: inherit;
+  --xy-background-color: transparent;
+  --xy-edge-stroke: var(--muted);
+  --xy-edge-stroke-selected: var(--ink);
+  --xy-edge-label-background-color: var(--bubble);
+  --xy-edge-label-color: var(--muted);
+  --xy-selection-background-color: var(--wash);
+  --xy-selection-border: 1px dotted var(--line-strong);
+  --xy-attribution-background-color: transparent;
+  background: transparent;
+  font-family: var(--font-ui);
+}
+
+.graph-canvas .react-flow__attribution a {
+  color: var(--placeholder);
+  font-size: 10px;
+}
+
+/* Nodes */
+
+.graph-node {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 196px;
+  height: 60px;
+  padding: 0 var(--space-3);
+  border-radius: var(--r-well);
+  background: var(--raised-key);
+  box-shadow: var(--shadow-key);
+  color: var(--ink);
+  transition:
+    box-shadow var(--t-hover) var(--ease),
+    transform var(--t-press) var(--ease);
+}
+
+.graph-node.note {
+  width: 176px;
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--line);
+  border-left: 2px solid var(--rule);
+  border-radius: var(--r-status);
+}
+
+.graph-node.database,
+.graph-node.storage {
+  border-radius: 18px;
+}
+
+.graph-node.external {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.graph-node.client {
+  border-radius: var(--r-pill);
+  padding-left: var(--space-4);
+}
+
+.graph-node.selected {
+  box-shadow: var(--shadow-key), 0 0 0 1.5px var(--ink);
+}
+
+.graph-node.fresh {
+  box-shadow: var(--shadow-key), 0 0 0 1.5px var(--virgil), 0 0 18px -2px var(--virgil);
+}
+
+.graph-node-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--wash);
+  color: var(--body);
+}
+
+.graph-node.fresh .graph-node-icon {
+  background: var(--virgil-fill);
+  color: var(--virgil-text);
+}
+
+.graph-node-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.graph-node-label {
+  overflow: hidden;
+  font-size: var(--text-ui);
+  font-weight: 500;
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.graph-inline-input {
+  width: 100%;
+  min-width: 0;
+  padding: 1px 5px;
+  margin: -1px -5px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--ink);
+  color: var(--ink);
+  font: 500 var(--text-ui)/var(--leading-tight) var(--font-ui);
+  outline: none;
+}
+
+.graph-group-head .graph-inline-input {
+  width: 180px;
+  font-size: var(--text-sm);
+}
+
+.graph-node-meta {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.graph-node.pinned .graph-node-meta::after {
+  content: " · pinned";
+}
+
+.graph-handle.react-flow__handle {
+  width: 9px;
+  height: 9px;
+  min-width: 0;
+  min-height: 0;
+  border: 1.5px solid var(--raised-key);
+  background: var(--muted);
+  opacity: 0;
+  transition:
+    opacity var(--t-hover) var(--ease),
+    background var(--t-hover) var(--ease),
+    transform var(--t-press) var(--ease);
+}
+
+.graph-node:hover .graph-handle,
+.graph-node.selected .graph-handle,
+.react-flow__handle.connectingfrom,
+.react-flow__handle.connectingto {
+  opacity: 1;
+}
+
+.graph-handle.react-flow__handle:hover {
+  background: var(--ink);
+  transform: scale(1.25);
+}
+
+.graph-canvas .react-flow__connection-path {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-dasharray: 4 4;
+}
+
+/* Groups */
+
+.graph-group {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--r-card);
+  background: var(--wash-soft);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.graph-group.selected {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.graph-group.fresh {
+  box-shadow: inset 0 0 0 1px var(--virgil);
+}
+
+.graph-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 36px;
+  padding: 0 var(--space-4);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--muted);
+  cursor: grab;
+}
+
+.react-flow__node-group {
+  /* React Flow's built-in group style; ours draws its own. */
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+}
+
+/* Edges */
+
+.graph-edge .react-flow__edge-path {
+  stroke: var(--muted);
+  stroke-width: 1.4;
+}
+
+.graph-edge.async .react-flow__edge-path {
+  stroke-dasharray: 5 5;
+}
+
+.graph-edge.data .react-flow__edge-path {
+  stroke-width: 2.6;
+}
+
+.graph-edge.selected .react-flow__edge-path {
+  stroke: var(--ink);
+}
+
+.graph-edge.fresh .react-flow__edge-path {
+  stroke: var(--virgil);
+}
+
+.graph-edge-label {
+  position: absolute;
+  padding: 1px 6px;
+  border-radius: var(--r-status);
+  background: var(--bubble);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 16px;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.graph-edge-label.fresh {
+  color: var(--virgil-text);
+  box-shadow: inset 0 0 0 1px var(--virgil);
+}
