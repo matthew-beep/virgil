@@ -88,6 +88,7 @@ Every token in `frontend/app/tokens.css`, by group, with what it's for. Colors a
 | `--dot-idle` | Status dot when nothing is happening |
 | `--highlight` | Inset top light on raised surfaces (used by the shadows) |
 | `--scrollbar` | Scrollbar thumb |
+| `--backdrop`, `--surface-inset`, `--shadow-thumb` | Modal/drawer backdrops, inset code/call surfaces, slider thumb shadow |
 | `--away-glass`, `--away-shadow` | Step away's summary card, over full-strength art |
 
 ### Virgil and status
@@ -98,7 +99,7 @@ Every token in `frontend/app/tokens.css`, by group, with what it's for. Colors a
 | `--done`, `--done-wash` | Finished, healthy |
 | `--attention`, `--attention-wash` | Failed, needs you |
 | `--slow`, `--slow-wash` | A call over the slow mark: amber, not alarm |
-| `--stage-agent`, `--stage-decision`, `--stage-reply` | A turn's stages (`app/jobs`): agents, orchestrator decisions, the reply (`--stage-reply` is `--done`) |
+| `--stage-agent`, `--stage-agent-wash`, `--stage-decision`, `--stage-decision-wash`, `--stage-reply` | A turn's stages (`app/jobs`): agents, orchestrator decisions, the reply (`--stage-reply` is `--done`) |
 
 ### The ring's blocks (Home's topic ring)
 
@@ -128,9 +129,19 @@ Every token in `frontend/app/tokens.css`, by group, with what it's for. Colors a
 
 | Token | Font | Use |
 |---|---|---|
-| `--font-serif` | Newsreader | Anything Virgil wrote |
-| `--font-ui` | Geist | The interface |
+| `--font-serif` | Newsreader | Anything Virgil wrote (wordmark, replies, Step Away, agent summaries) |
+| `--font-ui` | Geist | The interface (including screen and section titles) |
 | `--font-mono` | JetBrains Mono | Code, numbers, the line under Virgil's writing |
+| `--text-xs` .. `--text-display` | `11, 12, 13, 14, 16, 20, 30px` | Canonical type scale (`--text-ui` is `13px`, `--text-display` is `30px`) |
+| `--leading-tight`, `--leading-ui`, `--leading-prose` | `1.2`, `1.5`, `1.65` | Line heights |
+
+### Spacing
+
+| Token | Value | Use |
+|---|---|---|
+| `--space-1` .. `--space-8` | `4, 8, 12, 16, 20, 24, 32px` | 4px spacing grid |
+| `--pad-card`, `--pad-card-compact`, `--pad-row` | `16×20`, `12×16`, `8×12px` | Standard surface paddings |
+| `--gap-tight`, `--gap-control`, `--gap-section`, `--gap-page` | `4, 8, 16, 24px` | Standard layout gaps |
 
 ### Blur
 

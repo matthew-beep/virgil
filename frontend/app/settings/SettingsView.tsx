@@ -9,7 +9,7 @@ import { useStepAway } from "@/components/shell/StepAway";
 import type { ThemeChoice } from "@/components/shell/themes";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
-import Rise from "@/components/ui/Rise";
+import ScreenHeader from "@/components/ui/ScreenHeader";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import Switch from "@/components/ui/Switch";
 
@@ -46,11 +46,7 @@ export default function SettingsView() {
 
   return (
     <div className="stage scrolls">
-      <Rise className="screen-head">
-        <div className="screen-head-text">
-          <h1 className="screen-title">Settings</h1>
-        </div>
-      </Rise>
+      <ScreenHeader title="Settings" />
 
       <section className="section settings-section" aria-labelledby="appearance">
         <div className="section-head">

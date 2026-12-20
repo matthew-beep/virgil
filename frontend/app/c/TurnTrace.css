@@ -123,7 +123,7 @@
 }
 
 .activity-note.is-error {
-  border-color: rgba(240, 122, 110, 0.25);
+  border-color: var(--attention-wash);
   background: var(--attention-wash);
   color: var(--attention);
 }

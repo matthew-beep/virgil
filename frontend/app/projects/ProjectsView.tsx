@@ -127,8 +127,9 @@ function ProjectCard({ project: p }: { project: ProjectListRow }) {
             {p.archived ? "Restore" : "Archive"}
           </MenuItem>
         </MenuContent>
-      </Menu>
-      {update.error && <p className="projects-note projects-error">{errorText(update.error)}</p>}
+        </Menu>
+        {update.error && <p className="projects-note projects-error">{errorText(update.error)}</p>}
+      </Card>
     </li>
   );
 }

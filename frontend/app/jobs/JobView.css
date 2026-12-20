@@ -2,10 +2,6 @@
    log refinement", board E · Job. Everything here reads the tokens, so both
    themes work. */
 
-.job-page {
-  gap: 16px;
-}
-
 .job-bar {
   display: flex;
   align-items: center;
@@ -13,30 +9,12 @@
   flex-wrap: wrap;
 }
 
-.job-back {
-  gap: 7px;
-  text-decoration: none;
-}
-
 .job-bar-space {
   flex: 1;
 }
 
-.job-tabs {
-  grid-template-columns: repeat(3, 104px);
-}
-
-.job-tabs .seg-pill {
-  width: 104px;
-}
-
 .job-head {
   flex-wrap: wrap;
-}
-
-.job-title {
-  font-size: 40px;
-  line-height: 1.08;
 }
 
 .job-head .screen-head-side {
@@ -45,13 +23,6 @@
 
 .job-status {
   max-width: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.job-head .btn {
-  text-decoration: none;
 }
 
 .job-empty {
@@ -328,7 +299,7 @@
 }
 
 .job-stage-line {
-  font: 400 16px/1.35 var(--font-serif);
+  font: 400 var(--text-base)/1.4 var(--font-ui);
   color: var(--body);
 }
 
@@ -477,10 +448,6 @@
   gap: 16px;
   flex-wrap: wrap;
   padding: 18px 20px;
-  border-radius: var(--r-card);
-  background: var(--card-glass);
-  backdrop-filter: var(--blur-card);
-  box-shadow: var(--shadow-card);
 }
 
 .job-ending.asked {
@@ -503,11 +470,11 @@
 .job-ending-text {
   flex: 1;
   min-width: 220px;
-  font: 400 19px/1.35 var(--font-serif);
+  font: 500 var(--text-md)/1.4 var(--font-ui);
 }
 
 .job-ending.live .job-ending-text {
-  font: 400 13px/1.4 var(--font-ui);
+  font: 400 var(--text-ui)/1.4 var(--font-ui);
 }
 
 .job-ending.attention .job-ending-text {
@@ -538,7 +505,8 @@
 }
 
 .job-detail-name {
-  font: 400 22px/1.2 var(--font-serif);
+  font: 500 var(--text-lg)/1.25 var(--font-ui);
+  letter-spacing: -0.01em;
   color: var(--ink);
 }
 

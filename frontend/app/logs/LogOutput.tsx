@@ -6,6 +6,7 @@ import { MAX_LINES, type FeedLine, type MonitorFeed } from "@/hooks/useMonitorFe
 
 import Button from "@/components/ui/Button";
 import Chip from "@/components/ui/Chip";
+import Pill from "@/components/ui/Pill";
 import { clock, dashed, levelTone, type Highlight } from "@/lib/format/serverFormat";
 
 // Which loggers each source chip covers. `virgil.events` repeats each event as
@@ -238,7 +239,7 @@ const OutputLine = memo(function OutputLine({
       <span className={`dot ${tone}`} title={line.level} />
       <div className="out-body">
         <span className="out-message">
-          {sourceOf(line.logger) === "events" && <span className="out-tag">event</span>}
+          {sourceOf(line.logger) === "events" && <Pill className="small out-tag">event</Pill>}
           {line.message}
         </span>
         {line.exc && (

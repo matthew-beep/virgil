@@ -92,8 +92,8 @@ label:has(input:focus-visible) {
   padding: var(--frame);
 }
 
-/* The main container. Clear at the top so the art reads, darker where you read. The
-   text glow keeps type legible over art; anything light resets it. */
+/* The main container: open on the art so cards are the surfaces (Home baseline).
+   The text glow keeps headings legible over art; cards and light surfaces reset it. */
 .stage {
   flex: 1 1 0;
   min-width: 0;
@@ -103,13 +103,8 @@ label:has(input:focus-visible) {
   padding: 22px;
   overflow: hidden;
   border-radius: var(--r-container);
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--container-0) calc(var(--stage-show) * 100%), transparent) 0,
-    color-mix(in srgb, var(--container-1) calc(var(--stage-show) * 100%), transparent) 140px,
-    color-mix(in srgb, var(--container-2) calc(var(--stage-show) * 100%), transparent) 420px
-  );
-  box-shadow: var(--container-edge);
+  background: none;
+  box-shadow: none;
   text-shadow: var(--text-glow);
   transition:
     --stage-show 420ms var(--ease) 60ms,
@@ -142,6 +137,7 @@ label:has(input:focus-visible) {
   background: var(--card-glass);
   backdrop-filter: var(--blur-card);
   box-shadow: var(--shadow-card);
+  text-shadow: none;
 }
 
 /* ---- Headers ---- */
@@ -159,31 +155,32 @@ label:has(input:focus-visible) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
+/* UI titles and captions are Geist sans, sentence case; Newsreader serif is
+   kept strictly for Virgil's voice (wordmark, replies, Step Away, agent summaries). */
 .screen-title {
   margin: 0;
-  font: 400 44px/1 var(--font-serif);
+  font: 500 var(--text-display)/1.15 var(--font-ui);
   letter-spacing: -0.02em;
 }
 
+.screen-sub {
+  font: 400 var(--text-ui)/1.4 var(--font-ui);
+  color: var(--muted);
+}
+
 .meta {
-  font: 400 11px/1.4 var(--font-mono);
+  font: 400 var(--text-sm)/1.4 var(--font-ui);
   color: var(--muted);
 }
 
 .status-line {
   flex: none;
-  font: 400 10px/1.4 var(--font-mono);
-  letter-spacing: 0.06em;
+  font: 400 var(--text-sm)/1.4 var(--font-ui);
   font-variant-numeric: tabular-nums;
-  text-transform: uppercase;
   color: var(--muted);
-}
-
-.screen-head .status-line {
-  font-size: 10.5px;
 }
 
 .screen-head-side {
@@ -216,8 +213,9 @@ label:has(input:focus-visible) {
 
 .section-title {
   margin: 0;
-  font: 400 22px/1.25 var(--font-serif);
-  letter-spacing: -0.01em;
+  font: 600 15px/1.3 var(--font-ui);
+  letter-spacing: 0;
+  color: var(--ink);
 }
 
 /* ---- Small parts ---- */
@@ -238,8 +236,19 @@ label:has(input:focus-visible) {
   background: var(--attention);
 }
 
+.dot.slow {
+  background: var(--slow);
+}
+
+.dot.virgil {
+  background: var(--virgil);
+}
+
 .pill {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   max-width: 60%;
   height: 20px;
   padding: 0 7px;
@@ -270,6 +279,11 @@ label:has(input:focus-visible) {
 .pill.attention {
   background: var(--attention-wash);
   color: var(--attention);
+}
+
+.pill.slow {
+  background: var(--slow-wash);
+  color: var(--slow);
 }
 
 .pill.virgil {
@@ -1330,46 +1344,13 @@ a.issue-quiet:hover {
   container-type: inline-size;
 }
 
-/* Home sits on the art with no container panel: the cards are the surfaces
-   (canvas "Virgil — Smell cleanup"). The text glow stays for the headings. */
-.stage.home {
-  background: none;
-  box-shadow: none;
-}
-
-/* Home's titles and captions are sans, sentence case; Newsreader serif is
-   kept strictly for Virgil's voice (wordmark, replies, Step Away). */
-.home .screen-head-text {
-  gap: 4px;
-}
-
-.home .screen-title {
-  font: 500 30px/1.15 var(--font-ui);
-  letter-spacing: -0.02em;
-}
-
 .home-date {
-  font: 400 13px/1.4 var(--font-ui);
-  color: var(--muted);
-}
-
-.home .section-title {
-  font: 600 15px/1.3 var(--font-ui);
-  letter-spacing: 0;
-  color: var(--ink);
-}
-
-.home .section-note,
-.home .status-line,
-.home .meta {
-  font: 400 12.5px/1.4 var(--font-ui);
-  letter-spacing: 0;
-  text-transform: none;
+  font: 400 var(--text-ui)/1.4 var(--font-ui);
   color: var(--muted);
 }
 
 .home .now-chip-text {
-  font: 400 13px/1 var(--font-ui);
+  font: 400 var(--text-ui)/1 var(--font-ui);
   color: var(--muted);
 }
 
@@ -1593,7 +1574,7 @@ a.issue-quiet:hover {
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(0, 0, 0, 0.28);
+  background: var(--backdrop);
   transition: opacity 300ms var(--ease);
 }
 
@@ -1654,6 +1635,7 @@ a.issue-quiet:hover {
   padding: 12px 16px;
   border-radius: var(--r-key);
   background: var(--card-glass);
+  backdrop-filter: var(--blur-card);
   box-shadow: var(--shadow-side);
   pointer-events: auto;
 }
@@ -1675,68 +1657,6 @@ a.issue-quiet:hover {
   width: 32px;
   padding: 0;
   pointer-events: auto;
-}
-
-.sheet-tabs {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.sheet-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 14px 16px 12px 20px;
-  border-bottom: 1px solid var(--line);
-}
-
-.sheet-title {
-  margin: 0;
-  font: 400 26px/1.1 var(--font-serif);
-  letter-spacing: -0.01em;
-}
-
-.sheet-tab-list {
-  flex: 1;
-  display: flex;
-  gap: 4px;
-}
-
-.sheet-tab {
-  height: 28px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  font: 500 13px/28px var(--font-ui);
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.sheet-tab:hover {
-  color: var(--ink);
-}
-
-.sheet-tab[data-active] {
-  background: var(--wash);
-  color: var(--ink);
-}
-
-.btn.sheet-close {
-  width: 32px;
-  padding: 0;
-  justify-content: center;
-}
-
-.sheet-panel {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  outline: none;
 }
 
 .sheet-toolbar {
@@ -1850,11 +1770,7 @@ a.issue-quiet:hover {
 
 .out-tag {
   margin-right: 8px;
-  padding: 0 6px;
-  border-radius: 5px;
-  background: var(--virgil-fill);
-  font-size: 10.5px;
-  color: var(--virgil-text);
+  vertical-align: 1px;
 }
 
 .out-exc summary {
@@ -1899,10 +1815,11 @@ a.issue-quiet:hover {
   height: 30px;
   padding: 0 14px;
   border: 0;
-  border-radius: 15px;
+  border-radius: var(--r-pill);
   background: var(--ink);
-  font: 500 12px/30px var(--font-ui);
+  font: 500 var(--text-sm)/30px var(--font-ui);
   color: var(--on-primary);
+  text-shadow: none;
   box-shadow: var(--shadow-float);
   cursor: pointer;
 }
@@ -1925,18 +1842,12 @@ a.issue-quiet:hover {
 }
 
 /* The /logs page (logs/LogsView.tsx): the Output view, full height. */
-.logs-page {
-  gap: 14px;
-}
-
 .logs-head .screen-head-text {
-  gap: 10px;
+  gap: 8px;
 }
 
 .btn.logs-back {
   align-self: flex-start;
-  gap: 6px;
-  text-decoration: none;
 }
 
 .logs-marked {
@@ -1947,8 +1858,7 @@ a.issue-quiet:hover {
   gap: 10px;
   padding: 10px 12px 10px 14px;
   border-radius: var(--r-well);
-  background: var(--virgil-fill);
-  font-size: 13px;
+  font-size: var(--text-ui);
   color: var(--body);
 }
 
@@ -1956,7 +1866,7 @@ a.issue-quiet:hover {
   width: 3px;
   height: 18px;
   border-radius: 2px;
-  background: var(--virgil);
+  background: var(--ink);
 }
 
 .logs-marked-text {
@@ -1969,10 +1879,6 @@ a.issue-quiet:hover {
   color: var(--ink);
 }
 
-.logs-marked .btn {
-  text-decoration: none;
-}
-
 .logs-card {
   flex: 1;
   min-height: 0;
@@ -1983,8 +1889,8 @@ a.issue-quiet:hover {
 
 /* /logs: the marked turn's lines, banded; nothing else changes. */
 .out-line.marked {
-  background: var(--virgil-fill);
-  box-shadow: inset 3px 0 0 var(--virgil);
+  background: var(--wash);
+  box-shadow: inset 3px 0 0 var(--ink);
 }
 
 .output-levels {
@@ -2084,7 +1990,7 @@ a.issue-quiet:hover {
 }
 
 .tl-source.step {
-  color: var(--virgil-text);
+  color: var(--stage-agent);
 }
 
 .tl-kind {
@@ -2292,14 +2198,14 @@ a.issue-quiet:hover {
   color: var(--attention);
 }
 
-/* The key slides here too, a third of the track per option. */
+/* The key slides here too, one equal fraction of the track per option. */
 .seg {
   position: relative;
   flex: none;
   display: grid;
-  grid-template-columns: repeat(3, 70px);
+  grid-template-columns: repeat(var(--seg-count, 3), minmax(70px, 1fr));
   padding: 3px;
-  border-radius: 12px;
+  border-radius: var(--r-well);
   background: var(--wash);
   box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -2308,8 +2214,8 @@ a.issue-quiet:hover {
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 70px;
-  height: 30px;
+  width: calc((100% - 6px) / var(--seg-count, 3));
+  height: calc(100% - 6px);
   border-radius: 9px;
   background: var(--raised-key);
   box-shadow: var(--shadow-key);
@@ -2319,12 +2225,13 @@ a.issue-quiet:hover {
 .seg-option {
   position: relative;
   height: 30px;
-  padding: 0;
+  padding: 0 10px;
   border: 0;
   border-radius: 9px;
   background: transparent;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-ui);
+  white-space: nowrap;
   cursor: pointer;
   text-shadow: none;
   transition: color var(--t-hover) var(--ease);
@@ -2332,6 +2239,27 @@ a.issue-quiet:hover {
 
 .seg-option[aria-pressed="true"] {
   color: var(--ink);
+}
+
+.seg.sm {
+  grid-template-columns: repeat(var(--seg-count, 3), minmax(56px, 1fr));
+  padding: 2px;
+  border-radius: 9px;
+}
+
+.seg.sm .seg-pill {
+  top: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / var(--seg-count, 3));
+  height: calc(100% - 4px);
+  border-radius: 7px;
+}
+
+.seg.sm .seg-option {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: var(--text-sm);
 }
 
 .bg-grid {
@@ -2393,7 +2321,7 @@ a.issue-quiet:hover {
 
 .slider-value {
   flex: none;
-  font: 400 30px/1 var(--font-serif);
+  font: 400 22px/1 var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2412,7 +2340,7 @@ a.issue-quiet:hover {
   height: 20px;
   border-radius: 50%;
   background: var(--ink);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-thumb);
   appearance: none;
 }
 
@@ -2422,7 +2350,7 @@ a.issue-quiet:hover {
   border: 0;
   border-radius: 50%;
   background: var(--ink);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-thumb);
 }
 
 .slider:focus-visible {
@@ -2662,7 +2590,7 @@ a.issue-quiet:hover {
 }
 
 .msg-image:focus-visible {
-  outline: 2px solid var(--rule);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -3004,147 +2932,6 @@ a.issue-quiet:hover {
 .trace-body > div {
   min-height: 0;
   overflow: hidden;
-}
-
-/* The turn's rule runs down the left; an agent's steps sit one level in, with
-   their own guide. */
-.trace-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin: 0;
-  padding: 12px 0 2px;
-  list-style: none;
-}
-
-.trace-step {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-left: 2px;
-  padding-left: 16px;
-  box-shadow: inset 2px 0 0 var(--rule);
-  animation: trace-rise 320ms var(--ease);
-}
-
-.trace-step[data-depth="1"] {
-  padding-left: 36px;
-}
-
-.trace-step[data-depth="1"]::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 14px;
-  width: 1.5px;
-  background: var(--line-strong);
-}
-
-.trace-actor,
-.trace-tool,
-.trace-arrow {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 7px 10px;
-}
-
-.trace-tool,
-.trace-arrow {
-  gap: 7px;
-  color: var(--muted);
-  font: 400 13px/1.5 var(--font-ui);
-}
-
-.trace-name {
-  color: var(--ink);
-  font: 500 13.5px/1.5 var(--font-ui);
-}
-
-.trace-name.mono,
-.trace-tool .trace-name {
-  font: 400 12px/1.5 var(--font-mono);
-}
-
-.trace-text {
-  color: var(--body);
-  font: 400 13.5px/1.5 var(--font-ui);
-}
-
-.trace .mono {
-  font-family: var(--font-mono);
-}
-
-/* Blue: who was asked. */
-.trace-chip,
-.trace-tag {
-  padding: 1px 7px;
-  border-radius: var(--r-status);
-  font: 400 11.5px/1.5 var(--font-mono);
-}
-
-.trace-chip {
-  background: var(--virgil-fill);
-  color: var(--virgil-text);
-}
-
-.trace-tag {
-  background: var(--wash);
-  color: var(--body);
-}
-
-/* A tool's result: green and red dots on its checks, plain facts after. */
-.trace-items {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin-top: 2px;
-  font: 400 11.5px/1.5 var(--font-mono);
-}
-
-.trace-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.trace-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-.trace-item.good .trace-dot {
-  background: var(--done);
-}
-
-.trace-item.bad .trace-dot {
-  background: var(--attention);
-}
-
-.trace-key {
-  color: var(--body);
-}
-
-.trace-value {
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.trace-item.bad .trace-value {
-  color: var(--attention);
-}
-
-/* The next step, shimmering until it lands. */
-.trace-pending {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  font: 400 13px/1.5 var(--font-ui);
 }
 
 .trace-shimmer {
@@ -3654,37 +3441,6 @@ a.issue-quiet:hover {
   border-radius: 50%;
 }
 
-/* A pill: a wash when off, cream when on. */
-.toggle {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  height: 28px;
-  margin-bottom: 3px;
-  padding: 0 12px;
-  border-radius: var(--r-pill);
-  font-size: 12px;
-  color: var(--body);
-  background: var(--wash);
-  cursor: pointer;
-  user-select: none;
-  transition:
-    background var(--t-hover) var(--ease),
-    color var(--t-hover) var(--ease);
-}
-
-.toggle input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.toggle:has(input:checked) {
-  background: var(--ink);
-  color: var(--on-primary);
-  text-shadow: none;
-}
-
 /* ---- Buttons ---- */
 
 /* The raised key: secondary actions. */
@@ -3692,6 +3448,7 @@ a.issue-quiet:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   height: 32px;
   padding: 0 12px;
   border: 0;
@@ -3701,10 +3458,32 @@ a.issue-quiet:hover {
   color: var(--ink);
   font-size: 12.5px;
   font-weight: 500;
+  text-decoration: none;
   text-shadow: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: transform var(--t-press) var(--ease);
+  transition:
+    background var(--t-hover) var(--ease),
+    color var(--t-hover) var(--ease),
+    transform var(--t-press) var(--ease);
+}
+
+.btn.sm {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: var(--text-sm);
+}
+
+.btn.ghost {
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.btn.ghost:hover:not(:disabled) {
+  background: var(--wash);
+  color: var(--ink);
 }
 
 .btn:active {
