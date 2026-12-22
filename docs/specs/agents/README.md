@@ -11,6 +11,7 @@ One spec per agent. The loop that runs them, and what every agent and tool is, i
 | `vision_agent` | Fixed | Built (Dec 6, 2026; step 5 of [Image Chat](../Image%20Chat.md)) | [Vision Agent](Vision%20Agent.md) |
 | `coding_agent` | Model loop | Built for `/playground` only (Dec 10, 2026; virtual file space + write/edit/check loop); not wired to the orchestrator | [Coding Agent](Coding%20Agent.md) |
 | `tasks_agent` | Model loop | Built (Dec 18, 2026); the real-model check remains. The first agent that writes | [Tasks Agent](Tasks%20Agent.md) |
+| `diagrams_agent` | Model loop | Built (Dec 21, 2026), checked once against the live model. Writes diagrams, under the same limits as tasks | [Diagrams Agent](Diagrams%20Agent.md) |
 
 Later agents (`infra_agent`, `docs_agent`, `page_agent` and others) are proposed in [Agent Loop](../Agent%20Loop.md) §6, and get a doc here when they're next.
 

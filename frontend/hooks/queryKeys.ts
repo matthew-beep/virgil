@@ -16,4 +16,6 @@ export const queryKeys = {
   tasks: ["tasks"] as const,
   taskList: (filters: object) => ["tasks", "list", filters] as const,
   taskDetail: (ref: string) => ["tasks", "detail", ref] as const,
+  diagrams: ["diagrams"] as const,
+  diagram: (ref: string) => ["diagrams", ref] as const,
 };

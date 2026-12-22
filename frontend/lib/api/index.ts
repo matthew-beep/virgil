@@ -5,6 +5,14 @@ export { attachmentUrl, uploadAttachment } from "./attachments";
 export { iconUrl } from "./icons";
 export { sendMessage } from "./chat";
 export { deleteConversation, getConversation, listConversations } from "./conversations";
+export {
+  getDiagram,
+  listDiagrams,
+  type DiagramChange,
+  type DiagramDetail,
+  type DiagramSource,
+  type DiagramSummary,
+} from "./diagrams";
 export { StreamError, cancelJob, streamJob, type StreamJobOptions } from "./jobs";
 export {
   streamMonitor,

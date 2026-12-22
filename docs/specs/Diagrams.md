@@ -2,7 +2,7 @@
 
 Dec 19, 2026 · @Matthew Herradura
 
-Status: nothing built. A draft for review; the open questions are in §11, and §6.1 needs a decision before slice 1.
+Status: slice 0 built Dec 21, 2026 (diagrams in memory, the four tools over MCP, a read-only live page), and `diagrams_agent` from slice 3 with it. §6.1 decided. Open questions in §11.
 Depends on: [MCP Server](MCP%20Server.md) §4 and §5 (the diagram tools, and whether they may write), [Users](Users.md) (every diagram belongs to a user), [Agent Loop](Agent%20Loop.md) (`diagrams_agent`)
 Related: [Core Model](Core%20Model.md) (the shared object pattern, and the stage diagrams open on), [Tasks](Tasks.md) (the pattern this copies), [Projects](Projects.md), [Pages](Pages.md) §7 (the `diagram` view primitive), [Monitor](Monitor.md) §9.1 and §13.1 (turn stages and Details), [Paper and Key](Paper%20and%20Key.md)
 
@@ -100,7 +100,7 @@ flowchart LR
 
 ## 6. Writes from outside Virgil
 
-### 6.1 Decision needed: an exception in MCP Server §5
+### 6.1 Decided: an exception in MCP Server §5
 
 MCP Server §5 allows `create_tasks` and `update_task` partly because they "delete nothing". `edit_diagram` can remove nodes and edges. The proposal is to grant `create_diagram` and `edit_diagram` the same exception, on the same grounds:
 
@@ -108,7 +108,7 @@ MCP Server §5 allows `create_tasks` and `update_task` partly because they "dele
 - **Every change can be undone.** A removal is soft (`removed_at`), `diagram_changes` keeps each batch, and the page can restore any change.
 - **They need the token** (MCP §6) and are marked `read_only_hint=False`, so Claude Code can ask before calling them.
 
-If that's accepted, both names go in `MCP_WRITE_TOOLS`, and §5's text changes from "the task tools" to "the task and diagram tools". If not, slice 1 ships the read tools over MCP and only the page and `diagrams_agent` write.
+**Accepted Dec 21, 2026.** Both names are in `MCP_WRITE_TOOLS`, and MCP Server §5 names the task and diagram tools.
 
 ### 6.2 Who changed what
 
@@ -116,7 +116,7 @@ If that's accepted, both names go in `MCP_WRITE_TOOLS`, and §5's text changes f
 
 ## 7. `diagrams_agent`
 
-A model-loop agent like `tasks_agent`, with the four tools. It follows the [Tasks Agent](agents/Tasks%20Agent.md) §5 rules: it writes only in a chat turn the user started, and the orchestrator doesn't give it the write tools after another agent has run in the same turn. A spec of its own (`agents/Diagrams Agent.md`) comes with slice 3.
+A model-loop agent like `tasks_agent`, with the four tools. It follows the [Tasks Agent](agents/Tasks%20Agent.md) §5 rules: it writes only in a chat turn the user started, and the orchestrator doesn't give it the write tools after another agent has run in the same turn. Built Dec 21, 2026, ahead of slice 3: see [Diagrams Agent](agents/Diagrams%20Agent.md).
 
 Typical asks: "draw how Virgil's chat turn works", "add Redis between the API and Postgres in D-3", "what talks to the database in D-3?".
 
@@ -156,7 +156,8 @@ decision ─► web_search_agent ─► step 1 ─┬─ web_search
 
 | Slice | What | Exit |
 |---|---|---|
-| **1. Diagrams over MCP** | Tables and migration; `app/diagrams.py` with the Mermaid subset; the four tools and their tests; MCP (after §6.1); a read-only `/diagrams/[ref]` with ELK | Claude Code draws a diagram of Virgil and you can view it |
+| **0. A visualizer to build with** (built Dec 21, 2026) | `app/diagrams.py` holds diagrams in a dict in memory, per user: no tables, and a backend restart (or a `--reload` on save) wipes them. The four tools over MCP with create and edit in `MCP_WRITE_TOOLS`; `GET /api/diagrams` and `GET /api/diagrams/{ref}`; `/diagrams` and a read-only `/diagrams/[ref]` that polls every 1.5 s, re-lays out when the version moves, and makes what the last non-`web` change touched glow. Dragging pins on the page only | Claude Code draws while we build, and you watch it live |
+| **1. Diagrams over MCP** | Tables and migration; the store in `app/diagrams.py` moves to Postgres behind the same four functions, so the tools, API and page don't change | Claude Code draws a diagram of Virgil and you can view it |
 | **2. Editing on the page** | `components/graph/` editing: drag to pin, connect, rename, add, remove; history and Restore; the glow on new changes | A diagram can be built and fixed by hand |
 | **3. `diagrams_agent`** | The agent and its spec; registered with the orchestrator | "Add a cache to D-3" works in chat |
 | **4. Turn graph** | `step` on tool calls (§9); the Graph view on `/jobs/[id]` and in Details | A turn's parallel tool calls are visible as branches |

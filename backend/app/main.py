@@ -19,6 +19,7 @@ from app.api import agents, chat, conversations, health, icons, model, playgroun
 from app.api import monitor as monitor_api
 # Aliased: app.attachments (storage) and app.api.attachments (routes) share a name.
 from app.api import attachments as attachments_api
+from app.api import diagrams as diagrams_api
 # Aliased: app.events (the SSE event types) and app.jobs (the job machinery)
 # share these names.
 from app.api import events as events_api
@@ -106,6 +107,7 @@ api.include_router(agents.router)
 api.include_router(attachments_api.router)
 api.include_router(chat.router)
 api.include_router(conversations.router)
+api.include_router(diagrams_api.router)
 api.include_router(events_api.router)
 api.include_router(health.router)
 api.include_router(icons.router)
