@@ -1,13 +1,13 @@
 """Diagrams: the shared logic behind the diagram tools and /api/diagrams.
 
-See docs/specs/Diagrams.md. This is slice 0: diagrams live only in this
-process's memory, so a backend restart (or a --reload on save) wipes them.
-The four public functions at the bottom are what the tools and the API call;
-when the tables arrive (slice 1), only their insides change.
+See docs/specs/Diagrams.md. A diagram is a `diagrams` row (who owns it, its
+number) and its versions: every create and edit inserts a `diagram_versions`
+row holding the whole graph, and the latest one is the diagram (§3). Nothing
+updates or deletes a version, so any earlier state can be put back.
 
 A diagram's graph is plain dicts, the same shapes the frontend uses
 (frontend/components/graph/types.ts):
-  {"direction": "right"|"down", "nodes": [...], "edges": [...]}
+  {"title", "notes", "direction": "right"|"down", "nodes": [...], "edges": [...]}
   node: {"key", "label", "kind", "group"?, "notes"?}
   edge: {"from", "to", "style", "label"?}
 
@@ -18,12 +18,16 @@ DiagramError with a message meant for a person or a model.
 import copy
 import re
 import uuid
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from typing import Any
+
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.errors import NotFound
 from app.errors import RequestError as DiagramError
+from app.models import Diagram, DiagramVersion
+
+Sessions = async_sessionmaker[AsyncSession]
 
 KINDS = ("service", "database", "queue", "cache", "client", "external", "storage", "note", "group")
 STYLES = ("sync", "async", "data")
@@ -33,8 +37,6 @@ OPS = ("add_node", "update_node", "remove_node", "connect", "update_edge", "disc
 MAX_OPS = 50
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
-# Kept per diagram, newest last: enough for history and the page's glow.
-MAX_CHANGES = 50
 
 KEY = re.compile(r"^[a-z][a-z0-9_]*$")
 _REF = re.compile(r"^\s*(?:d-)?(\d+)\s*$", re.IGNORECASE)
@@ -355,41 +357,7 @@ def _ops_from_graph(g: dict) -> list[dict]:
     return ops
 
 
-# --- the store: slice 0 keeps diagrams in memory ---------------------------------
-
-
-@dataclass
-class _Diagram:
-    number: int
-    title: str
-    notes: str
-    graph: dict
-    version: int = 0
-    changes: list[dict] = field(default_factory=list)
-    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
-    updated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
-
-
-# user_id -> number -> diagram. Every function changes it without awaiting in
-# between, so two calls can't interleave halfway through an edit.
-_diagrams: dict[uuid.UUID, dict[int, _Diagram]] = {}
-
-
-def reset() -> None:
-    """Forget every diagram (tests)."""
-    _diagrams.clear()
-
-
-def _mine(user_id: uuid.UUID) -> dict[int, _Diagram]:
-    return _diagrams.setdefault(user_id, {})
-
-
-def _get(user_id: uuid.UUID, ref: Any) -> _Diagram:
-    number = parse_ref(ref)
-    d = _mine(user_id).get(number)
-    if d is None:
-        raise NotFound(f"No diagram {format_ref(number)}.")
-    return d
+# --- the store -------------------------------------------------------------------
 
 
 def _check_source(source: str) -> None:
@@ -397,63 +365,112 @@ def _check_source(source: str) -> None:
         raise ValueError(f"unknown source {source!r}")
 
 
-def _record(d: _Diagram, source: str, ops: list[dict], touched: set[str]) -> dict:
-    d.version += 1
-    d.updated_at = datetime.now(UTC)
-    change = {"version": d.version, "source": source, "ops": ops, "touched": sorted(touched), "at": d.updated_at.isoformat()}
-    d.changes.append(change)
-    del d.changes[:-MAX_CHANGES]
-    return change
+def changed(before: dict | None, after: dict) -> list[str]:
+    """Node keys and edge ids added or changed from one graph to the next:
+    what the page makes glow. Removals aren't in it; there's nothing to light."""
+    before = before or {"nodes": [], "edges": []}
+    old_nodes = {n["key"]: n for n in before["nodes"]}
+    old_edges = {edge_id(e): e for e in before["edges"]}
+    keys = [n["key"] for n in after["nodes"] if old_nodes.get(n["key"]) != n]
+    keys += [edge_id(e) for e in after["edges"] if old_edges.get(edge_id(e)) != e]
+    return sorted(keys)
 
 
-def _view(d: _Diagram) -> dict:
+async def _diagram(s: AsyncSession, user_id: uuid.UUID, ref: Any, *, lock: bool = False) -> Diagram:
+    number = parse_ref(ref)
+    query = select(Diagram).where(Diagram.user_id == user_id, Diagram.number == number)
+    if lock:
+        # Two edits at once: the second waits here, then builds on the first's version.
+        query = query.with_for_update()
+    d = await s.scalar(query)
+    if d is None:
+        raise NotFound(f"No diagram {format_ref(number)}.")
+    return d
+
+
+async def _latest(s: AsyncSession, diagram_id: uuid.UUID) -> tuple[DiagramVersion, dict | None]:
+    """The diagram's latest version, and the graph before it (None for the first)."""
+    rows = (
+        await s.scalars(
+            select(DiagramVersion).where(DiagramVersion.diagram_id == diagram_id).order_by(DiagramVersion.id.desc()).limit(2)
+        )
+    ).all()
+    return rows[0], (rows[1].graph if len(rows) > 1 else None)
+
+
+def _view(d: Diagram, v: DiagramVersion, before: dict | None) -> dict:
     """Everything about one diagram: what the page draws and the model reads."""
-    last = d.changes[-1] if d.changes else None
+    g = v.graph
     return {
         "ref": format_ref(d.number),
-        "title": d.title,
-        "notes": d.notes,
-        "direction": d.graph["direction"],
-        "nodes": d.graph["nodes"],
-        "edges": d.graph["edges"],
-        "mermaid": to_mermaid(d.graph),
-        "version": d.version,
-        "last_change": last and {k: last[k] for k in ("version", "source", "touched", "at")},
+        "title": g["title"],
+        "notes": g["notes"],
+        "direction": g["direction"],
+        "nodes": g["nodes"],
+        "edges": g["edges"],
+        "mermaid": to_mermaid(g),
+        "version": v.id,
+        "last_change": {"version": v.id, "source": v.source, "touched": changed(before, g), "at": v.at.isoformat()},
         "created_at": d.created_at.isoformat(),
-        "updated_at": d.updated_at.isoformat(),
+        "updated_at": v.at.isoformat(),
     }
 
 
-# --- the public functions: these stay when storage moves to Postgres ---------------
+# --- the public functions ----------------------------------------------------------
 
 
-async def list_diagrams(user_id: uuid.UUID, *, text: str | None = None, limit: int | None = None) -> dict:
+async def list_diagrams(sessions: Sessions, user_id: uuid.UUID, *, text: str | None = None, limit: int | None = None) -> dict:
+    """Unarchived diagrams, the most recently changed first."""
     limit = limit or DEFAULT_LIMIT
     if not 1 <= limit <= MAX_LIMIT:
         raise DiagramError(f"limit must be 1 to {MAX_LIMIT}")
-    found = sorted(_mine(user_id).values(), key=lambda d: d.updated_at, reverse=True)
+    latest = (
+        select(func.max(DiagramVersion.id).label("id"))
+        .join(Diagram, Diagram.id == DiagramVersion.diagram_id)
+        .where(Diagram.user_id == user_id, Diagram.archived_at.is_(None))
+        .group_by(DiagramVersion.diagram_id)
+        .subquery()
+    )
+    query = (
+        select(Diagram, DiagramVersion)
+        .join(DiagramVersion, DiagramVersion.diagram_id == Diagram.id)
+        .where(DiagramVersion.id.in_(select(latest.c.id)))
+        .order_by(DiagramVersion.id.desc())
+        .limit(limit)
+    )
     if text and text.strip():
         t = text.strip().lower()
-        found = [d for d in found if t in d.title.lower() or t in d.notes.lower()]
+        query = query.where(
+            or_(
+                func.strpos(func.lower(DiagramVersion.graph["title"].astext), t) > 0,
+                func.strpos(func.lower(DiagramVersion.graph["notes"].astext), t) > 0,
+            )
+        )
+    async with sessions() as s:
+        rows = (await s.execute(query)).all()
     return {
         "diagrams": [
             {
                 "ref": format_ref(d.number),
-                "title": d.title,
-                "nodes": sum(1 for n in d.graph["nodes"] if n["kind"] != "group"),
-                "version": d.version,
-                "updated_at": d.updated_at.isoformat(),
+                "title": v.graph["title"],
+                "nodes": sum(1 for n in v.graph["nodes"] if n["kind"] != "group"),
+                "version": v.id,
+                "updated_at": v.at.isoformat(),
             }
-            for d in found[:limit]
+            for d, v in rows
         ]
     }
 
 
-async def read_diagram(user_id: uuid.UUID, ref: Any) -> dict:
-    return _view(_get(user_id, ref))
+async def read_diagram(sessions: Sessions, user_id: uuid.UUID, ref: Any) -> dict:
+    async with sessions() as s:
+        d = await _diagram(s, user_id, ref)
+        latest, before = await _latest(s, d.id)
+    return _view(d, latest, before)
 
 
 async def create_diagram(
+    sessions: Sessions,
     user_id: uuid.UUID,
     *,
     title: str,
@@ -467,35 +484,38 @@ async def create_diagram(
         raise DiagramError("A diagram needs a title.")
     if direction is not None and direction not in DIRECTIONS:
         raise DiagramError(f"direction must be one of {', '.join(DIRECTIONS)}")
-    graph = {"direction": direction or "right", "nodes": [], "edges": []}
-    ops: list[dict] = []
-    touched: set[str] = set()
+    graph = {"title": title.strip(), "notes": (notes or "").strip(), "direction": direction or "right", "nodes": [], "edges": []}
     if mermaid and mermaid.strip():
         parsed = parse_mermaid(mermaid)
         ops = _ops_from_graph(parsed)
         if ops:
             try:
-                graph, touched, _ = apply_ops(graph, ops)
+                graph, _, _ = apply_ops(graph, ops)
             except DiagramError as exc:
                 raise DiagramError(f"mermaid: {exc} (ops are counted groups first, then nodes, then edges)") from None
         # An explicit direction wins over the flowchart's.
         graph["direction"] = direction or parsed["direction"]
-    mine = _mine(user_id)
-    number = max(mine, default=0) + 1
-    d = _Diagram(number=number, title=title.strip(), notes=(notes or "").strip(), graph=graph)
-    mine[number] = d
-    _record(d, source, ops, touched)
-    return _view(d)
+    async with sessions() as s, s.begin():
+        d = Diagram(user_id=user_id)
+        s.add(d)
+        await s.flush()
+        v = DiagramVersion(diagram_id=d.id, source=source, ops=None, graph=graph)
+        s.add(v)
+        await s.flush()
+    return _view(d, v, None)
 
 
-async def edit_diagram(user_id: uuid.UUID, ref: Any, ops: list[dict], *, source: str) -> dict:
+async def edit_diagram(sessions: Sessions, user_id: uuid.UUID, ref: Any, ops: list[dict], *, source: str) -> dict:
     _check_source(source)
-    d = _get(user_id, ref)
-    graph, touched, meta = apply_ops(d.graph, ops)
-    d.graph = graph
-    if "title" in meta:
-        d.title = meta["title"].strip()
-    if "notes" in meta:
-        d.notes = meta["notes"].strip()
-    _record(d, source, ops, touched)
-    return _view(d)
+    async with sessions() as s, s.begin():
+        d = await _diagram(s, user_id, ref, lock=True)
+        latest, _ = await _latest(s, d.id)
+        graph, _, meta = apply_ops(latest.graph, ops)
+        if "title" in meta:
+            graph["title"] = meta["title"].strip()
+        if "notes" in meta:
+            graph["notes"] = meta["notes"].strip()
+        v = DiagramVersion(diagram_id=d.id, source=source, ops=ops, graph=graph)
+        s.add(v)
+        await s.flush()
+    return _view(d, v, latest.graph)

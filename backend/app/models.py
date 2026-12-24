@@ -498,3 +498,48 @@ class ApiToken(Base):
     last_used_at: Mapped[datetime | None]
     # Set by `revoke`; a revoked token is refused like an unknown one.
     revoked_at: Mapped[datetime | None]
+
+
+class Diagram(Base):
+    """A system design diagram, shown as D-<number>. See docs/specs/Diagrams.md §3.
+
+    Identity only: everything you edit (title, notes, nodes, edges) is in its
+    versions, and the latest version is the diagram. Never deleted: archived.
+    """
+
+    __tablename__ = "diagrams"
+    # Fill number and created_at on insert, so a new diagram can be shown at once.
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=text("gen_random_uuid()"))
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    # The 7 in D-7, numbered by Postgres across all users, like tasks.
+    number: Mapped[int] = mapped_column(Identity(always=True), unique=True)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id"))
+    archived_at: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class DiagramVersion(Base):
+    """One saved state of a diagram: the whole graph, as app/diagrams.py holds it.
+
+    Every create, edit and restore inserts one; nothing updates a row. Its id
+    is the version the page polls for.
+    """
+
+    __tablename__ = "diagram_versions"
+    __table_args__ = (
+        CheckConstraint("source IN ('mcp', 'web', 'agent', 'script')", name="source"),
+        # One diagram's history, in order; the latest is the diagram.
+        Index(None, "diagram_id", "id"),
+    )
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    diagram_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("diagrams.id", ondelete="CASCADE"))
+    source: Mapped[str]
+    # The batch as sent; null on a create or a restore, which aren't made by ops.
+    ops: Mapped[list | None] = mapped_column(JSONB)
+    # {"title", "notes", "direction", "nodes": [...], "edges": [...]}
+    graph: Mapped[dict] = mapped_column(JSONB)
+    at: Mapped[datetime] = mapped_column(server_default=func.now())

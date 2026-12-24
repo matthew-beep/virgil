@@ -2,7 +2,7 @@
 
 Dec 21, 2026 · @Matthew Herradura
 
-Status: built Dec 21, 2026, ahead of [Diagrams](../Diagrams.md) slice 3, on slice 0's in-memory diagrams. Checked once against the live model (§5).
+Status: built Dec 21, 2026, ahead of [Diagrams](../Diagrams.md) slice 3, on slice 0's in-memory diagrams; since slice 1 (Dec 23, 2026) they're in Postgres. Checked once against the live model (§5).
 Depends on: [Diagrams](../Diagrams.md) §5 (the four tools, reused as they are) and §6.1 (why writes are allowed), [Tasks Agent](Tasks%20Agent.md) §5 (the limits it copies), [Agent Loop](../Agent%20Loop.md) §3
 Related: `evals/diagram_ops/REPORT.md` (the test the instructions come from)
 
