@@ -171,7 +171,7 @@ Slice 4 depends on `components/graph/` from slice 1 only, so it can move earlier
 
 ## 11. Open questions
 
-1. **MCP writes** (§6.1): accept the exception for `create_diagram` and `edit_diagram`?
+1. ~~**MCP writes**~~: decided, see §6.1.
 2. **Pages**: once Pages exists, should its `diagram` view primitive (Pages §7) be a reference to a `diagrams` row, so one diagram can sit on a topic page? This spec assumes yes.
 3. **Freehand sketches**: wanted at all? If so, a separate drawing type stored as an Excalidraw scene, viewed and drawn by hand, with no AI editing beyond reading its text.
 4. **Links**: should a node be able to link to a task (`T-42`), a spec file, or another diagram, and open it on click?

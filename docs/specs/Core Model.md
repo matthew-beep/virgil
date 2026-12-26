@@ -2,7 +2,7 @@
 
 Dec 19, 2026 · @Matthew Herradura
 
-Status: draft for review. The shell (§5) and everything marked "new" isn't built. §8 has the defaults to confirm before slice 1.
+Status: draft for review. The shell (§5) and everything marked "new" isn't built. The §8 defaults were confirmed Dec 24, 2026.
 Related: [Tasks](Tasks.md), [Projects](Projects.md), [Diagrams](Diagrams.md), [Playground](Playground.md), [Pages](Pages.md), [Agent Loop](Agent%20Loop.md), [Coding Agent](agents/Coding%20Agent.md)
 Prototype: [From general chat to the stage](https://claude.ai/artifact/DAiEWEJuB2eHmHMdBD2zFR) (private to the owner; sample data)
 
@@ -85,8 +85,17 @@ message + what's on screen ─► orchestrator ─► agent ─► tools ─► 
 
 - **It starts on `/c/[id]`**, beside the existing chat. Keeping the chat mounted while you move between other pages comes later (§7).
 - **It holds tabs of refs and lists, never content.** Each renderer loads its own data, so a reload or an edit from Claude Code shows the current state.
-- **Tabs belong to the conversation.** Slice 1 remembers them in the browser, so it needs no migration.
-- **On a narrow screen** the stage covers the chat, with a way back.
+- **It's made of panes.** Each pane has its own tabs and its own active tab, stacked top to bottom in the column beside the chat, so a diagram can sit above a task list. The model is panes from the start; the first build shows one pane, and the split (a second pane, a draggable divider, "Open below", dragging tabs between panes) follows once the task renderer exists. Two panes at most for now.
+
+  ```ts
+  type Stage = { panes: { tabs: Target[]; active: number }[]; sizes: number[] };
+  // Target is { ref: "D-2" } or { list: "tasks", project?: string, status?: TaskStatus[] }
+  ```
+
+- **The URL names each pane's active tab**, top to bottom: `/c/abc?open=D-2&open=tasks:Virgil`. A link or a reload opens the same view. Changing tabs uses `router.replace`, so Back leaves the chat instead of stepping through tabs. The swap from `/c/new` to `/c/{id}` during the first reply keeps `?open=`. Closing the active tab moves `open` to the pane's next tab, or drops the pane.
+- **Tabs belong to the conversation.** The URL holds the active tabs; the rest of each pane's tabs and the split sizes are kept in the browser per conversation, so slice 1 needs no migration.
+- **Virgil opens things, you arrange them.** An `open` (§5.2) goes to the pane you last focused, or focuses the pane that already has it. Virgil never splits the stage or moves tabs. A split is a working view for this chat; one you rebuild often is a page waiting to be made (§2).
+- **On a narrow screen** the stage covers the chat, with a way back, and shows one pane at a time.
 
 ### 5.2 Opening something: `ui_action`
 
@@ -106,7 +115,7 @@ Adding a field to the decision form can make the local model route worse. Run `a
 
 ### 5.3 What's on screen
 
-Each message carries the active tab, for example `"on_stage": { "ref": "W-12" }`.
+Each message carries the active tab of the pane you last focused, and only that one, for example `"on_stage": { "ref": "W-12" }`. With two panes open, "this" means that tab, never everything on screen.
 
 - The backend checks that the object exists and belongs to the user, then adds one line to the prompt: the ref, type and title.
 - The line goes near the end of the prompt, so the model server can still reuse its cached prefix.
@@ -153,11 +162,11 @@ Slice 1 needs no new tables, because tasks already has every part except a stand
 
 This moves the chat widget and `ui_action` out of Pages Slice 3 and puts them first.
 
-## 8. Defaults to confirm
+## 8. Defaults
 
-Slice 1 depends on 1–3.
+All six confirmed as written, Dec 24, 2026. Slice 1 depends on 1–3.
 
-| # | Question | Default |
+| # | Question | Decision |
 |---|---|---|
 | 1 | Does Virgil open things without being asked? | No. It can offer a button |
 | 2 | Are tabs kept per conversation? | Yes |
@@ -169,4 +178,4 @@ Slice 1 depends on 1–3.
 Open, and not blocking:
 
 - **Is the project screen a page with a fixed layout?** [Projects](Projects.md) §4 sketches a screen of a project's chats, tasks and linked pages. It could reuse the same renderers and live lists.
-- **May Claude Code write diagrams and workspaces over MCP?** One answer should cover both ([Diagrams](Diagrams.md) §6.1).
+- **May Claude Code write workspaces over MCP?** Decided yes for diagrams ([Diagrams](Diagrams.md) §6.1: own objects only, every change undoable, token required). Workspaces should get the same answer on the same grounds when Workspaces.md is written.
