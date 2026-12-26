@@ -122,17 +122,17 @@
   --blur-card: blur(10px) saturate(130%);
 
   /* Radii */
-  --r-container: 26px;
-  --r-side: 22px;
-  --r-card: 18px;
-  --r-well: 12px;
+  --r-container: 16px;
+  --r-side: 14px;
+  --r-card: 12px;
+  --r-well: 10px;
   --r-key: 10px;
   --r-pill: 999px;
   --r-status: 6px;
 
-  /* Layout */
-  --frame: 20px;
-  --column-gap: 16px;
+  /* Layout. Tight: panels float, but the space between them is kept small. */
+  --frame: 8px;
+  --column-gap: 8px;
   --sidebar-w: 248px;
   --sidebar-rail-w: 64px; /* collapsed */
   --reading-w: 720px;

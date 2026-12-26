@@ -515,7 +515,7 @@
    Same element, so the iframe keeps its state across expand/collapse. */
 .pg-stage.expanded {
   position: fixed;
-  inset: 24px;
+  inset: var(--frame);
   z-index: 50;
   height: auto;
 }

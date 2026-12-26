@@ -154,10 +154,10 @@ Every token in `frontend/app/tokens.css`, by group, with what it's for. Colors a
 
 | Token | Value | Use |
 |---|---|---|
-| `--r-container` | 26px | Main container |
-| `--r-side` | 22px | Sidebar |
-| `--r-card` | 18px | Cards |
-| `--r-well` | 12px | Wells, inputs |
+| `--r-container` | 16px | Main container |
+| `--r-side` | 14px | Sidebar, the chat, the stage, side panels |
+| `--r-card` | 12px | Cards |
+| `--r-well` | 10px | Wells, inputs |
 | `--r-key` | 10px | Keys |
 | `--r-status` | 6px | Small tags: `.pill`, `.chip` |
 | `--r-pill` | 999px | Fully rounded ends |
@@ -166,11 +166,13 @@ Every token in `frontend/app/tokens.css`, by group, with what it's for. Colors a
 
 | Token | Value | Use |
 |---|---|---|
-| `--frame` | 20px | Padding between the window edge and the app |
-| `--column-gap` | 16px | Gap between sidebar and content |
+| `--frame` | 8px | Padding between the window edge and the app; also where side panels and the expanded Playground stand off the edge |
+| `--column-gap` | 8px | Gap between sidebar and content, and between panels and cards side by side |
 | `--sidebar-w` | 248px | Sidebar, open |
 | `--sidebar-rail-w` | 64px | Sidebar, collapsed to the icon rail |
 | `--reading-w` | 720px | Max width of the chat and other reading columns |
+
+The layout is **tight**: panels still float on the art, but the space between them is kept small so it goes to content (December 2026; it was a 20px frame, 16px gaps and 22px screen padding). A screen (`.stage`) pads its content 12×14px with a 12px gap; scrolling screens leave 20px at the foot. Under 760px the frame is 6px and a screen pads 10px.
 
 ### Motion
 

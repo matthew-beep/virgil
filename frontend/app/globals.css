@@ -99,8 +99,8 @@ label:has(input:focus-visible) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 22px;
+  gap: 12px;
+  padding: 12px 14px;
   overflow: hidden;
   border-radius: var(--r-container);
   background: none;
@@ -129,7 +129,7 @@ label:has(input:focus-visible) {
 
 .stage.scrolls {
   overflow: hidden auto;
-  padding-bottom: 40px;
+  padding-bottom: 20px;
 }
 
 .card {
@@ -148,7 +148,7 @@ label:has(input:focus-visible) {
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  padding: 6px 4px 0;
+  padding: 2px 4px 0;
 }
 
 .screen-head-text {
@@ -317,7 +317,7 @@ label:has(input:focus-visible) {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 14px 10px 12px;
+  padding: 10px;
   overflow: hidden;
   border-radius: var(--r-side);
   background: var(--side-glass);
@@ -730,11 +730,11 @@ label:has(input:focus-visible) {
 /* The sidebar goes first on narrow screens. */
 @media (max-width: 760px) {
   .shell {
-    padding: 12px;
+    padding: 6px;
   }
 
   .stage {
-    padding: 14px;
+    padding: 10px;
   }
 
   .sidebar {
@@ -750,7 +750,7 @@ label:has(input:focus-visible) {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 15px 18px 13px;
+  padding: 12px 16px 11px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1848,6 +1848,11 @@ a.issue-quiet:hover {
 
 .btn.logs-back {
   align-self: flex-start;
+}
+
+/* .pill's 60% cap is for pills in a row of text; in a header it clipped "Live" to "Li". */
+.screen-head-side .pill {
+  max-width: none;
 }
 
 .logs-marked {
