@@ -4,6 +4,9 @@
 // holds it; this polls, lays it out with ELK when the version changes, and
 // makes what the latest outside change touched glow in Virgil's blue. Dragging
 // a node pins it on this page only: nothing here writes yet.
+//
+// `embedded` is the same view as a stage tab beside the chat (Core Model §5.1):
+// the tab names it, so it drops the page header for one quiet line.
 
 import {
   Background,
@@ -15,7 +18,7 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/base.css";
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -35,7 +38,7 @@ import "./Diagrams.css";
 
 const GLOW_MS = 8000;
 
-export default function DiagramView({ diagramRef }: { diagramRef: string }) {
+export default function DiagramView({ diagramRef, embedded = false }: { diagramRef: string; embedded?: boolean }) {
   const query = useDiagram(diagramRef);
   const data = query.data;
 
@@ -115,12 +118,10 @@ export default function DiagramView({ diagramRef }: { diagramRef: string }) {
   if (query.isError) {
     const missing = query.error instanceof ApiError && query.error.status === 404;
     return (
-      <div className="stage diagram-page">
-        <ScreenHeader title={diagramRef} />
+      <div className={embedded ? "diagram-embedded" : "stage diagram-page"}>
+        {!embedded && <ScreenHeader title={diagramRef} />}
         <p className="diagrams-note diagrams-error">
-          {missing
-            ? "No such diagram. Diagrams live in memory for now, so a backend restart clears them."
-            : "Couldn’t load this diagram."}{" "}
+          {missing ? `There’s no diagram ${diagramRef}.` : "Couldn’t load this diagram."}{" "}
           <Link href="/diagrams">All diagrams</Link>
         </p>
       </div>
@@ -132,27 +133,44 @@ export default function DiagramView({ diagramRef }: { diagramRef: string }) {
   const links = selected ? (data?.edges ?? []).filter((e) => e.from === selected.key || e.to === selected.key) : [];
   const panelOpen = selected !== null || showText;
 
+  const mermaidToggle = (
+    <Button size="sm" variant={showText ? "primary" : "ghost"} onClick={() => setShowText((s) => !s)}>
+      Mermaid
+    </Button>
+  );
+
   return (
-    <div className="stage diagram-page">
-      <ScreenHeader
-        eyebrow={
-          <Link href="/diagrams" className="diagram-back">
-            <ArrowLeft size={13} strokeWidth={1.8} aria-hidden="true" /> Diagrams
+    <div className={embedded ? "diagram-embedded" : "stage diagram-page"}>
+      {embedded ? (
+        <div className="diagram-embedded-bar">
+          <p className="diagram-meta">
+            {data ? `version ${data.version}` : "Loading…"}
+            {data?.last_change && ` · last change by ${data.last_change.source}, ${formatWhen(data.last_change.at)}`}
+          </p>
+          {mermaidToggle}
+          <Link href={`/diagrams/${diagramRef}`} className="diagram-back" aria-label="Open the full page">
+            <ArrowUpRight size={14} strokeWidth={1.8} aria-hidden="true" />
           </Link>
-        }
-        title={data ? `${data.title}` : diagramRef}
-        subtitle={data?.notes || undefined}
-        actions={
-          <Button size="sm" variant={showText ? "primary" : "ghost"} onClick={() => setShowText((s) => !s)}>
-            Mermaid
-          </Button>
-        }
-      />
-      {data && (
-        <p className="diagram-meta">
-          {data.ref} · version {data.version}
-          {data.last_change && ` · last change by ${data.last_change.source}, ${formatWhen(data.last_change.at)}`}
-        </p>
+        </div>
+      ) : (
+        <>
+          <ScreenHeader
+            eyebrow={
+              <Link href="/diagrams" className="diagram-back">
+                <ArrowLeft size={13} strokeWidth={1.8} aria-hidden="true" /> Diagrams
+              </Link>
+            }
+            title={data ? `${data.title}` : diagramRef}
+            subtitle={data?.notes || undefined}
+            actions={mermaidToggle}
+          />
+          {data && (
+            <p className="diagram-meta">
+              {data.ref} · version {data.version}
+              {data.last_change && ` · last change by ${data.last_change.source}, ${formatWhen(data.last_change.at)}`}
+            </p>
+          )}
+        </>
       )}
       {layoutError && <p className="diagrams-note diagrams-error">{layoutError}</p>}
 

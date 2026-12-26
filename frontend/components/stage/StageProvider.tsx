@@ -1,0 +1,315 @@
+"use client";
+
+// The stage's state for the open conversation (docs/specs/Core Model.md §5.1).
+//
+// Where it lives: the URL names each pane's active tab (?open=D-2), so a link
+// or a reload opens the same view; the rest of each pane's tabs and the split
+// sizes are kept in localStorage per conversation. The blank chat (/c/new) has
+// no id to key them by, so it keeps them in memory until its first reply gives
+// it one (adopt).
+//
+// Changing tabs replaces the URL rather than pushing it, so Back leaves the
+// chat instead of stepping through tabs. It uses history.replaceState, which
+// Next syncs into useSearchParams without asking the server for the page.
+
+import { usePathname, useSearchParams } from "next/navigation";
+import { createContext, use, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+
+import { useActiveConversationId } from "@/hooks/useActiveConversationId";
+
+import { formatTarget, parseTarget, sameTarget, type Target } from "./targets";
+
+// One pane until the split (T-111); the state is panes from the start.
+export const MAX_PANES = 1;
+
+export type Pane = { tabs: Target[]; active: number };
+export type StageState = { panes: Pane[]; sizes: number[] };
+
+type Stage = {
+  stage: StageState;
+  // The pane an open lands in: the one last clicked.
+  focused: number;
+  open: (target: Target) => void;
+  select: (pane: number, tab: number) => void;
+  close: (pane: number, tab: number) => void;
+  focus: (pane: number) => void;
+  // On a narrow screen the stage covers the chat; this is which is in front.
+  front: "chat" | "stage";
+  setFront: (front: "chat" | "stage") => void;
+  // The blank chat just got its id: its tabs move to that id's storage.
+  adopt: (id: string) => void;
+};
+
+const StageContext = createContext<Stage | null>(null);
+
+export function useStage(): Stage {
+  const stage = use(StageContext);
+  if (!stage) throw new Error("useStage outside StageProvider");
+  return stage;
+}
+
+export default function StageProvider({ children }: { children: React.ReactNode }) {
+  const id = useActiveConversationId() ?? "new";
+  const pathname = usePathname();
+  const search = useSearchParams();
+
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => read(id),
+    () => null,
+  );
+  // False for the first render after a page load, which uses the server's
+  // snapshot (nothing stored). The effects below wait for the real one, or a
+  // ?open= link would save its tab over the tabs already kept.
+  const hydrated = useSyncExternalStore(
+    noop,
+    () => true,
+    () => false,
+  );
+  const stored = useMemo(() => decode(raw), [raw]);
+  const opens = useMemo(
+    () =>
+      search
+        .getAll("open")
+        .map(parseTarget)
+        .filter((t): t is Target => t !== null)
+        .slice(0, MAX_PANES),
+    [search],
+  );
+  // A change is saved at once but reaches useSearchParams a moment later. Until
+  // it does, the stage as committed stands: otherwise the old ?open= would add
+  // back the tab just closed.
+  const [pending, setPending] = useState<{ id: string; search: string; stage: StageState } | null>(null);
+  const waiting = pending !== null && pending.id === id && pending.search === search.toString();
+  const stage = useMemo(
+    () => (waiting ? pending.stage : reconcile(stored, opens)),
+    [waiting, pending, stored, opens],
+  );
+  useEffect(() => {
+    if (pending && !waiting) setPending(null);
+  }, [pending, waiting]);
+
+  const [focusedRaw, setFocused] = useState(0);
+  const focused = Math.min(focusedRaw, Math.max(stage.panes.length - 1, 0));
+  const [front, setFront] = useState<"chat" | "stage">("stage");
+
+  // The URL as it should be for a stage: every other parameter kept.
+  const urlFor = useCallback(
+    (s: StageState) => {
+      const params = new URLSearchParams(search);
+      params.delete("open");
+      for (const p of s.panes) params.append("open", formatTarget(p.tabs[p.active]));
+      const q = params.toString();
+      return q ? `${pathname}?${q}` : pathname;
+    },
+    [pathname, search],
+  );
+
+  // Keep storage in step with what's shown: a pasted link adds its tabs.
+  const encoded = encode(stage);
+  useEffect(() => {
+    if (hydrated && !waiting && encoded !== (raw ?? encode(EMPTY))) write(id, encoded);
+  }, [hydrated, waiting, id, encoded, raw]);
+
+  // A conversation opened without ?open= (from the sidebar, say) comes back the
+  // way it was left.
+  const restore = hydrated && !waiting && opens.length === 0 && stage.panes.length > 0;
+  useEffect(() => {
+    if (restore) window.history.replaceState(null, "", urlFor(stage));
+  }, [restore, urlFor, stage]);
+
+  const commit = useCallback(
+    (s: StageState) => {
+      write(id, encode(s));
+      const url = urlFor(s);
+      // Closing a tab that wasn't showing leaves the URL as it is: nothing to wait for.
+      if (url === urlFor(stage)) return;
+      setPending({ id, search: search.toString(), stage: s });
+      window.history.replaceState(null, "", url);
+    },
+    [id, urlFor, stage, search],
+  );
+
+  const open = useCallback(
+    (target: Target) => {
+      setFront("stage");
+      // Already open somewhere: that pane takes focus.
+      for (const [i, p] of stage.panes.entries()) {
+        const at = p.tabs.findIndex((t) => sameTarget(t, target));
+        if (at >= 0) {
+          setFocused(i);
+          commit(withPane(stage, i, { tabs: p.tabs, active: at }));
+          return;
+        }
+      }
+      if (stage.panes.length === 0) {
+        setFocused(0);
+        commit({ panes: [{ tabs: [target], active: 0 }], sizes: [100] });
+        return;
+      }
+      const p = stage.panes[focused];
+      commit(
+        withPane(stage, focused, {
+          tabs: [...p.tabs, target],
+          active: p.tabs.length,
+        }),
+      );
+    },
+    [stage, focused, commit],
+  );
+
+  const select = useCallback(
+    (pane: number, tab: number) => {
+      setFocused(pane);
+      commit(withPane(stage, pane, { tabs: stage.panes[pane].tabs, active: tab }));
+    },
+    [stage, commit],
+  );
+
+  // Closing the active tab moves to its neighbour; closing a pane's last tab
+  // drops the pane.
+  const close = useCallback(
+    (pane: number, tab: number) => {
+      const p = stage.panes[pane];
+      const tabs = p.tabs.filter((_, i) => i !== tab);
+      if (tabs.length === 0) {
+        const panes = stage.panes.filter((_, i) => i !== pane);
+        commit({ panes, sizes: even(panes.length) });
+        return;
+      }
+      const active = tab < p.active || p.active >= tabs.length ? Math.max(p.active - 1, 0) : p.active;
+      commit(withPane(stage, pane, { tabs, active }));
+    },
+    [stage, commit],
+  );
+
+  const adopt = useCallback((newId: string) => {
+    const held = memory.get("new");
+    memory.delete("new");
+    if (held && !read(newId)) write(newId, held);
+  }, []);
+
+  const value = useMemo<Stage>(
+    () => ({
+      stage,
+      focused,
+      open,
+      select,
+      close,
+      focus: setFocused,
+      front,
+      setFront,
+      adopt,
+    }),
+    [stage, focused, open, select, close, front, adopt],
+  );
+  return <StageContext value={value}>{children}</StageContext>;
+}
+
+const EMPTY: StageState = { panes: [], sizes: [] };
+
+function even(n: number): number[] {
+  return Array.from({ length: n }, () => 100 / n);
+}
+
+function withPane(s: StageState, i: number, pane: Pane): StageState {
+  return { ...s, panes: s.panes.map((p, j) => (j === i ? pane : p)) };
+}
+
+// The URL wins: each ?open= is its pane's active tab, added to the pane's tabs
+// if it isn't there yet. Without any, the stored stage stands.
+function reconcile(stored: StageState, opens: Target[]): StageState {
+  if (opens.length === 0) return stored;
+  const panes = opens.map((target, i) => {
+    const p = stored.panes[i] ?? { tabs: [], active: 0 };
+    const at = p.tabs.findIndex((t) => sameTarget(t, target));
+    return at >= 0 ? { tabs: p.tabs, active: at } : { tabs: [...p.tabs, target], active: p.tabs.length };
+  });
+  return {
+    panes,
+    sizes: stored.sizes.length === panes.length ? stored.sizes : even(panes.length),
+  };
+}
+
+// ---- storage ----
+
+// Stored as strings of formatted targets, so a bad entry is dropped on read.
+type Stored = { panes: { tabs: string[]; active: number }[]; sizes: number[] };
+
+function encode(s: StageState): string {
+  const out: Stored = {
+    panes: s.panes.map((p) => ({
+      tabs: p.tabs.map(formatTarget),
+      active: p.active,
+    })),
+    sizes: s.sizes,
+  };
+  return JSON.stringify(out);
+}
+
+function decode(raw: string | null): StageState {
+  if (!raw) return EMPTY;
+  try {
+    const s = JSON.parse(raw) as Stored;
+    const panes = s.panes
+      .map((p) => {
+        const tabs = p.tabs.map(parseTarget).filter((t): t is Target => t !== null);
+        return {
+          tabs,
+          active: Math.min(Math.max(p.active | 0, 0), tabs.length - 1),
+        };
+      })
+      .filter((p) => p.tabs.length > 0)
+      .slice(0, MAX_PANES);
+    return {
+      panes,
+      sizes: s.sizes?.length === panes.length ? s.sizes : even(panes.length),
+    };
+  } catch {
+    return EMPTY;
+  }
+}
+
+const KEY = "virgil.stage.";
+const memory = new Map<string, string>();
+const listeners = new Set<() => void>();
+
+function read(id: string): string | null {
+  if (id === "new") return memory.get("new") ?? null;
+  try {
+    return localStorage.getItem(KEY + id);
+  } catch {
+    return memory.get(id) ?? null;
+  }
+}
+
+function write(id: string, value: string) {
+  const empty = value === encode(EMPTY);
+  if (id === "new") {
+    if (empty) memory.delete("new");
+    else memory.set("new", value);
+  } else {
+    try {
+      if (empty) localStorage.removeItem(KEY + id);
+      else localStorage.setItem(KEY + id, value);
+    } catch {
+      memory.set(id, value);
+    }
+  }
+  for (const l of listeners) l();
+}
+
+function noop() {
+  return () => {};
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  // Another browser tab changed it.
+  const onStorage = (e: StorageEvent) => e.key?.startsWith(KEY) && listener();
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}

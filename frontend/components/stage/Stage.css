@@ -1,0 +1,195 @@
+/* The chat and the stage beside it (app/c/layout.tsx, Stage.tsx). */
+
+.stage.workspace {
+  flex-direction: row;
+  gap: var(--column-gap);
+}
+
+.chat-col {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* With the stage open the chat narrows to a reading column. */
+.workspace.has-stage .chat-col {
+  flex: 0 0 min(500px, 40%);
+}
+
+.stage-card {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--r-side);
+}
+
+.stage-pane {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.stage-pane + .stage-pane {
+  border-top: 1px solid var(--line);
+}
+
+.stage-tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.stage-tab-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.stage-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  border: 1px solid transparent;
+  border-radius: var(--r-key);
+  color: var(--muted);
+  transition:
+    background var(--t-hover) var(--ease),
+    color var(--t-hover) var(--ease);
+}
+
+.stage-tab:hover {
+  background: var(--wash-soft);
+  color: var(--ink-soft);
+}
+
+.stage-tab.active {
+  border-color: var(--line-strong);
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.stage-tab-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  max-width: 260px;
+  height: 100%;
+  padding: 0 4px 0 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 500 var(--text-sm) / 1 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.stage-tab-ref {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.stage-tab-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-tab-close,
+.stage-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 5px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.stage-tab-close:hover,
+.stage-back:hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.stage-back {
+  display: none;
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+.stage-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.stage-note {
+  margin: 0;
+  padding: var(--space-4);
+  font-size: var(--text-ui);
+  color: var(--muted);
+}
+
+/* A ref in a reply that the stage can show (app/c/refChips.ts). */
+.ref-chip {
+  display: inline;
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--wash-soft);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  cursor: pointer;
+  transition: background var(--t-hover) var(--ease);
+}
+
+.ref-chip:hover {
+  background: var(--wash);
+}
+
+/* Back to the stage from the chat, on a narrow screen. */
+.stage-return {
+  display: none;
+}
+
+/* Narrow: the stage covers the chat, with a way back to each. */
+@media (max-width: 760px) {
+  .workspace.has-stage .chat-col {
+    flex: 1 1 0;
+  }
+
+  .workspace.has-stage[data-front="stage"] .chat-col,
+  .workspace.has-stage[data-front="chat"] .stage-card {
+    display: none;
+  }
+
+  .workspace.has-stage .stage-back {
+    display: inline-flex;
+  }
+
+  .workspace.has-stage[data-front="chat"] .stage-return {
+    display: inline-flex;
+  }
+}

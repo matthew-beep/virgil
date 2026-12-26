@@ -10,12 +10,15 @@ import { queryKeys } from "./queryKeys";
 // Diagrams change from outside the page (Claude Code over MCP), so both poll
 // (docs/specs/Diagrams.md §8: polling first, the event stream later).
 
-export function useDiagrams() {
+// `poll: false` for a quiet check (which refs exist, for chips in the chat):
+// it loads once and refreshes when something invalidates it. Where any caller
+// polls, the query polls.
+export function useDiagrams({ poll = true }: { poll?: boolean } = {}) {
   const api = useApi();
   return useQuery({
     queryKey: queryKeys.diagrams,
     queryFn: ({ signal }) => listDiagrams(api, signal),
-    refetchInterval: 4000,
+    refetchInterval: poll ? 4000 : false,
   });
 }
 

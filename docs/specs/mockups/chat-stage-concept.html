@@ -1,0 +1,2996 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Virgil — Chat &amp; Living Stage (Concept)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    @font-face {
+      font-family: "GeistLocal";
+      src: url("../../../frontend/node_modules/next/dist/esm/next-devtools/server/font/geist-latin.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+    }
+
+    @font-face {
+      font-family: "GeistMonoLocal";
+      src: url("../../../frontend/node_modules/next/dist/esm/next-devtools/server/font/geist-mono-latin.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+    }
+
+    /* =====================================================================
+       1. PAPER & KEY TOKENS (canonical values from frontend/app/tokens.css)
+       ===================================================================== */
+    :root {
+      color-scheme: dark;
+
+      /* Text */
+      --ground: #141311;
+      --ink: #EEEAE2;
+      --ink-soft: #E0DBD0;
+      --body: #D6D1C6;
+      --muted: #A29D92;
+      --placeholder: #8A857B;
+      --off: #6E6A62;
+
+      /* Glass and keys */
+      --card-fill: 0.8;
+      --sidebar-fill: 0.7;
+      --card-glass: rgb(30 28 25 / var(--card-fill));
+      --side-glass: rgb(24 22 20 / var(--sidebar-fill));
+      --raised-key: #2E2C28;
+      --bubble: #2A2824;
+      --on-primary: #1C1B19;
+      --avatar: #5A4E3A;
+      --avatar-ring: #1E1C1A;
+
+      /* Wash and lines */
+      --wash: rgba(255, 255, 255, 0.065);
+      --wash-soft: rgba(255, 255, 255, 0.038);
+      --line: rgba(255, 255, 255, 0.07);
+      --line-strong: rgba(255, 255, 255, 0.09);
+      --track: rgba(255, 255, 255, 0.075);
+      --rule: rgba(255, 255, 255, 0.165);
+      --dot-idle: rgba(255, 255, 255, 0.2);
+      --highlight: rgba(255, 255, 255, 0.07);
+      --scrollbar: rgba(255, 255, 255, 0.135);
+      --surface-inset: rgba(0, 0, 0, 0.24);
+
+      /* Blue means Virgil: suggestions, fresh changes, offers, unreviewed ripples ONLY */
+      --virgil: #8FA8FF;
+      --virgil-text: #B8C6FF;
+      --virgil-fill: rgba(143, 168, 255, 0.1);
+      --virgil-line: rgba(143, 168, 255, 0.26);
+
+      /* Status */
+      --done: #5BC48A;
+      --done-wash: rgba(91, 196, 138, 0.12);
+      --attention: #F07A6E;
+      --attention-wash: rgba(240, 122, 110, 0.12);
+      --slow: #E0B566;
+      --slow-wash: rgba(224, 181, 102, 0.12);
+
+      /* Project dots (warm/natural, intentionally excludes Virgil blue) */
+      --proj-virgil: #D9A45B;
+      --proj-homelab: #6FA888;
+      --proj-personal: #C4847A;
+
+      /* Shadows */
+      --shadow-side: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.5), 0 20px 44px -14px rgba(0, 0, 0, 0.75);
+      --shadow-card: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 24px -18px rgba(0, 0, 0, 0.75);
+      --shadow-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.5);
+      --shadow-nav-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.42), 0 8px 18px -12px rgba(0, 0, 0, 0.75);
+      --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 0 rgba(0, 0, 0, 0.5), 0 8px 18px -8px rgba(0, 0, 0, 0.6);
+      --shadow-float: 0 0 0 1px var(--line), 0 18px 40px -16px rgba(0, 0, 0, 0.75);
+      --sink: inset 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+
+      /* Type */
+      --font-serif: "Newsreader", Georgia, serif;
+      --font-ui: "Geist", "GeistLocal", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "GeistMonoLocal", ui-monospace, Menlo, monospace;
+
+      /* Blur */
+      --blur-side: blur(14px) saturate(120%);
+      --blur-card: blur(10px) saturate(130%);
+
+      /* Radii */
+      --r-side: 22px;
+      --r-card: 18px;
+      --r-well: 12px;
+      --r-key: 10px;
+      --r-status: 6px;
+      --r-pill: 999px;
+
+      /* Layout */
+      --frame: 20px;
+      --column-gap: 16px;
+      --sidebar-w: 248px;
+      --sidebar-rail-w: 64px;
+      --reading-w: 720px;
+
+      /* Motion */
+      --ease: cubic-bezier(0.32, 0.72, 0, 1);
+      --t-press: 140ms;
+      --t-hover: 220ms;
+      --t-menu: 300ms;
+      --t-nav-key: 460ms;
+      --t-panel: 480ms;
+
+      --art-opacity: 0.7;
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+
+      --ground: #E8E5DD;
+      --ink: #1C1B19;
+      --ink-soft: #2A2825;
+      --body: #3E3B35;
+      --muted: #55524B;
+      --placeholder: #6B675E;
+      --off: #A39C8D;
+
+      --card-fill: 0.84;
+      --sidebar-fill: 0.8;
+      --card-glass: rgb(248 246 241 / var(--card-fill));
+      --side-glass: rgb(248 246 241 / var(--sidebar-fill));
+      --raised-key: #FAF8F4;
+      --bubble: #E6E2D9;
+      --on-primary: #F8F6F1;
+      --avatar: #D9CBB0;
+      --avatar-ring: #F8F6F1;
+
+      --wash: rgba(40, 32, 20, 0.088);
+      --wash-soft: rgba(40, 32, 20, 0.051);
+      --line: rgba(40, 32, 20, 0.1);
+      --line-strong: rgba(40, 32, 20, 0.14);
+      --track: rgba(40, 32, 20, 0.101);
+      --rule: rgba(40, 32, 20, 0.223);
+      --dot-idle: rgba(40, 32, 20, 0.27);
+      --highlight: #FFFFFF;
+      --scrollbar: rgba(40, 32, 20, 0.182);
+      --surface-inset: rgba(40, 32, 20, 0.06);
+
+      --virgil: #3557C9;
+      --virgil-text: #2C47A8;
+      --virgil-fill: rgba(53, 87, 201, 0.095);
+      --virgil-line: rgba(53, 87, 201, 0.26);
+
+      --done: #3F7A45;
+      --done-wash: rgba(63, 122, 69, 0.12);
+      --attention: #9E3626;
+      --attention-wash: rgba(158, 54, 38, 0.12);
+      --slow: #8A5A0E;
+      --slow-wash: rgba(138, 90, 14, 0.12);
+
+      --proj-virgil: #9E6B1D;
+      --proj-homelab: #397553;
+      --proj-personal: #9C5347;
+
+      --shadow-side: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.2), 0 20px 44px -14px rgba(40, 32, 20, 0.3);
+      --shadow-card: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.12), 0 10px 24px -18px rgba(40, 32, 20, 0.3);
+      --shadow-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.2);
+      --shadow-nav-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.17), 0 8px 18px -12px rgba(40, 32, 20, 0.3);
+      --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 rgba(40, 32, 20, 0.2), 0 8px 18px -8px rgba(40, 32, 20, 0.24);
+      --shadow-float: 0 0 0 1px var(--line), 0 18px 40px -16px rgba(40, 32, 20, 0.3);
+      --sink: inset 0 2px 5px rgba(40, 32, 20, 0.16), inset 0 -1px 0 rgba(255, 255, 255, 0.9);
+
+      --art-opacity: 0.3;
+    }
+
+    /* =====================================================================
+       2. BASE & AMBIENT ART LAYER
+       ===================================================================== */
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: var(--ground);
+      color: var(--body);
+      font: 400 14px/1.5 var(--font-ui);
+      -webkit-font-smoothing: antialiased;
+      transition: background 300ms var(--ease), color 300ms var(--ease);
+    }
+
+    button,
+    input,
+    textarea,
+    select {
+      font: inherit;
+      color: inherit;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+
+    .art-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-color: var(--ground);
+      background-image: url("../../../frontend/public/background/forest-poster.jpg");
+      background-position: center;
+      background-size: cover;
+      opacity: var(--art-opacity);
+      transition: opacity 500ms var(--ease), background-image 500ms var(--ease);
+    }
+
+    .art-layer::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(65% 55% at 18% 20%, rgba(143, 168, 255, 0.08), transparent 70%),
+        radial-gradient(50% 60% at 85% 80%, rgba(217, 164, 91, 0.06), transparent 70%);
+    }
+
+    /* =====================================================================
+       3. CONCEPT CONTROLS BAR (prototype harness, sits above app frame)
+       ===================================================================== */
+    .concept-bar {
+      position: relative;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      height: 44px;
+      padding: 0 var(--frame);
+      background: var(--side-glass);
+      backdrop-filter: var(--blur-side);
+      border-bottom: 1px solid var(--line);
+      font-size: 12px;
+    }
+
+    .concept-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .concept-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .scenario-pills {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px;
+      border-radius: var(--r-key);
+      background: var(--wash-soft);
+      border: 1px solid var(--line);
+      overflow-x: auto;
+    }
+
+    .scenario-btn {
+      padding: 4px 10px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all var(--t-hover) var(--ease);
+    }
+
+    .scenario-btn:hover {
+      color: var(--ink);
+      background: var(--wash-soft);
+    }
+
+    .scenario-btn.active {
+      background: var(--raised-key);
+      color: var(--ink);
+      box-shadow: var(--shadow-key);
+    }
+
+    .concept-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .harness-select,
+    .harness-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--line-strong);
+      background: var(--wash-soft);
+      color: var(--ink-soft);
+      font-size: 12px;
+      cursor: pointer;
+      transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease);
+    }
+
+    .harness-btn:hover,
+    .harness-select:hover {
+      background: var(--wash);
+      color: var(--ink);
+    }
+
+    /* =====================================================================
+       4. APP SHELL (Sidebar + Bare Chat/Stage Area)
+       ===================================================================== */
+    .app-frame {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      gap: var(--column-gap);
+      height: calc(100vh - 44px);
+      padding: var(--frame);
+    }
+
+    /* ----- SIDEBAR (Paper & Key: side glass + ONE raised sliding key) ----- */
+    .sidebar {
+      flex: none;
+      width: var(--sidebar-w);
+      display: flex;
+      flex-direction: column;
+      padding: 14px 10px 12px;
+      border-radius: var(--r-side);
+      background: var(--side-glass);
+      backdrop-filter: var(--blur-side);
+      box-shadow: var(--shadow-side);
+      overflow: hidden;
+      transition: width var(--t-panel) var(--ease);
+    }
+
+    .sidebar.collapsed {
+      width: var(--sidebar-rail-w);
+    }
+
+    .sb-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 10px 12px;
+      min-height: 40px;
+    }
+
+    .sidebar.collapsed .sb-head {
+      justify-content: center;
+      padding: 4px 0 12px;
+    }
+
+    .wordmark {
+      font-family: var(--font-serif);
+      font-size: 21px;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      transition: opacity 220ms var(--ease), width 220ms var(--ease);
+    }
+
+    .sidebar.collapsed .wordmark {
+      opacity: 0;
+      width: 0;
+      pointer-events: none;
+    }
+
+    .sb-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease);
+    }
+
+    .sb-toggle:hover {
+      background: var(--wash-soft);
+      color: var(--ink);
+    }
+
+    .sb-icon {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+
+    .sb-rail {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* THE ONE RAISED THING IN THE CHROME */
+    .sb-key {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 36px;
+      border-radius: 12px;
+      background: var(--raised-key);
+      box-shadow: var(--shadow-nav-key);
+      pointer-events: none;
+      z-index: 0;
+      transition: transform var(--t-nav-key) var(--ease), height var(--t-nav-key) var(--ease), opacity 200ms var(--ease);
+    }
+
+    .sb-nav {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .sb-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      height: 36px;
+      padding: 0 11px;
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      transition: color var(--t-hover) var(--ease), background var(--t-hover) var(--ease);
+    }
+
+    .sidebar.collapsed .sb-item {
+      justify-content: center;
+      padding: 0;
+    }
+
+    .sb-item:hover:not([aria-current="page"]) {
+      background: var(--wash-soft);
+      color: var(--ink-soft);
+    }
+
+    .sb-item[aria-current="page"] {
+      color: var(--ink);
+    }
+
+    .sidebar.collapsed .sb-label,
+    .sidebar.collapsed .sb-convs,
+    .sidebar.collapsed .acct-meta {
+      opacity: 0;
+      pointer-events: none;
+      width: 0;
+      overflow: hidden;
+    }
+
+    .sb-convs {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .sb-group {
+      padding: 2px 11px 6px;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--placeholder);
+    }
+
+    .sb-conv {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      height: 34px;
+      padding: 0 11px;
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      text-align: left;
+      cursor: pointer;
+      transition: color var(--t-hover) var(--ease), background var(--t-hover) var(--ease);
+    }
+
+    .sb-conv:hover:not([aria-current="page"]) {
+      background: var(--wash-soft);
+      color: var(--ink-soft);
+    }
+
+    .sb-conv[aria-current="page"] {
+      color: var(--ink);
+      font-weight: 500;
+    }
+
+    .sb-conv-title {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .sb-conv-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .sb-conv-dot.fresh {
+      background: var(--virgil);
+    }
+
+    .sb-foot {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-left: 6px;
+      padding-right: 6px;
+    }
+
+    .sidebar.collapsed .sb-foot {
+      justify-content: center;
+      padding-left: 0;
+      padding-right: 0;
+    }
+
+    .avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--avatar);
+      box-shadow: 0 0 0 2px var(--avatar-ring);
+      display: grid;
+      place-items: center;
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .acct-meta {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .acct-name {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink);
+      line-height: 1.2;
+    }
+
+    .acct-status {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .health-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--done);
+    }
+
+    /* =====================================================================
+       5. WORKSPACE AREA: BARE CHAT CARD + OPTIONAL STAGE CARD
+       Paper & Key §3: Conversations has no main container or screen header,
+       just the chat card. Core Model §4: Stage opens beside chat when needed.
+       ===================================================================== */
+    .workspace {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      gap: var(--column-gap);
+    }
+
+    .card {
+      border-radius: var(--r-card);
+      background: var(--card-glass);
+      backdrop-filter: var(--blur-card);
+      box-shadow: var(--shadow-card);
+      text-shadow: none;
+    }
+
+    /* ----- CHAT CARD ----- */
+    .chat-card {
+      flex: 1 1 0;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: flex var(--t-panel) var(--ease);
+    }
+
+    /* When the stage is open, chat narrows cleanly beside it */
+    .workspace.has-stage .chat-card {
+      flex: 0 0 min(440px, 40%);
+    }
+
+    .chat-head {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 15px 22px 13px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .chat-head.is-blank {
+      border-bottom-color: transparent;
+    }
+
+    .chat-head-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .chat-title {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font: 400 20px/1.25 var(--font-serif);
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+
+    .attached-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: var(--r-status);
+      background: var(--wash);
+      border: 1px solid var(--line-strong);
+      color: var(--ink-soft);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background var(--t-hover) var(--ease);
+    }
+
+    .attached-pill:hover {
+      background: var(--wash);
+      border-color: var(--rule);
+    }
+
+    .attached-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--proj-homelab);
+    }
+
+    .chat-meta {
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* ----- CHAT VIEWPORT & MESSAGES ----- */
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .messages {
+      --fade-top: 28px;
+      --fade-bottom: 110px;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: var(--fade-top) max(22px, calc((100% - var(--reading-w)) / 2)) var(--fade-bottom);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      mask-image: linear-gradient(
+        to bottom,
+        transparent,
+        #000 var(--fade-top),
+        #000 calc(100% - var(--fade-bottom)),
+        transparent
+      );
+    }
+
+    .workspace.has-stage .messages {
+      padding-left: 20px;
+      padding-right: 20px;
+    }
+
+    .messages::-webkit-scrollbar,
+    .stage-body::-webkit-scrollbar,
+    .sb-convs::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .messages::-webkit-scrollbar-thumb,
+    .stage-body::-webkit-scrollbar-thumb,
+    .sb-convs::-webkit-scrollbar-thumb {
+      background: var(--scrollbar);
+      border-radius: 99px;
+    }
+
+    /* Blank state (/c/new) */
+    .ask-view {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      gap: 22px;
+      animation: fadeRise 340ms var(--ease) both;
+    }
+
+    .ask-title {
+      margin: 0;
+      font: 400 30px/1.2 var(--font-serif);
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      text-align: center;
+    }
+
+    .ask-sub {
+      margin: -12px 0 4px;
+      font-size: 13px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .ask-starters {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      max-width: 600px;
+    }
+
+    .starter-chip {
+      padding: 7px 12px;
+      border-radius: var(--r-key);
+      border: 1px solid var(--line-strong);
+      background: var(--wash-soft);
+      color: var(--body);
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: all var(--t-hover) var(--ease);
+    }
+
+    .starter-chip:hover {
+      background: var(--wash);
+      color: var(--ink);
+      border-color: var(--rule);
+    }
+
+    .starter-chip .ref-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      margin-right: 5px;
+    }
+
+    /* User message: compact, right-aligned, borderless warm fill */
+    .user-msg {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      align-self: flex-end;
+      max-width: 78%;
+      animation: fadeRise 260ms var(--ease) both;
+    }
+
+    .user-bubble {
+      padding: 11px 15px;
+      border-radius: 14px 14px 4px 14px;
+      background: var(--wash);
+      color: var(--ink);
+      font-size: 14px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+    }
+
+    .user-on-stage {
+      margin-top: 5px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--placeholder);
+    }
+
+    /* Virgil's writing: Newsreader + left margin rule + mono line under it */
+    .assistant-msg {
+      display: flex;
+      flex-direction: column;
+      align-self: stretch;
+      gap: 8px;
+      animation: fadeRise 300ms var(--ease) both;
+    }
+
+    .turn-trace {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      align-self: flex-start;
+      padding: 3px 9px;
+      border-radius: var(--r-status);
+      background: var(--wash-soft);
+      border: 1px solid var(--line);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      cursor: pointer;
+      transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease);
+    }
+
+    .turn-trace:hover {
+      background: var(--wash);
+      color: var(--ink-soft);
+    }
+
+    .trace-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--done);
+    }
+
+    .trace-dot.thinking {
+      background: var(--virgil);
+      animation: pulse 1.3s ease-in-out infinite;
+    }
+
+    .virgil-prose {
+      padding-left: 16px;
+      border-left: 1.5px solid var(--rule);
+      color: var(--ink-soft);
+      font: 400 17px/1.62 var(--font-serif);
+    }
+
+    .virgil-prose.fresh-ripple {
+      border-left-color: var(--virgil);
+    }
+
+    .virgil-prose p {
+      margin: 0 0 11px;
+    }
+
+    .virgil-prose p:last-child {
+      margin-bottom: 0;
+    }
+
+    .virgil-prose code {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--wash);
+      color: var(--ink);
+    }
+
+    .virgil-prose a {
+      color: var(--ink);
+      text-decoration: underline;
+      text-decoration-color: var(--rule);
+      text-underline-offset: 3px;
+    }
+
+    .virgil-meta {
+      padding-left: 18px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* Blue Virgil Offer / Stage Action Chip (Paper & Key §2 + Core Model §5.2) */
+    .virgil-offers {
+      padding-left: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .offer-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: var(--r-key);
+      border: 1px solid var(--virgil-line);
+      background: var(--virgil-fill);
+      color: var(--virgil-text);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all var(--t-hover) var(--ease);
+    }
+
+    .offer-btn:hover {
+      background: rgba(143, 168, 255, 0.16);
+      border-color: var(--virgil);
+    }
+
+    .offer-btn .ref {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      opacity: 0.9;
+    }
+
+    .opened-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--r-status);
+      border: 1px solid var(--line-strong);
+      background: var(--wash-soft);
+      color: var(--ink-soft);
+      font-size: 12px;
+      cursor: pointer;
+      transition: background var(--t-hover) var(--ease);
+    }
+
+    .opened-chip:hover {
+      background: var(--wash);
+      color: var(--ink);
+    }
+
+    .opened-chip .ref {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* ----- COMPOSER (pressed-in well) ----- */
+    .composer-dock {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 3;
+      padding: 0 max(20px, calc((100% - var(--reading-w)) / 2)) 18px;
+      pointer-events: none;
+    }
+
+    .workspace.has-stage .composer-dock {
+      padding-left: 18px;
+      padding-right: 18px;
+    }
+
+    .composer-wrap {
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .composer-context-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 4px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .context-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 8px;
+      border-radius: var(--r-status);
+      background: var(--card-glass);
+      border: 1px solid var(--line-strong);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-soft);
+    }
+
+    .context-pill .ctx-kind {
+      color: var(--muted);
+    }
+
+    .composer {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      padding: 7px 7px 7px 10px;
+      border-radius: 14px;
+      background: var(--surface-inset);
+      border: 1px solid var(--line-strong);
+      box-shadow: var(--sink);
+      transition: border-color var(--t-hover) var(--ease);
+    }
+
+    .composer:focus-within {
+      border-color: var(--rule);
+    }
+
+    .composer.ask-well {
+      width: min(620px, 100%);
+      padding: 9px 9px 9px 12px;
+      border-radius: 16px;
+    }
+
+    .composer-attach {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease);
+    }
+
+    .composer-attach:hover {
+      background: var(--wash);
+      color: var(--ink);
+    }
+
+    .composer textarea {
+      flex: 1;
+      min-width: 0;
+      max-height: 140px;
+      padding: 6px 2px;
+      border: 0;
+      background: transparent;
+      color: var(--ink);
+      font-size: 14px;
+      line-height: 1.45;
+      resize: none;
+      outline: none;
+    }
+
+    .composer textarea::placeholder {
+      color: var(--placeholder);
+    }
+
+    .send-key {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border: 0;
+      border-radius: 9px;
+      background: var(--ink);
+      color: var(--on-primary);
+      box-shadow: var(--shadow-primary);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform var(--t-press) var(--ease), opacity var(--t-hover) var(--ease), background var(--t-hover) var(--ease);
+    }
+
+    .send-key:active {
+      transform: translateY(1px);
+    }
+
+    .send-key:disabled {
+      background: var(--wash);
+      color: var(--off);
+      box-shadow: none;
+      cursor: default;
+    }
+
+    /* =====================================================================
+       6. THE STAGE CARD (Tabs of Refs & Lists: Pages, Tasks, Diagrams, Workspaces)
+       ===================================================================== */
+    .stage-card {
+      flex: 1 1 0;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      animation: stageIn var(--t-panel) var(--ease) both;
+    }
+
+    .stage-card.hidden {
+      display: none;
+    }
+
+    .stage-tabs {
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .tab-strip {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      overflow-x: auto;
+      padding-bottom: 10px;
+    }
+
+    .stage-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 32px;
+      padding: 0 8px 0 11px;
+      border-radius: var(--r-key);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all var(--t-hover) var(--ease);
+    }
+
+    .stage-tab:hover {
+      background: var(--wash-soft);
+      color: var(--ink-soft);
+    }
+
+    .stage-tab.active {
+      background: var(--wash);
+      border-color: var(--line-strong);
+      color: var(--ink);
+    }
+
+    .stage-tab .tab-ref {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .stage-tab.active .tab-ref {
+      color: var(--ink-soft);
+    }
+
+    .tab-close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 18px;
+      height: 18px;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .tab-close:hover {
+      background: var(--wash);
+      color: var(--ink);
+    }
+
+    .stage-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-bottom: 10px;
+      flex-shrink: 0;
+    }
+
+    .quiet-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--line-strong);
+      background: var(--wash-soft);
+      color: var(--ink-soft);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all var(--t-hover) var(--ease);
+    }
+
+    .quiet-btn:hover {
+      background: var(--wash);
+      color: var(--ink);
+    }
+
+    .quiet-btn.primary {
+      background: var(--ink);
+      color: var(--on-primary);
+      border-color: transparent;
+      box-shadow: var(--shadow-primary);
+    }
+
+    .stage-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 20px 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* ----- LIVING PAGE RENDERER (P-3: Pages.md + Core Model §2) ----- */
+    .page-header {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .page-kicker {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .page-title {
+      margin: 0;
+      font: 400 26px/1.2 var(--font-serif);
+      letter-spacing: -0.015em;
+      color: var(--ink);
+    }
+
+    .page-brief {
+      margin: 2px 0 0;
+      padding-left: 14px;
+      border-left: 1.5px solid var(--rule);
+      font: 400 15.5px/1.6 var(--font-serif);
+      color: var(--ink-soft);
+    }
+
+    /* Cross-topic Ripple Banner (Pages.md §4 & §6, Trust Tier 2: Soft Blue Surface) */
+    .ripple-banner {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 13px 16px;
+      border-radius: var(--r-well);
+      background: var(--virgil-fill);
+      border: 1px solid var(--virgil-line);
+      border-left: 3px solid var(--virgil);
+      animation: fadeRise 280ms var(--ease) both;
+    }
+
+    .ripple-banner.dismissed {
+      display: none;
+    }
+
+    .ripple-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--virgil-text);
+    }
+
+    .ripple-text {
+      font: 400 15px/1.55 var(--font-serif);
+      color: var(--ink);
+    }
+
+    .ripple-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Section Headers inside Stage */
+    .section-block {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .section-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--placeholder);
+    }
+
+    /* Decisions Strip + Comparison Primitive */
+    .decisions-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .decision-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: var(--r-key);
+      background: var(--wash-soft);
+      border: 1px solid var(--line-strong);
+      font-size: 12.5px;
+      color: var(--ink-soft);
+    }
+
+    .decision-pill.just-changed {
+      background: var(--virgil-fill);
+      border-color: var(--virgil-line);
+      color: var(--ink);
+    }
+
+    .decision-pill .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--done);
+    }
+
+    .decision-pill.just-changed .status-dot {
+      background: var(--virgil);
+    }
+
+    .undo-link {
+      border: 0;
+      background: transparent;
+      color: var(--virgil-text);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-decoration: underline;
+      cursor: pointer;
+      padding: 0 2px;
+    }
+
+    .comparison-card {
+      border-radius: var(--r-well);
+      border: 1px solid var(--line-strong);
+      background: var(--surface-inset);
+      overflow: hidden;
+    }
+
+    .comparison-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .comp-col {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .comp-col + .comp-col {
+      border-left: 1px solid var(--line);
+    }
+
+    .comp-col.adopted {
+      background: var(--virgil-fill);
+    }
+
+    .comp-name {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .comp-badge {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: var(--r-status);
+      background: var(--wash);
+      color: var(--muted);
+    }
+
+    .comp-col.adopted .comp-badge {
+      background: var(--done-wash);
+      color: var(--done);
+    }
+
+    .comp-points {
+      margin: 0;
+      padding-left: 16px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--body);
+    }
+
+    /* Embeds Row (D-7, W-12) */
+    .embeds-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
+
+    .embed-tile {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 13px 14px;
+      border-radius: var(--r-well);
+      border: 1px solid var(--line-strong);
+      background: var(--wash-soft);
+      text-align: left;
+      cursor: pointer;
+      transition: all var(--t-hover) var(--ease);
+    }
+
+    .embed-tile:hover {
+      background: var(--wash);
+      border-color: var(--rule);
+    }
+
+    .embed-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .embed-title {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .embed-mini-graph {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+
+    .mini-node {
+      padding: 3px 7px;
+      border-radius: 6px;
+      background: var(--surface-inset);
+      border: 1px solid var(--line-strong);
+      color: var(--ink-soft);
+    }
+
+    /* Live Tasks List (shared by Tasks renderer and Page live lists) */
+    .task-list {
+      display: flex;
+      flex-direction: column;
+      border-radius: var(--r-well);
+      border: 1px solid var(--line-strong);
+      background: var(--surface-inset);
+      overflow: hidden;
+    }
+
+    .task-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+      transition: background var(--t-hover) var(--ease);
+    }
+
+    .task-row:last-child {
+      border-bottom: 0;
+    }
+
+    .task-row:hover {
+      background: var(--wash-soft);
+    }
+
+    .task-row.just-changed {
+      background: var(--virgil-fill);
+    }
+
+    .task-check {
+      width: 17px;
+      height: 17px;
+      border-radius: 5px;
+      border: 1.5px solid var(--rule);
+      background: transparent;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      color: var(--on-primary);
+      transition: all var(--t-press) var(--ease);
+    }
+
+    .task-check.checked {
+      background: var(--done);
+      border-color: var(--done);
+    }
+
+    .task-ref {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .task-title {
+      flex: 1;
+      min-width: 0;
+      font-size: 13.5px;
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .task-row.done .task-title {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    .proj-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: var(--r-status);
+      background: var(--wash);
+      font-size: 11px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .proj-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }
+
+    /* Open Questions chips (click to seed composer) */
+    .oq-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .oq-chip {
+      padding: 6px 11px;
+      border-radius: var(--r-key);
+      border: 1px dashed var(--line-strong);
+      background: transparent;
+      color: var(--body);
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: all var(--t-hover) var(--ease);
+    }
+
+    .oq-chip:hover {
+      background: var(--wash-soft);
+      border-style: solid;
+      color: var(--ink);
+    }
+
+    /* ----- CODE WORKSPACE RENDERER (W-12: Playground without its own composer) ----- */
+    .ws-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .ws-seg {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 9px;
+      background: var(--surface-inset);
+      border: 1px solid var(--line-strong);
+    }
+
+    .ws-seg button {
+      padding: 4px 11px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .ws-seg button.active {
+      background: var(--wash);
+      color: var(--ink);
+    }
+
+    .build-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: var(--r-status);
+      background: var(--done-wash);
+      color: var(--done);
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .vram-frame {
+      border-radius: var(--r-well);
+      border: 1px solid var(--line-strong);
+      background: var(--surface-inset);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .vram-controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .vram-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .vram-field strong {
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-weight: 500;
+    }
+
+    .vram-field input[type="range"] {
+      width: 100%;
+      accent-color: var(--ink);
+    }
+
+    .vram-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: relative;
+    }
+
+    .vram-row {
+      display: grid;
+      grid-template-columns: 110px 1fr 64px;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+    }
+
+    .vram-track {
+      position: relative;
+      height: 16px;
+      border-radius: 5px;
+      background: var(--track);
+      overflow: hidden;
+    }
+
+    .vram-fill {
+      height: 100%;
+      border-radius: 5px;
+      background: var(--ink-soft);
+      transition: width 260ms var(--ease);
+    }
+
+    .vram-fill.warn {
+      background: var(--slow);
+    }
+
+    .vram-fill.over {
+      background: var(--attention);
+    }
+
+    .vram-limit-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1.5px;
+      background: var(--virgil);
+      pointer-events: none;
+    }
+
+    .vram-limit-tag {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--virgil-text);
+    }
+
+    .code-pane {
+      border-radius: var(--r-well);
+      border: 1px solid var(--line-strong);
+      background: var(--surface-inset);
+      padding: 14px 16px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--ink-soft);
+      overflow-x: auto;
+      margin: 0;
+    }
+
+    /* ----- DIAGRAM RENDERER (D-7) ----- */
+    .diagram-canvas {
+      border-radius: var(--r-well);
+      border: 1px solid var(--line-strong);
+      background: var(--surface-inset);
+      padding: 24px 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .diagram-svg {
+      width: 100%;
+      max-width: 520px;
+      height: auto;
+    }
+
+    .diagram-caption {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* ----- ANIMATIONS ----- */
+    @keyframes fadeRise {
+      from {
+        opacity: 0;
+        transform: translateY(5px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes stageIn {
+      from {
+        opacity: 0;
+        transform: translateX(14px);
+      }
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 1; }
+    }
+
+    @media (max-width: 980px) {
+      .workspace.has-stage .chat-card {
+        display: none;
+      }
+      .comparison-grid,
+      .vram-controls {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="art-layer" id="artLayer"></div>
+
+  <!-- Prototype harness bar to switch states, themes, and backgrounds -->
+  <div class="concept-bar">
+    <div class="concept-left">
+      <span class="concept-tag">CONCEPT · Paper &amp; Key + Core Model + Pages</span>
+      <div class="scenario-pills" role="tablist" aria-label="Chat scenarios">
+        <button class="scenario-btn" data-scenario="blank">Blank (/c/new)</button>
+        <button class="scenario-btn" data-scenario="general">General Chat</button>
+        <button class="scenario-btn active" data-scenario="page">Chat + Living Page (P-3)</button>
+        <button class="scenario-btn" data-scenario="tasks">Chat + Tasks (Slice 1)</button>
+        <button class="scenario-btn" data-scenario="workspace">Chat + Workspace (W-12)</button>
+      </div>
+    </div>
+    <div class="concept-right">
+      <select class="harness-select" id="bgSelect" aria-label="Background art">
+        <option value="forest-poster.jpg">Forest</option>
+        <option value="torii-gate-poster.jpg">Torii Gate</option>
+        <option value="catcoffee-poster.jpg">Cat Coffee</option>
+        <option value="swiss-alps-poster.jpg">Swiss Alps</option>
+        <option value="conbini-poster.jpg">Conbini</option>
+      </select>
+      <button class="harness-btn" id="themeToggle" type="button">Light theme</button>
+    </div>
+  </div>
+
+  <!-- App Shell -->
+  <div class="app-frame">
+    <!-- Sidebar: warm side glass with ONE raised sliding key -->
+    <aside class="sidebar" id="sidebar" aria-label="Navigation">
+      <div class="sb-head">
+        <span class="wordmark">Virgil</span>
+        <button class="sb-toggle" id="sidebarToggle" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">
+          <svg width="17" height="17" viewBox="0 0 24 24" class="sb-icon" aria-hidden="true">
+            <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+            <path d="M9.5 4.5v15" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="sb-rail" id="sbRail">
+        <span class="sb-key" id="sbKey" aria-hidden="true"></span>
+
+        <nav class="sb-nav">
+          <button class="sb-item" type="button" data-nav="home">
+            <svg width="17" height="17" viewBox="0 0 24 24" class="sb-icon"><path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6" /></svg>
+            <span class="sb-label">Home</span>
+          </button>
+          <button class="sb-item" type="button" data-nav="new" data-scenario-jump="blank">
+            <svg width="17" height="17" viewBox="0 0 24 24" class="sb-icon"><path d="M12 5v14M5 12h14" /></svg>
+            <span class="sb-label">New chat</span>
+          </button>
+          <button class="sb-item" type="button" data-nav="tasks" data-scenario-jump="tasks">
+            <svg width="17" height="17" viewBox="0 0 24 24" class="sb-icon"><path d="M4 6.5l1.8 1.8L9 5M4 12.5l1.8 1.8L9 11M4 18.5l1.8 1.8L9 17M12.5 7H20M12.5 13H20M12.5 19H20" /></svg>
+            <span class="sb-label">Tasks</span>
+          </button>
+          <button class="sb-item" type="button" data-nav="projects">
+            <svg width="17" height="17" viewBox="0 0 24 24" class="sb-icon"><path d="M3 6h6l2 2.5h10V19H3z" /></svg>
+            <span class="sb-label">Projects</span>
+          </button>
+          <button class="sb-item" type="button" data-nav="diagrams" data-open-tab="D-7">
+            <svg width="17" height="17" viewBox="0 0 24 24" class="sb-icon"><path d="M3 4h7v5H3zM14 15h7v5h-7zM6.5 9v8.5H14" /></svg>
+            <span class="sb-label">Diagrams</span>
+          </button>
+          <button class="sb-item" type="button" data-nav="playground" data-scenario-jump="workspace">
+            <svg width="17" height="17" viewBox="0 0 24 24" class="sb-icon"><path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5" /></svg>
+            <span class="sb-label">Playground</span>
+          </button>
+        </nav>
+
+        <div class="sb-convs" id="sbConvs">
+          <div class="sb-group">Conversations</div>
+          <button class="sb-conv" type="button" data-conv="page" aria-current="page">
+            <span class="sb-conv-title">Talos migration &amp; MetalLB</span>
+            <span class="sb-conv-dot fresh" title="Unreviewed cross-topic ripple"></span>
+          </button>
+          <button class="sb-conv" type="button" data-conv="tasks">
+            <span class="sb-conv-title">Open Virgil slice 1 tasks</span>
+          </button>
+          <button class="sb-conv" type="button" data-conv="workspace">
+            <span class="sb-conv-title">Qwen3.6 VRAM calculator</span>
+          </button>
+          <button class="sb-conv" type="button" data-conv="general">
+            <span class="sb-conv-title">Is pgvector worth it?</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sb-foot">
+        <div class="avatar">M</div>
+        <div class="acct-meta">
+          <span class="acct-name">Matthew</span>
+          <span class="acct-status"><span class="health-dot"></span>qwen3.6 · 32k</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace: Bare Chat Card + Collapsible Stage Card -->
+    <main class="workspace has-stage" id="workspace">
+      <!-- Chat Card -->
+      <section class="card chat-card" aria-label="Conversation">
+        <header class="chat-head" id="chatHead">
+          <div class="chat-head-left">
+            <span class="chat-title" id="chatTitle">Talos migration &amp; MetalLB</span>
+            <button class="attached-pill" id="attachedPill" type="button" title="Chat is attached to this page (brief &amp; decisions in context)">
+              <span class="attached-dot"></span>
+              <span>P-3 · k8s-migration</span>
+            </button>
+          </div>
+          <span class="chat-meta" id="chatMeta">Updated 2m ago</span>
+        </header>
+
+        <div class="viewport">
+          <div class="messages" id="messages"></div>
+
+          <!-- Blank chat (/c/new) -->
+          <div class="ask-view" id="askView" style="display: none;">
+            <h1 class="ask-title">What can I find for you?</h1>
+            <p class="ask-sub">General chat stays calm and full-width. Ask to see, build, or open a page and the stage appears beside it.</p>
+            <form class="composer ask-well" id="askForm">
+              <button type="button" class="composer-attach" aria-label="Attach images" title="Attach images">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+              </button>
+              <textarea id="askInput" rows="1" placeholder="Ask Virgil anything, or open a page, task, or workspace…"></textarea>
+              <button type="submit" class="send-key" id="askSend" aria-label="Send" disabled>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+              </button>
+            </form>
+            <div class="ask-starters">
+              <button class="starter-chip" type="button" data-starter="general">Is pgvector worth it for our scale?</button>
+              <button class="starter-chip" type="button" data-starter="tasks"><span class="ref-tag">Tasks</span>Show my open Virgil tasks</button>
+              <button class="starter-chip" type="button" data-starter="page"><span class="ref-tag">P-3</span>Open k8s-migration &amp; compare Talos</button>
+              <button class="starter-chip" type="button" data-starter="workspace"><span class="ref-tag">W-12</span>Build a Qwen3.6 VRAM calculator</button>
+            </div>
+          </div>
+
+          <!-- Thread Composer -->
+          <div class="composer-dock" id="composerDock">
+            <div class="composer-wrap">
+              <div class="composer-context-bar" id="composerContextBar">
+                <span class="context-pill" id="onStagePill">
+                  <span class="ctx-kind">on_stage</span>
+                  <span id="onStageLabel">P-3 · k8s-migration</span>
+                </span>
+                <span id="contextHint">Page brief &amp; active decisions in prompt</span>
+              </div>
+              <form class="composer" id="threadForm">
+                <button type="button" class="composer-attach" aria-label="Attach images" title="Attach images">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                </button>
+                <textarea id="threadInput" rows="1" placeholder="Reply to Virgil… (try: &quot;Add a 12 GB line&quot; or &quot;Show my open Virgil tasks&quot;)"></textarea>
+                <button type="submit" class="send-key" id="threadSend" aria-label="Send" disabled>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Stage Card (Tabs of Refs & Lists) -->
+      <section class="card stage-card" id="stageCard" aria-label="Stage">
+        <div class="stage-tabs">
+          <div class="tab-strip" id="tabStrip" role="tablist"></div>
+          <div class="stage-actions">
+            <button class="quiet-btn" id="closeAllTabs" type="button" title="Close stage and return to full-width chat">Close stage</button>
+          </div>
+        </div>
+        <div class="stage-body" id="stageBody"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    /* =====================================================================
+       STATE & SAMPLE DATA
+       ===================================================================== */
+    const state = {
+      scenario: "page",
+      tabs: ["P-3", "D-7"],
+      activeTab: "P-3",
+      adoptedOs: "talos", // "talos" | "ubuntu"
+      justChangedDecision: true,
+      rippleDismissed: false,
+      wsMode: "preview", // "preview" | "code"
+      vramCtx: 32,
+      vramBatch: 1,
+      show12GbLine: false,
+      tasks: [
+        { id: "T-42", title: "Wire ui_action open events on chat SSE stream", project: "Virgil", projColor: "var(--proj-virgil)", page: "P-3", done: false, justChanged: false },
+        { id: "T-45", title: "Add on_stage ref hint to context.py prompt tail", project: "Virgil", projColor: "var(--proj-virgil)", page: null, done: false, justChanged: false },
+        { id: "T-47", title: "Verify MetalLB L2 / Cilium BGP config on VLAN 20", project: "Homelab", projColor: "var(--proj-homelab)", page: "P-3", done: false, justChanged: false },
+        { id: "T-39", title: "Snapshot Proxmox node before Talos ISO boot", project: "Homelab", projColor: "var(--proj-homelab)", page: "P-3", done: true, justChanged: false },
+      ],
+      conversations: {
+        blank: {
+          title: "",
+          updated: "",
+          attachedPage: null,
+          messages: [],
+        },
+        general: {
+          title: "Is pgvector worth it?",
+          updated: "Updated 14m ago",
+          attachedPage: null,
+          messages: [
+            {
+              role: "user",
+              text: "Is pgvector worth adding now, or should we hold off until we actually have thousands of docs?",
+            },
+            {
+              role: "assistant",
+              trace: "direct reply · 0 agents · 0.9s",
+              prose: [
+                "Hold off on <code>pgvector</code> until full-text search actually starts missing things. For a few dozen living pages and a few hundred tasks, Postgres <code>tsvector</code> plus the compact World Digest in your prompt prefix gives you deterministic recall with zero embedding pipeline to keep in sync.",
+                "If you want to revisit the tradeoffs we wrote down earlier, it lives in your architecture notes — I didn’t open it since you only asked for a quick check."
+              ],
+              meta: "qwen3.6 · 0.9s · 286 tok · cache 94%",
+              offers: [
+                { label: "Open k8s-migration", ref: "P-3", action: "open", target: "P-3" },
+                { label: "Open turn flow diagram", ref: "D-7", action: "open", target: "D-7" }
+              ],
+            },
+          ],
+        },
+        page: {
+          title: "Talos migration & MetalLB",
+          updated: "Updated 2m ago",
+          attachedPage: "P-3",
+          messages: [
+            {
+              role: "user",
+              text: "Hey I think we should switch the cluster nodes to Talos instead of Ubuntu + k3s.",
+              onStage: "P-3 · k8s-migration",
+            },
+            {
+              role: "assistant",
+              trace: "page_agent · read_topic(homelab-network) · 1.6s",
+              prose: [
+                "Talos fits the homelab nicely — immutable OS, declarative machine configs, and no SSH drift to babysit. I put the side-by-side comparison on <code>P-3</code>.",
+                "One catch from your <code>homelab-network</code> digest: you currently rely on MetalLB L2 over VLAN 20. Moving to Talos + Cilium means deciding whether to keep MetalLB or let Cilium handle L2 announcements directly."
+              ],
+              meta: "qwen3.6 · 1.6s · 418 tok · cache 91%",
+              opened: { ref: "P-3", label: "k8s-migration" },
+            },
+            {
+              role: "user",
+              text: "Yeah let’s go with Talos. Flag the network page so we don’t forget MetalLB.",
+              onStage: "P-3 · k8s-migration",
+            },
+            {
+              role: "assistant",
+              trace: "page_agent · commit_decision + link_topics · 1.1s",
+              prose: [
+                "Done. I recorded <strong>Adopt Talos Linux</strong> on <code>P-3</code> (superseding Ubuntu + k3s) and created an unreviewed impact ripple pointing at <code>homelab-network</code> so it surfaces next time you open that page."
+              ],
+              meta: "qwen3.6 · 1.1s · 194 tok · tended",
+              freshRipple: true,
+              offers: [
+                { label: "Inspect topology diagram", ref: "D-7", action: "open", target: "D-7" }
+              ],
+            },
+          ],
+        },
+        tasks: {
+          title: "Open Virgil slice 1 tasks",
+          updated: "Updated 5m ago",
+          attachedPage: null,
+          messages: [
+            {
+              role: "user",
+              text: "Show my open Virgil tasks.",
+            },
+            {
+              role: "assistant",
+              trace: "tasks_agent · list_tasks(project=Virgil) · 0.8s",
+              prose: [
+                "You have two open tasks under <strong>Virgil</strong>, both for the Slice 1 shell. I opened the live list beside the chat — checking one off updates Postgres directly."
+              ],
+              meta: "qwen3.6 · 0.8s · 142 tok · ui_action: open",
+              opened: { ref: "Tasks", label: "Virgil · Open" },
+            },
+          ],
+        },
+        workspace: {
+          title: "Qwen3.6 VRAM calculator",
+          updated: "Updated just now",
+          attachedPage: null,
+          messages: [
+            {
+              role: "user",
+              text: "Look up Qwen3.6 quant sizes and build me an interactive VRAM calculator for 16k vs 32k context.",
+            },
+            {
+              role: "assistant",
+              trace: "web_search_agent → coding_agent · W-12 v3 built · 3.4s",
+              prose: [
+                "Built <code>W-12</code> and verified the preview build. Slide the context length or parallel slots on the right to see where Q4_K_M, Q6_K, and Q8_0 land against your GPU memory.",
+                "Ask for any tweak here — for example, <em>“Add a 12 GB line”</em> — and I’ll update <code>W-12</code> in place."
+              ],
+              meta: "qwen3.6 · 3.4s · W-12 v3 passed · ui_action: open",
+              opened: { ref: "W-12", label: "VRAM Calculator" },
+            },
+          ],
+        },
+      },
+    };
+
+    const TAB_META = {
+      "P-3": { ref: "P-3", label: "k8s-migration", kind: "Page" },
+      "Tasks": { ref: "Tasks", label: "Open Tasks", kind: "Live list" },
+      "D-7": { ref: "D-7", label: "Cluster & Turn Flow", kind: "Diagram" },
+      "W-12": { ref: "W-12", label: "VRAM Calculator", kind: "Workspace" },
+    };
+
+    /* =====================================================================
+       DOM REFS
+       ===================================================================== */
+    const workspaceEl = document.getElementById("workspace");
+    const chatHeadEl = document.getElementById("chatHead");
+    const chatTitleEl = document.getElementById("chatTitle");
+    const chatMetaEl = document.getElementById("chatMeta");
+    const attachedPillEl = document.getElementById("attachedPill");
+    const messagesEl = document.getElementById("messages");
+    const askViewEl = document.getElementById("askView");
+    const composerDockEl = document.getElementById("composerDock");
+    const composerContextBarEl = document.getElementById("composerContextBar");
+    const onStageLabelEl = document.getElementById("onStageLabel");
+    const contextHintEl = document.getElementById("contextHint");
+    const threadFormEl = document.getElementById("threadForm");
+    const threadInputEl = document.getElementById("threadInput");
+    const threadSendEl = document.getElementById("threadSend");
+    const askFormEl = document.getElementById("askForm");
+    const askInputEl = document.getElementById("askInput");
+    const askSendEl = document.getElementById("askSend");
+    const stageCardEl = document.getElementById("stageCard");
+    const tabStripEl = document.getElementById("tabStrip");
+    const stageBodyEl = document.getElementById("stageBody");
+    const sidebarEl = document.getElementById("sidebar");
+    const sbRailEl = document.getElementById("sbRail");
+    const sbKeyEl = document.getElementById("sbKey");
+
+    /* =====================================================================
+       SIDEBAR SLIDING KEY (Paper & Key §2: One raised thing in the chrome)
+       ===================================================================== */
+    function placeSidebarKey() {
+      const active = sbRailEl.querySelector('[aria-current="page"]');
+      if (!active || (sidebarEl.classList.contains("collapsed") && active.classList.contains("sb-conv"))) {
+        const fallback = sbRailEl.querySelector('[data-nav="new"]');
+        if (!fallback) return;
+        const railRect = sbRailEl.getBoundingClientRect();
+        const r = fallback.getBoundingClientRect();
+        sbKeyEl.style.transform = `translateY(${r.top - railRect.top}px)`;
+        sbKeyEl.style.height = `${r.height}px`;
+        return;
+      }
+      const railRect = sbRailEl.getBoundingClientRect();
+      const r = active.getBoundingClientRect();
+      sbKeyEl.style.transform = `translateY(${r.top - railRect.top}px)`;
+      sbKeyEl.style.height = `${r.height}px`;
+    }
+
+    function setSidebarActive(selector) {
+      sbRailEl.querySelectorAll('[aria-current="page"]').forEach((el) => el.removeAttribute("aria-current"));
+      const target = sbRailEl.querySelector(selector);
+      if (target) target.setAttribute("aria-current", "page");
+      requestAnimationFrame(placeSidebarKey);
+    }
+
+    /* =====================================================================
+       RENDERING: CHAT & COMPOSER
+       ===================================================================== */
+    function renderChat() {
+      const conv = state.conversations[state.scenario];
+      const isBlank = state.scenario === "blank";
+
+      chatHeadEl.classList.toggle("is-blank", isBlank);
+      chatTitleEl.textContent = conv.title;
+      chatMetaEl.textContent = conv.updated;
+
+      // Page attachment pill (Core Model §5.3: Only a page attaches context)
+      const isPageOpen = state.tabs.length > 0 && state.activeTab === "P-3";
+      const attached = conv.attachedPage || (isPageOpen ? "P-3" : null);
+      if (attached && !isBlank) {
+        attachedPillEl.style.display = "inline-flex";
+        attachedPillEl.innerHTML = `<span class="attached-dot"></span><span>${attached} · k8s-migration</span>`;
+      } else {
+        attachedPillEl.style.display = "none";
+      }
+
+      askViewEl.style.display = isBlank ? "flex" : "none";
+      composerDockEl.style.display = isBlank ? "none" : "block";
+      messagesEl.style.display = isBlank ? "none" : "flex";
+
+      // Composer on_stage context bar
+      if (state.tabs.length > 0 && state.activeTab) {
+        const meta = TAB_META[state.activeTab];
+        composerContextBarEl.style.display = "flex";
+        onStageLabelEl.textContent = `${meta.ref} · ${meta.label}`;
+        contextHintEl.textContent =
+          state.activeTab === "P-3"
+            ? "Page brief & active decisions in prompt"
+            : "Hint only (ref + title in prompt tail)";
+      } else {
+        composerContextBarEl.style.display = "none";
+      }
+
+      // Messages
+      messagesEl.innerHTML = "";
+      conv.messages.forEach((m) => {
+        if (m.role === "user") {
+          const wrap = document.createElement("div");
+          wrap.className = "user-msg";
+          wrap.innerHTML = `
+            <div class="user-bubble">${escapeHtml(m.text)}</div>
+            ${m.onStage ? `<span class="user-on-stage">on_stage: ${escapeHtml(m.onStage)}</span>` : ""}
+          `;
+          messagesEl.appendChild(wrap);
+        } else {
+          const wrap = document.createElement("div");
+          wrap.className = "assistant-msg";
+          const paragraphs = m.prose.map((p) => `<p>${p}</p>`).join("");
+          let extras = "";
+          if (m.opened) {
+            extras += `
+              <div class="virgil-offers">
+                <button class="opened-chip" type="button" data-open-tab="${m.opened.ref}">
+                  <span class="ref">${m.opened.ref}</span>
+                  <span>Opened on stage · ${m.opened.label}</span>
+                </button>
+              </div>
+            `;
+          }
+          if (m.offers && m.offers.length) {
+            extras += `
+              <div class="virgil-offers">
+                ${m.offers
+                  .map(
+                    (o) => `
+                  <button class="offer-btn" type="button" data-open-tab="${o.target}">
+                    <span class="ref">${o.ref}</span>
+                    <span>${escapeHtml(o.label)}</span>
+                    <span aria-hidden="true">→</span>
+                  </button>`
+                  )
+                  .join("")}
+              </div>
+            `;
+          }
+          wrap.innerHTML = `
+            ${m.trace ? `<button class="turn-trace" type="button"><span class="trace-dot"></span><span>${escapeHtml(m.trace)}</span></button>` : ""}
+            <div class="virgil-prose ${m.freshRipple ? "fresh-ripple" : ""}">${paragraphs}</div>
+            <div class="virgil-meta"><span>${escapeHtml(m.meta)}</span></div>
+            ${extras}
+          `;
+          messagesEl.appendChild(wrap);
+        }
+      });
+
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    /* =====================================================================
+       RENDERING: STAGE & TABS
+       ===================================================================== */
+    function renderStage() {
+      const hasStage = state.tabs.length > 0 && state.scenario !== "blank";
+      workspaceEl.classList.toggle("has-stage", hasStage);
+      stageCardEl.classList.toggle("hidden", !hasStage);
+
+      if (!hasStage) return;
+
+      // Tab strip
+      tabStripEl.innerHTML = "";
+      state.tabs.forEach((tabId) => {
+        const meta = TAB_META[tabId];
+        const btn = document.createElement("div");
+        btn.className = `stage-tab ${state.activeTab === tabId ? "active" : ""}`;
+        btn.setAttribute("role", "tab");
+        btn.setAttribute("aria-selected", String(state.activeTab === tabId));
+        btn.innerHTML = `
+          <span class="tab-ref">${meta.ref}</span>
+          <span>${meta.label}</span>
+          <button class="tab-close" type="button" aria-label="Close ${meta.label}" data-close-tab="${tabId}">×</button>
+        `;
+        btn.addEventListener("click", (e) => {
+          if (e.target.closest("[data-close-tab]")) return;
+          state.activeTab = tabId;
+          renderAll();
+        });
+        tabStripEl.appendChild(btn);
+      });
+
+      // Active renderer
+      if (state.activeTab === "P-3") renderPageP3();
+      else if (state.activeTab === "Tasks") renderTasksStage();
+      else if (state.activeTab === "W-12") renderWorkspaceW12();
+      else if (state.activeTab === "D-7") renderDiagramD7();
+    }
+
+    function renderPageP3() {
+      const linkedTasks = state.tasks.filter((t) => t.page === "P-3");
+      const osLabel = state.adoptedOs === "talos" ? "Adopt Talos Linux" : "Keep Ubuntu + k3s";
+      const supersededLabel = state.adoptedOs === "talos" ? "supersedes Ubuntu + k3s" : "default baseline";
+
+      stageBodyEl.innerHTML = `
+        <div class="page-header">
+          <div class="page-kicker">
+            <span>P-3</span>
+            <span>·</span>
+            <span>Living Page</span>
+            <span>·</span>
+            <span>Attached to chat</span>
+          </div>
+          <h2 class="page-title">k8s-migration</h2>
+          <p class="page-brief">
+            Migrating the home cluster from bare-metal Ubuntu + k3s to a declarative, immutable control plane with predictable upgrades and clean ingress on VLAN 20.
+          </p>
+        </div>
+
+        <!-- Cross-Topic Ripple Banner (Pages.md §4 & §6, Trust Tier 2: Soft Blue) -->
+        <div class="ripple-banner ${state.rippleDismissed ? "dismissed" : ""}">
+          <div class="ripple-label">
+            <span>CROSS-TOPIC RIPPLE · P-3 → homelab-network</span>
+            <span>unreviewed impact</span>
+          </div>
+          <div class="ripple-text">
+            Switching <code>k8s-migration</code> to Talos changes how <code>homelab-network</code> handles MetalLB L2 announcements on VLAN 20.
+          </div>
+          <div class="ripple-actions">
+            <button class="offer-btn" type="button" id="inspectDiagramFromRipple">
+              <span class="ref">D-7</span>
+              <span>Inspect topology</span>
+            </button>
+            <button class="quiet-btn" type="button" id="ackRipple">Acknowledge</button>
+          </div>
+        </div>
+
+        <!-- Active Decisions Block -->
+        <div class="section-block">
+          <div class="section-head">
+            <h3 class="section-title">Active Decisions</h3>
+            <span class="section-tag">Block · owned by P-3</span>
+          </div>
+          <div class="decisions-strip">
+            <div class="decision-pill ${state.justChangedDecision ? "just-changed" : ""}">
+              <span class="status-dot"></span>
+              <span><strong>${osLabel}</strong> · ${supersededLabel}</span>
+              ${state.justChangedDecision ? `<button class="undo-link" type="button" id="undoDecision">Undo</button>` : ""}
+            </div>
+            <div class="decision-pill">
+              <span class="status-dot"></span>
+              <span>Cilium CNI with kube-proxy replacement</span>
+            </div>
+          </div>
+
+          <!-- Typed View Primitive: Comparison (direct REST mutation, no LLM wait) -->
+          <div class="comparison-card">
+            <div class="comparison-grid">
+              <div class="comp-col ${state.adoptedOs === "talos" ? "adopted" : ""}">
+                <div class="comp-name">
+                  <span>Talos Linux</span>
+                  <span class="comp-badge">${state.adoptedOs === "talos" ? "Adopted" : "Option A"}</span>
+                </div>
+                <ul class="comp-points">
+                  <li>API-only immutable OS; zero SSH drift</li>
+                  <li>Atomic A/B upgrades via <code>talosctl</code></li>
+                  <li>Requires checking VLAN 20 L2 ingress with Cilium</li>
+                </ul>
+                ${
+                  state.adoptedOs !== "talos"
+                    ? `<button class="quiet-btn primary" type="button" data-adopt="talos" style="align-self:flex-start;margin-top:4px;">Adopt Talos</button>`
+                    : ""
+                }
+              </div>
+              <div class="comp-col ${state.adoptedOs === "ubuntu" ? "adopted" : ""}">
+                <div class="comp-name">
+                  <span>Ubuntu + k3s</span>
+                  <span class="comp-badge">${state.adoptedOs === "ubuntu" ? "Adopted" : "Superseded"}</span>
+                </div>
+                <ul class="comp-points">
+                  <li>Familiar shell debugging &amp; existing Ansible roles</li>
+                  <li>MetalLB L2 already proven on VLAN 20</li>
+                  <li>Manual OS patching across 3 nodes</li>
+                </ul>
+                ${
+                  state.adoptedOs !== "ubuntu"
+                    ? `<button class="quiet-btn" type="button" data-adopt="ubuntu" style="align-self:flex-start;margin-top:4px;">Revert to Ubuntu</button>`
+                    : ""
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Embeds (Core Model §2: Page points at standalone objects) -->
+        <div class="section-block">
+          <div class="section-head">
+            <h3 class="section-title">Embeds</h3>
+            <span class="section-tag">Standalone objects · click to open tab</span>
+          </div>
+          <div class="embeds-grid">
+            <button class="embed-tile" type="button" data-open-tab="D-7">
+              <div class="embed-top"><span>D-7 · Diagram</span><span>Open →</span></div>
+              <div class="embed-title">Cluster &amp; Turn Flow Topology</div>
+              <div class="embed-mini-graph">
+                <span class="mini-node">VLAN 20</span><span>→</span><span class="mini-node">Cilium</span><span>→</span><span class="mini-node">Talos</span>
+              </div>
+            </button>
+            <button class="embed-tile" type="button" data-open-tab="W-12">
+              <div class="embed-top"><span>W-12 · Workspace</span><span>Open →</span></div>
+              <div class="embed-title">Qwen3.6 VRAM Calculator</div>
+              <div class="embed-mini-graph">
+                <span class="mini-node">v3 passed</span><span>·</span><span>Interactive preview</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Live List: Open tasks referencing [[P-3]] -->
+        <div class="section-block">
+          <div class="section-head">
+            <h3 class="section-title">Linked Tasks</h3>
+            <span class="section-tag">Live query · [[P-3]]</span>
+          </div>
+          <div class="task-list">
+            ${linkedTasks.map(renderTaskRowHtml).join("")}
+          </div>
+        </div>
+
+        <!-- Open Questions: click to seed composer -->
+        <div class="section-block">
+          <div class="section-head">
+            <h3 class="section-title">Open Questions</h3>
+            <span class="section-tag">Click to ask Virgil</span>
+          </div>
+          <div class="oq-list">
+            <button class="oq-chip" type="button" data-seed="Should Cilium replace MetalLB L2 on VLAN 20, or keep MetalLB?">Should Cilium replace MetalLB L2 on VLAN 20?</button>
+            <button class="oq-chip" type="button" data-seed="Show my open Virgil tasks">Show my open Virgil tasks</button>
+            <button class="oq-chip" type="button" data-seed="Draft the Talos machine config patch for Proxmox virtio NICs">Draft Talos machine config patch for Proxmox?</button>
+          </div>
+        </div>
+      `;
+
+      stageBodyEl.querySelector("#ackRipple")?.addEventListener("click", () => {
+        state.rippleDismissed = true;
+        renderStage();
+      });
+      stageBodyEl.querySelector("#inspectDiagramFromRipple")?.addEventListener("click", () => openTab("D-7"));
+      stageBodyEl.querySelector("#undoDecision")?.addEventListener("click", () => {
+        state.adoptedOs = state.adoptedOs === "talos" ? "ubuntu" : "talos";
+        state.justChangedDecision = false;
+        renderStage();
+      });
+      stageBodyEl.querySelectorAll("[data-adopt]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.adoptedOs = btn.dataset.adopt;
+          state.justChangedDecision = true;
+          renderStage();
+        });
+      });
+      bindTaskCheckboxes(stageBodyEl);
+      bindSeedChips(stageBodyEl);
+    }
+
+    function renderTasksStage() {
+      const openCount = state.tasks.filter((t) => !t.done).length;
+      stageBodyEl.innerHTML = `
+        <div class="page-header">
+          <div class="page-kicker">
+            <span>Live List</span>
+            <span>·</span>
+            <span>Tasks Renderer (Core Model Slice 1)</span>
+          </div>
+          <h2 class="page-title">Open Tasks</h2>
+          <p class="page-brief">
+            Direct Postgres mutations — checking a task off here updates <code>/tasks</code>, any linked Page, and MCP immediately.
+          </p>
+        </div>
+
+        <div class="section-block">
+          <div class="section-head">
+            <h3 class="section-title">${openCount} open · ${state.tasks.length} total</h3>
+            <span class="section-tag">Click checkbox to toggle</span>
+          </div>
+          <div class="task-list">
+            ${state.tasks.map(renderTaskRowHtml).join("")}
+          </div>
+        </div>
+      `;
+      bindTaskCheckboxes(stageBodyEl);
+    }
+
+    function renderTaskRowHtml(t) {
+      return `
+        <div class="task-row ${t.done ? "done" : ""} ${t.justChanged ? "just-changed" : ""}">
+          <button class="task-check ${t.done ? "checked" : ""}" type="button" data-toggle-task="${t.id}" aria-label="Toggle ${t.id}">
+            ${t.done ? `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>` : ""}
+          </button>
+          <span class="task-ref">${t.id}</span>
+          <span class="task-title">${escapeHtml(t.title)}</span>
+          <span class="proj-chip"><span class="proj-dot" style="background:${t.projColor}"></span>${t.project}</span>
+        </div>
+      `;
+    }
+
+    function renderWorkspaceW12() {
+      const kvGb = Number(((state.vramCtx / 16) * 1.45 * state.vramBatch).toFixed(1));
+      const quants = [
+        { name: "Q4_K_M", base: 8.6 },
+        { name: "Q6_K", base: 11.4 },
+        { name: "Q8_0", base: 14.9 },
+      ];
+      const maxScale = 24;
+
+      stageBodyEl.innerHTML = `
+        <div class="page-header">
+          <div class="page-kicker">
+            <span>W-12</span>
+            <span>·</span>
+            <span>Code Workspace (Core Model §6)</span>
+          </div>
+          <div class="ws-toolbar">
+            <h2 class="page-title">Qwen3.6 VRAM Calculator</h2>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="build-pill">● v3 · build passed</span>
+              <div class="ws-seg">
+                <button type="button" class="${state.wsMode === "preview" ? "active" : ""}" data-ws-mode="preview">Preview</button>
+                <button type="button" class="${state.wsMode === "code" ? "active" : ""}" data-ws-mode="code">Code</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        ${
+          state.wsMode === "preview"
+            ? `
+          <div class="vram-frame">
+            <div class="vram-controls">
+              <label class="vram-field">
+                <span>Context window (<code>-c</code>): <strong>${state.vramCtx}k</strong></span>
+                <input type="range" id="vramCtxRange" min="8" max="64" step="8" value="${state.vramCtx}" />
+              </label>
+              <label class="vram-field">
+                <span>Parallel slots (<code>-np</code>): <strong>${state.vramBatch}</strong></span>
+                <input type="range" id="vramBatchRange" min="1" max="4" step="1" value="${state.vramBatch}" />
+              </label>
+            </div>
+
+            <div class="vram-bars">
+              ${quants
+                .map((q) => {
+                  const total = Number((q.base + kvGb).toFixed(1));
+                  const pct = Math.min(100, (total / maxScale) * 100);
+                  const cls = total > 16 ? "over" : total > 12 ? "warn" : "";
+                  return `
+                    <div class="vram-row">
+                      <span style="font-family:var(--font-mono);color:var(--ink);">${q.name}</span>
+                      <div class="vram-track">
+                        <div class="vram-fill ${cls}" style="width:${pct}%"></div>
+                        ${state.show12GbLine ? `<div class="vram-limit-line" style="left:50%" title="12 GB limit"></div>` : ""}
+                      </div>
+                      <span style="font-family:var(--font-mono);text-align:right;color:var(--ink-soft);">${total} GB</span>
+                    </div>
+                  `;
+                })
+                .join("")}
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);">
+              <span>KV cache estimate: <strong style="font-family:var(--font-mono);color:var(--ink-soft);">${kvGb} GB</strong> (scale: 0–24 GB)</span>
+              ${
+                state.show12GbLine
+                  ? `<span class="vram-limit-tag">— 12 GB line added via chat follow-up</span>`
+                  : `<button class="oq-chip" type="button" data-seed="Add a 12 GB line">Try in chat: “Add a 12 GB line”</button>`
+              }
+            </div>
+          </div>
+          <p style="margin:0;font-size:12.5px;color:var(--muted);">
+            Notice there is no separate Playground composer here (Core Model §6): follow-ups and fixes flow through the chat with <code>on_stage: W-12</code>.
+          </p>
+        `
+            : `
+          <pre class="code-pane">// workspace: W-12 / vram-calculator.tsx (v3 · build passed)
+export function VramCalculator({ ctxK = ${state.vramCtx}, slots = ${state.vramBatch}, limitGb = ${state.show12GbLine ? 12 : "null"} }) {
+  const kvGb = (ctxK / 16) * 1.45 * slots;
+  const quants = [
+    { name: "Q4_K_M", base: 8.6 },
+    { name: "Q6_K",   base: 11.4 },
+    { name: "Q8_0",   base: 14.9 },
+  ];
+  return quants.map(q => ({ ...q, totalGb: +(q.base + kvGb).toFixed(1) }));
+}</pre>
+        `
+        }
+      `;
+
+      stageBodyEl.querySelectorAll("[data-ws-mode]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.wsMode = btn.dataset.wsMode;
+          renderWorkspaceW12();
+        });
+      });
+      stageBodyEl.querySelector("#vramCtxRange")?.addEventListener("input", (e) => {
+        state.vramCtx = Number(e.target.value);
+        renderWorkspaceW12();
+      });
+      stageBodyEl.querySelector("#vramBatchRange")?.addEventListener("input", (e) => {
+        state.vramBatch = Number(e.target.value);
+        renderWorkspaceW12();
+      });
+      bindSeedChips(stageBodyEl);
+    }
+
+    function renderDiagramD7() {
+      stageBodyEl.innerHTML = `
+        <div class="page-header">
+          <div class="page-kicker">
+            <span>D-7</span>
+            <span>·</span>
+            <span>Diagram Renderer (Core Model Slice 3)</span>
+          </div>
+          <h2 class="page-title">Cluster &amp; Turn Flow Topology</h2>
+          <p class="page-brief">
+            Embedded in <code>P-3</code> and inspectable as its own stage tab. Click a node to jump to its linked page.
+          </p>
+        </div>
+
+        <div class="diagram-canvas">
+          <svg class="diagram-svg" viewBox="0 0 520 210" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" opacity="0.55" />
+              </marker>
+            </defs>
+            <g stroke="var(--rule)" stroke-width="1.5" marker-end="url(#arr)">
+              <path d="M 132 62 L 188 62" />
+              <path d="M 326 62 L 382 62" />
+              <path d="M 257 90 L 257 136" stroke="var(--virgil)" />
+            </g>
+
+            <rect x="16" y="34" width="116" height="56" rx="12" fill="var(--wash)" stroke="var(--line-strong)" />
+            <text x="74" y="58" text-anchor="middle" fill="var(--ink)" font-size="12.5" font-weight="500">VLAN 20</text>
+            <text x="74" y="75" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="var(--font-mono)">homelab-net</text>
+
+            <rect x="190" y="34" width="136" height="56" rx="12" fill="var(--wash)" stroke="var(--line-strong)" />
+            <text x="258" y="58" text-anchor="middle" fill="var(--ink)" font-size="12.5" font-weight="500">Cilium L2 / BGP</text>
+            <text x="258" y="75" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="var(--font-mono)">kube-proxy off</text>
+
+            <rect x="384" y="34" width="120" height="56" rx="12" fill="var(--wash)" stroke="var(--line-strong)" />
+            <text x="444" y="58" text-anchor="middle" fill="var(--ink)" font-size="12.5" font-weight="500">Talos Nodes</text>
+            <text x="444" y="75" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="var(--font-mono)">P-3 · adopted</text>
+
+            <rect x="172" y="138" width="172" height="52" rx="12" fill="var(--virgil-fill)" stroke="var(--virgil-line)" />
+            <text x="258" y="161" text-anchor="middle" fill="var(--virgil-text)" font-size="12" font-weight="500">MetalLB L2 Ripple</text>
+            <text x="258" y="177" text-anchor="middle" fill="var(--muted)" font-size="10.5" font-family="var(--font-mono)">unreviewed impact</text>
+          </svg>
+          <span class="diagram-caption">D-7 · last edited 4m ago by diagram_agent · version 2</span>
+        </div>
+      `;
+    }
+
+    /* =====================================================================
+       INTERACTIONS
+       ===================================================================== */
+    function openTab(tabId) {
+      if (state.scenario === "blank") {
+        state.scenario = tabId === "P-3" ? "page" : tabId === "W-12" ? "workspace" : "tasks";
+      }
+      if (!state.tabs.includes(tabId)) {
+        state.tabs.push(tabId);
+      }
+      state.activeTab = tabId;
+      renderAll();
+    }
+
+    function closeTab(tabId) {
+      state.tabs = state.tabs.filter((t) => t !== tabId);
+      if (state.activeTab === tabId) {
+        state.activeTab = state.tabs[state.tabs.length - 1] || null;
+      }
+      renderAll();
+    }
+
+    function switchScenario(name) {
+      state.scenario = name;
+      if (name === "blank") {
+        state.tabs = [];
+        state.activeTab = null;
+        setSidebarActive('[data-nav="new"]');
+      } else if (name === "general") {
+        state.tabs = [];
+        state.activeTab = null;
+        setSidebarActive('[data-conv="general"]');
+      } else if (name === "page") {
+        state.tabs = ["P-3", "D-7"];
+        state.activeTab = "P-3";
+        setSidebarActive('[data-conv="page"]');
+      } else if (name === "tasks") {
+        state.tabs = ["Tasks"];
+        state.activeTab = "Tasks";
+        setSidebarActive('[data-conv="tasks"]');
+      } else if (name === "workspace") {
+        state.tabs = ["W-12"];
+        state.activeTab = "W-12";
+        setSidebarActive('[data-conv="workspace"]');
+      }
+      document.querySelectorAll(".scenario-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.scenario === name);
+      });
+      renderAll();
+    }
+
+    function bindTaskCheckboxes(root) {
+      root.querySelectorAll("[data-toggle-task]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const task = state.tasks.find((t) => t.id === btn.dataset.toggleTask);
+          if (!task) return;
+          task.done = !task.done;
+          task.justChanged = true;
+          renderStage();
+          setTimeout(() => {
+            task.justChanged = false;
+          }, 1600);
+        });
+      });
+    }
+
+    function bindSeedChips(root) {
+      root.querySelectorAll("[data-seed]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          threadInputEl.value = btn.dataset.seed;
+          threadSendEl.disabled = false;
+          threadInputEl.focus();
+        });
+      });
+    }
+
+    function handleSendMessage(text) {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+
+      if (state.scenario === "blank") {
+        state.scenario = "general";
+        state.conversations.general.title = trimmed.slice(0, 42);
+        state.conversations.general.messages = [];
+        document.querySelectorAll(".scenario-btn").forEach((b) => b.classList.toggle("active", b.dataset.scenario === "general"));
+        setSidebarActive('[data-conv="general"]');
+      }
+
+      const conv = state.conversations[state.scenario];
+      const onStageMeta = state.activeTab ? TAB_META[state.activeTab] : null;
+      conv.messages.push({
+        role: "user",
+        text: trimmed,
+        onStage: onStageMeta ? `${onStageMeta.ref} · ${onStageMeta.label}` : null,
+      });
+
+      const lower = trimmed.toLowerCase();
+      if (lower.includes("12 gb") || lower.includes("12gb")) {
+        state.show12GbLine = true;
+        if (!state.tabs.includes("W-12")) state.tabs.push("W-12");
+        state.activeTab = "W-12";
+        conv.messages.push({
+          role: "assistant",
+          trace: "coding_agent · edit(W-12) · v4 passed · 1.9s",
+          prose: [
+            "Added a <strong>12 GB</strong> reference marker across the quant bars in <code>W-12</code>. At 32k context, <code>Q4_K_M</code> stays comfortably under it while <code>Q6_K</code> crosses over."
+          ],
+          meta: "qwen3.6 · 1.9s · W-12 v4 passed · on_stage: W-12",
+          opened: { ref: "W-12", label: "VRAM Calculator" },
+        });
+      } else if (lower.includes("task")) {
+        if (!state.tabs.includes("Tasks")) state.tabs.push("Tasks");
+        state.activeTab = "Tasks";
+        conv.messages.push({
+          role: "assistant",
+          trace: "tasks_agent · list_tasks · 0.7s",
+          prose: [
+            "Opened your live task list on the stage. Any checkbox you toggle writes straight to Postgres."
+          ],
+          meta: "qwen3.6 · 0.7s · ui_action: open",
+          opened: { ref: "Tasks", label: "Open Tasks" },
+        });
+      } else if (lower.includes("cilium") || lower.includes("metallb")) {
+        conv.messages.push({
+          role: "assistant",
+          trace: "page_agent · read_topic(P-3, homelab-network) · 1.3s",
+          prose: [
+            "Since you’re already enabling Cilium with kube-proxy replacement, Cilium’s built-in <strong>L2 Announcements</strong> removes MetalLB completely and keeps one fewer DaemonSet on Talos.",
+            "Want me to record that decision on <code>P-3</code> and resolve the ripple on <code>homelab-network</code>?"
+          ],
+          meta: "qwen3.6 · 1.3s · 214 tok · cache 93%",
+          offers: [
+            { label: "Inspect D-7 topology", ref: "D-7", action: "open", target: "D-7" }
+          ],
+        });
+      } else {
+        conv.messages.push({
+          role: "assistant",
+          trace: onStageMeta ? `direct reply · hint ${onStageMeta.ref} · 0.8s` : "direct reply · 0.8s",
+          prose: [
+            "Got it — kept the stage calm since you didn’t ask to open or change anything. Mention a task, diagram, page, or workspace whenever you want it pulled up beside the chat."
+          ],
+          meta: "qwen3.6 · 0.8s · 118 tok",
+        });
+      }
+
+      renderAll();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderAll() {
+      renderChat();
+      renderStage();
+      requestAnimationFrame(placeSidebarKey);
+    }
+
+    /* =====================================================================
+       EVENT LISTENERS
+       ===================================================================== */
+    document.querySelectorAll(".scenario-btn").forEach((btn) => {
+      btn.addEventListener("click", () => switchScenario(btn.dataset.scenario));
+    });
+
+    document.querySelectorAll("[data-conv]").forEach((btn) => {
+      btn.addEventListener("click", () => switchScenario(btn.dataset.conv));
+    });
+
+    document.querySelectorAll("[data-scenario-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => switchScenario(btn.dataset.scenarioJump));
+    });
+
+    document.querySelectorAll("[data-starter]").forEach((btn) => {
+      btn.addEventListener("click", () => switchScenario(btn.dataset.starter));
+    });
+
+    document.addEventListener("click", (e) => {
+      const openBtn = e.target.closest("[data-open-tab]");
+      if (openBtn) {
+        openTab(openBtn.dataset.openTab);
+        return;
+      }
+      const closeBtn = e.target.closest("[data-close-tab]");
+      if (closeBtn) {
+        closeTab(closeBtn.dataset.closeTab);
+        return;
+      }
+    });
+
+    document.getElementById("closeAllTabs").addEventListener("click", () => {
+      state.tabs = [];
+      state.activeTab = null;
+      renderAll();
+    });
+
+    attachedPillEl.addEventListener("click", () => openTab("P-3"));
+
+    document.getElementById("sidebarToggle").addEventListener("click", () => {
+      sidebarEl.classList.toggle("collapsed");
+      setTimeout(placeSidebarKey, 50);
+    });
+
+    document.getElementById("themeToggle").addEventListener("click", (e) => {
+      const html = document.documentElement;
+      const isLight = html.getAttribute("data-theme") === "light";
+      html.setAttribute("data-theme", isLight ? "dark" : "light");
+      e.target.textContent = isLight ? "Light theme" : "Dark theme";
+    });
+
+    document.getElementById("bgSelect").addEventListener("change", (e) => {
+      document.getElementById("artLayer").style.backgroundImage = `url("../../../frontend/public/background/${e.target.value}")`;
+    });
+
+    threadInputEl.addEventListener("input", () => {
+      threadSendEl.disabled = !threadInputEl.value.trim();
+    });
+
+    threadInputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        if (threadInputEl.value.trim()) threadFormEl.requestSubmit();
+      }
+    });
+
+    threadFormEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = threadInputEl.value;
+      threadInputEl.value = "";
+      threadSendEl.disabled = true;
+      handleSendMessage(val);
+    });
+
+    askInputEl.addEventListener("input", () => {
+      askSendEl.disabled = !askInputEl.value.trim();
+    });
+
+    askInputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        if (askInputEl.value.trim()) askFormEl.requestSubmit();
+      }
+    });
+
+    askFormEl.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = askInputEl.value;
+      askInputEl.value = "";
+      askSendEl.disabled = true;
+      handleSendMessage(val);
+    });
+
+    window.addEventListener("resize", placeSidebarKey);
+
+    // Initial render
+    renderAll();
+  </script>
+</body>
+
+</html>

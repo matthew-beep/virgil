@@ -34,6 +34,9 @@ export default function ChatViewport({ ref, children }: { ref: Ref<ChatViewportH
   const expectedTop = useRef<number | null>(null);
   // scrollHeight when last checked, to notice content growing below.
   const lastHeight = useRef(0);
+  // Width when last checked: a narrower column (the stage opening) rewraps the
+  // text taller, which isn't new content.
+  const lastWidth = useRef(0);
   // Content grew below while not following: label the button "New messages".
   const grewBelow = useRef(false);
   // The user just opened or closed a panel: resizes until this time are theirs.
@@ -85,7 +88,9 @@ export default function ChatViewport({ ref, children }: { ref: Ref<ChatViewportH
     const observer = new ResizeObserver(() => {
       // Unmounting: React has cleared the ref, but this effect's cleanup hasn't run yet.
       if (!scrollerRef.current) return;
-      const grew = el.scrollHeight > lastHeight.current;
+      const reflowed = el.clientWidth !== lastWidth.current;
+      lastWidth.current = el.clientWidth;
+      const grew = el.scrollHeight > lastHeight.current && !reflowed;
       lastHeight.current = el.scrollHeight;
       if (performance.now() < userToggleUntil.current) {
         // Don't move what the user just opened; keep following only if still at the bottom.
