@@ -68,6 +68,7 @@ class _Form(Decision):
     # No default, so the schema requires it: the model always fills it in, with
     # null when there's no agent.
     query: str | None
+    show: bool
 
 
 # One line per registered agent: the orchestrator chooses from its description.
@@ -102,6 +103,9 @@ Fill in:
 - confidence: 0 to 1, how sure you are that you can answer well with what
   you have now. Use under 0.7 if the request is ambiguous or you're
   missing something you need.
+- show: true only if the user asked to see or open something ("show me
+  D-2", "open my tasks", "draw a diagram of X"). Asking about it isn't
+  asking to see it: "what's in D-2?" is false. Otherwise false.
 
 Rules:
 - Current state (is it up, is it running, what's loaded) always needs an

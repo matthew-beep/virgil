@@ -36,6 +36,11 @@ class Decision(BaseModel):
     # existed. The decision call requires the field (it may be null).
     query: str | None = None
     confidence: float
+    # Whether the user asked to see what this turn reads or makes ("show me
+    # D-2", "make a diagram of X"), not just to hear about it. Code picks what
+    # opens, from the turn's tool calls (Core Model §5.2). False on rows saved
+    # before it existed; the decision call requires it.
+    show: bool = False
 
 
 # Images on one message (Image Chat §1): four at ~1,000 tokens each already
