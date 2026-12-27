@@ -13,12 +13,13 @@ import re
 import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import datetime
 from typing import Any, Literal
 
 import openai
 
 from app import llm
+from app.config import local_zone
 from app.agents.citations import attach_citations, citation_for
 from app.agents.excerpts import attach_excerpts
 from app.agents.steps import Steps
@@ -100,8 +101,9 @@ class Agent:
     tools: list[Tool]
     # Fixed: plain code that picks the calls. Set this or `instructions`, not both.
     choose: Callable[[str], list[ToolCall]] | None = None
-    # Model loop: the system prompt. "{date}" is replaced with today's date, so
-    # "this week" can become a date.
+    # Model loop: the system prompt. "{date}" and "{time}" are replaced with
+    # today's date and the time now, in the user's zone (fill_instructions), so
+    # "this week" or "the last hour" can become a time.
     instructions: str | None = None
     # Model loop: model calls before it must write its findings.
     max_steps: int = 3
@@ -112,6 +114,17 @@ class Agent:
     def __post_init__(self) -> None:
         if (self.choose is None) == (self.instructions is None):
             raise ValueError(f"{self.name}: set exactly one of choose or instructions")
+
+
+def fill_instructions(instructions: str, now: datetime | None = None) -> str:
+    """An agent's instructions with {date} and {time} filled in, in the user's
+    zone (TIMEZONE): "Saturday, 2026-12-27" and "14:05 (UTC-08:00)". The
+    offset is there so the agent can write a time the tools read the same way."""
+    now = (now or datetime.now(local_zone())).astimezone(local_zone())
+    offset = now.isoformat()[-6:]
+    return instructions.replace("{date}", now.strftime("%A, %Y-%m-%d")).replace(
+        "{time}", f"{now.strftime('%H:%M')} (UTC{offset})"
+    )
 
 
 async def run_agent(agent: Agent, query: str, steps: Steps) -> AsyncIterator[Event | Findings]:
@@ -154,7 +167,7 @@ async def _model_loop(
     """
     assert agent.instructions is not None
     messages: list[dict] = [
-        {"role": "system", "content": agent.instructions.replace("{date}", date.today().strftime("%A, %Y-%m-%d"))},
+        {"role": "system", "content": fill_instructions(agent.instructions)},
         {"role": "user", "content": query},
     ]
     schemas = [tool.openai_schema() for tool in agent.tools]

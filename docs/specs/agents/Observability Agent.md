@@ -2,7 +2,7 @@
 
 Nov 9, 2026 · @Matthew Herradura
 
-Status: proposed. Nothing built. Its dependencies are in: `app/observability.py` has the shared queries (Monitor §10: `query_events`, `turn_timeline`, `recent_turns`, `server_lines`) and the log file is written (§6). Updated Nov 30, 2026: the same tools can also reach Claude over MCP, as another approach (§10).
+Status: steps 1–3 built Dec 27, 2026 (§8): the four tools in `app/tools/observability.py`, `{time}` in agent instructions (`fill_instructions` in `app/agents/base.py`, in the user's zone), and the agent in `app/agents/observability.py` with a rule of its own in the orchestrator's instructions. Tests: `tests/test_observability_tools.py`, `tests/test_observability_agent.py`; `app/scripts/decision_test.py` routes all eight of its cases (§1 and its near misses) correctly, one run, Dec 27. Next: step 4, the §1 questions in a real chat. Not in `MCP_TOOLS` yet: decided Dec 27 to build the agent in Virgil first, MCP after (§10). Updated Nov 30, 2026: the same tools can also reach Claude over MCP, as another approach (§10).
 Depends on: [Monitor](../Monitor.md) (`app/observability.py`, the server-line buffer and log file), [Event Log](../Event%20Log.md), [Agent Loop](../Agent%20Loop.md) (`run_agent`, `decision_log`), the model-loop machinery from the [GitHub Agent](GitHub%20Agent.md)
 Related: `services_agent` (live service status), `github_agent` (Virgil's code)
 
@@ -108,7 +108,7 @@ Read-only: nothing it can call changes anything. Logs can hold tracebacks, reque
 
 ## 9. Open questions
 
-- **Time zone.** "Yesterday" and "this morning" mean the user's time; events are stored in UTC. The tools take ISO times with an offset; the instructions need the user's zone (one user: a setting).
+- **Time zone.** Decided Dec 27, 2026: a `TIMEZONE` setting (an IANA name; blank is the machine's own zone, `app.config.local_zone()`). The tools print times in it, say which zone in `times_in`, and read a time without an offset as in it. The `{time}` substitution (§8 step 2) uses the same zone.
 - **Lines in a table later?** If `text` search over 7 days of the file is too slow, or the agent needs more than time and id filters.
 - **Overlap with `services_agent`.** "Is Qdrant OK?" is services; "why did Qdrant fail earlier?" is this one. If the orchestrator confuses them, merge the descriptions' wording, or let this agent call `services_agent`'s checks.
 

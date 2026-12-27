@@ -110,6 +110,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/diagrams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Diagrams
+         * @description The user's diagrams, most recently changed first.
+         */
+        get: operations["list_diagrams_api_diagrams_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/diagrams/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Diagram
+         * @description One diagram: its nodes and edges, its version, and what the last change touched.
+         */
+        get: operations["get_diagram_api_diagrams__ref__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events": {
         parameters: {
             query?: never;
@@ -1446,7 +1486,7 @@ export interface components {
         };
         ChatEvent: components["schemas"]["StatusEvent"] | components["schemas"]["DecisionEvent"] | components["schemas"]["AgentDecisionEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["CancelledEvent"] | components["schemas"]["EndEvent"];
         /** @enum {string} */
-        AgentName: "services_agent" | "github_agent" | "web_search_agent" | "vision_agent" | "tasks_agent";
+        AgentName: "services_agent" | "github_agent" | "web_search_agent" | "vision_agent" | "tasks_agent" | "diagrams_agent" | "observability_agent";
         ToolArgs: {
             get_service_health: Record<string, never>;
             list_repos: {
@@ -1619,6 +1659,113 @@ export interface components {
                 spec_section?: string | null;
                 /** @description Place it after this ref on the same level, or "top". */
                 move_after?: string;
+            };
+            list_diagrams: {
+                /** @description Find diagrams whose title or notes contain this. */
+                text?: string;
+                /** @description Default 50. */
+                limit?: number;
+            };
+            read_diagram: {
+                /** @description The diagram's ref, such as D-7. */
+                diagram: string;
+            };
+            create_diagram: {
+                title: string;
+                /** @description What the diagram is for. */
+                notes?: string;
+                /**
+                 * @description right (left to right) or down. Default: the flowchart's, else right.
+                 * @enum {string}
+                 */
+                direction?: "right" | "down";
+                /** @description The diagram to start with. */
+                mermaid?: string;
+            };
+            edit_diagram: {
+                /** @description The diagram's ref, such as D-7. */
+                diagram: string;
+                ops: {
+                    /** @enum {string} */
+                    op: "add_node" | "update_node" | "remove_node" | "connect" | "update_edge" | "disconnect" | "set_title";
+                    key?: string;
+                    label?: string | null;
+                    /** @enum {string} */
+                    kind?: "service" | "database" | "queue" | "cache" | "client" | "external" | "storage" | "note" | "group";
+                    group?: string | null;
+                    notes?: string | null;
+                    from?: string;
+                    to?: string;
+                    /**
+                     * @description sync (solid, the default), async (dashed), data (thick).
+                     * @enum {string}
+                     */
+                    style?: "sync" | "async" | "data";
+                    title?: string;
+                }[];
+            };
+            recent_turns: {
+                /** @description ISO time; without an offset it's the user's local time. */
+                since?: string;
+                /** @description ISO time; without an offset it's the user's local time. */
+                until?: string;
+                /** @enum {string} */
+                status?: "done" | "error" | "cancelled" | "running";
+                /** @description "current" or a conversation id. */
+                conversation?: string;
+                /** @default 10 */
+                limit: number;
+            };
+            turn_timeline: {
+                /** @description A job id (the 8 characters in the logs are enough), or "previous" (the turn before this one) or "last_error". */
+                turn: string;
+                /**
+                 * @description Include the server's log lines.
+                 * @default true
+                 */
+                lines: boolean;
+            };
+            search_events: {
+                /** @description ISO time; without an offset it's the user's local time. */
+                since?: string;
+                /** @description ISO time; without an offset it's the user's local time. */
+                until?: string;
+                /**
+                 * @description Only this level.
+                 * @enum {string}
+                 */
+                level?: "info" | "warning" | "error";
+                /** @description An event kind or a list of them, e.g. llm.call, job.error, http.error, title.failed. */
+                kind?: string | string[];
+                /** @description Matched anywhere in the event's fields, ignoring case. */
+                text?: string;
+                /** @description A job id (the 8 characters in the logs are enough), "previous" or "last_error". */
+                job_id?: string;
+                /** @description "current" or a conversation id. */
+                conversation?: string;
+                /** @default 30 */
+                limit: number;
+            };
+            server_lines: {
+                /** @description The newest n lines. Default 50 with no time range; with one, the whole range. */
+                last_n?: number;
+                /** @description ISO time; without an offset it's the user's local time. */
+                since?: string;
+                /** @description ISO time; without an offset it's the user's local time. */
+                until?: string;
+                /**
+                 * @description This level and above.
+                 * @enum {string}
+                 */
+                level?: "DEBUG" | "INFO" | "WARNING" | "ERROR";
+                /** @description A logger name or its start, e.g. virgil or httpx. */
+                logger?: string;
+                /** @description Matched in the message or traceback, ignoring case. */
+                text?: string;
+                /** @description A job id (the 8 characters in the logs are enough). */
+                job_id?: string;
+                /** @description A request id, or its first 8 characters. */
+                request_id?: string;
             };
         };
     };
@@ -1882,6 +2029,80 @@ export interface operations {
             };
             /** @description A reply is running in this conversation */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_diagrams_api_diagrams_get: {
+        parameters: {
+            query?: {
+                text?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_diagram_api_diagrams__ref__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description No such diagram, or not yours */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

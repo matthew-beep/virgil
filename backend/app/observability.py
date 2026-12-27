@@ -47,12 +47,18 @@ async def query_events(
     request_id: str | None = None,
     text: str | None = None,
     before: UUID | None = None,
+    exclude_job_id: UUID | None = None,
+    exclude_request_id: str | None = None,
     limit: int = 100,
 ) -> tuple[list[LogEvent], UUID | None]:
     """Events newest first, and the `before` for the next page (None on the last).
 
     Paged by id rather than offset: uuid7s sort by time, so `id < before` is
     the next page, stays fast at any depth, and doesn't shift as rows land.
+
+    `exclude_job_id` and `exclude_request_id` leave one job's events out (and
+    the request that started it), in the query, so they never use up the limit:
+    the Observability Agent's tools never report their own run.
     """
     owner = LogEvent.user_id == user_id
     query = select(LogEvent).where(or_(owner, LogEvent.user_id.is_(None)) if include_unowned else owner)
@@ -75,6 +81,10 @@ async def query_events(
         query = query.where(cast(LogEvent.data, Text).icontains(text, autoescape=True))
     if before is not None:
         query = query.where(LogEvent.id < before)
+    if exclude_job_id is not None:
+        query = query.where(or_(LogEvent.job_id.is_(None), LogEvent.job_id != exclude_job_id))
+    if exclude_request_id is not None:
+        query = query.where(or_(LogEvent.request_id.is_(None), LogEvent.request_id != exclude_request_id))
     # One extra row says whether another page exists, so the last page never
     # hands out a cursor to an empty one.
     rows = list(await session.scalars(query.order_by(LogEvent.id.desc()).limit(limit + 1)))
@@ -207,11 +217,12 @@ async def recent_turns(
     conversation_id: UUID | None = None,
     status: str | None = None,
     unseen: bool = False,
+    exclude_job_id: UUID | None = None,
     limit: int = 30,
 ) -> list[dict[str, Any]]:
     """Jobs newest first, each with its question, the agents and tools it ran,
     and the reply's timings (spec §10). `unseen`: only finished jobs not yet
-    seen (§13.1)."""
+    seen (§13.1). `exclude_job_id`: leave one job out (the caller's own)."""
     # The user message the job answers: the last one in its conversation up to
     # when the job was created (same transaction, so the same now()).
     question = (
@@ -241,6 +252,8 @@ async def recent_turns(
         query = query.where(Job.status == status)
     if unseen:
         query = query.where(UNSEEN)
+    if exclude_job_id is not None:
+        query = query.where(Job.id != exclude_job_id)
     rows =(await session.execute(query.order_by(Job.created_at.desc(), Job.id.desc()).limit(limit))).all()
     if not rows:
         return []
@@ -307,6 +320,50 @@ def summarize_turn(
         "gen_per_sec": reply.get("gen_per_sec"),
         "stages": [slim(stage) for stage in build_stages(job, events, now or datetime.now(UTC))],
     }
+
+
+class AmbiguousJobRef(ValueError):
+    """A short id that starts more than one of the user's jobs."""
+
+
+async def resolve_job_ref(session: AsyncSession, user_id: UUID, ref: str) -> UUID | None:
+    """A job of the user's from its full id or the start of it (the 8 characters
+    the log tags show), dashes or not. None if no job of theirs matches, so
+    another user's job looks the same as no job."""
+    prefix = _norm(ref.strip())
+    if len(prefix) < 6 or any(c not in "0123456789abcdef" for c in prefix):
+        return None
+    ids = list(
+        await session.scalars(
+            select(Job.id)
+            .where(Job.user_id == user_id, func.replace(cast(Job.id, Text), "-", "").startswith(prefix))
+            .limit(2)
+        )
+    )
+    if len(ids) > 1:
+        raise AmbiguousJobRef(f"{ref!r} starts more than one job: give more of the id.")
+    return ids[0] if ids else None
+
+
+async def previous_job(session: AsyncSession, user_id: UUID, job_id: UUID) -> UUID | None:
+    """The job before this one in the same conversation, or None."""
+    job = await session.scalar(select(Job).where(Job.id == job_id, Job.user_id == user_id))
+    if job is None or job.conversation_id is None:
+        return None
+    return await session.scalar(
+        select(Job.id)
+        .where(Job.user_id == user_id, Job.conversation_id == job.conversation_id, Job.created_at < job.created_at)
+        .order_by(Job.created_at.desc())
+        .limit(1)
+    )
+
+
+async def last_error_job(session: AsyncSession, user_id: UUID, *, exclude_job_id: UUID | None = None) -> UUID | None:
+    """The user's most recent job that ended in an error."""
+    query = select(Job.id).where(Job.user_id == user_id, Job.status == "error")
+    if exclude_job_id is not None:
+        query = query.where(Job.id != exclude_job_id)
+    return await session.scalar(query.order_by(Job.created_at.desc()).limit(1))
 
 
 # ---- Server lines (spec §6): the log file, or the buffer without one ----

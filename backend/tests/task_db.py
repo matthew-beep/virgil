@@ -8,7 +8,8 @@ on the same server as the dev database, and must never reach `virgil` itself:
 - `task_db_url()` refuses any other name, and these helpers build their
   own engine; they never use app.db's.
 - The first use in a run brings `virgil_test` up to the latest migration.
-- Each test starts from empty task and diagram tables and two fresh users, so it can check
+- Each test starts from empty task, diagram and event tables and two fresh users (the
+  rest of a user's rows go with them), so it can check
   that one user can't see another's tasks or diagrams.
 
 If the server can't be reached (offline, Tailscale down), the tests are skipped
@@ -111,7 +112,7 @@ async def _fresh(session: async_sessionmaker[AsyncSession]) -> Db:
     async with session() as s, s.begin():
         # virgil_test holds nothing worth keeping: empty the users too (CASCADE
         # clears whatever points at them), and restart task numbers at 1.
-        await s.execute(text("TRUNCATE users, task_changes, tasks, projects, diagram_versions, diagrams RESTART IDENTITY CASCADE"))
+        await s.execute(text("TRUNCATE users, task_changes, tasks, projects, diagram_versions, diagrams, events RESTART IDENTITY CASCADE"))
         ids = []
         for _ in range(2):
             ids.append(

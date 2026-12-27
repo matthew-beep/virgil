@@ -7,7 +7,7 @@ One spec per agent. The loop that runs them, and what every agent and tool is, i
 | `services_agent` | Fixed | Built (slice 1) | [Agent Loop](../Agent%20Loop.md) §4 |
 | `github_agent` | Model loop | Built (Nov 8, 2026) | [GitHub Agent](GitHub%20Agent.md) |
 | `web_search_agent` | Model loop | Built (Nov 9–11, 2026); a real chat with the Sources list and the decision re-test remain | [Web Search Agent](Web%20Search%20Agent.md) |
-| `observability_agent` | Model loop | Proposed (dependencies built; tools also planned over MCP) | [Observability Agent](Observability%20Agent.md) |
+| `observability_agent` | Model loop | Built (Dec 27, 2026), routing checked against the live model; the real-chat check remains. Read-only. Its tools go over MCP later | [Observability Agent](Observability%20Agent.md) |
 | `vision_agent` | Fixed | Built (Dec 6, 2026; step 5 of [Image Chat](../Image%20Chat.md)) | [Vision Agent](Vision%20Agent.md) |
 | `coding_agent` | Model loop | Built for `/playground` only (Dec 10, 2026; virtual file space + write/edit/check loop); not wired to the orchestrator | [Coding Agent](Coding%20Agent.md) |
 | `tasks_agent` | Model loop | Built (Dec 18, 2026); the real-model check remains. The first agent that writes | [Tasks Agent](Tasks%20Agent.md) |

@@ -283,6 +283,118 @@
         }
       }
     },
+    "/api/diagrams": {
+      "get": {
+        "tags": [
+          "diagrams"
+        ],
+        "summary": "List Diagrams",
+        "description": "The user's diagrams, most recently changed first.",
+        "operationId": "list_diagrams_api_diagrams_get",
+        "parameters": [
+          {
+            "name": "text",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Text"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Diagrams Api Diagrams Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/diagrams/{ref}": {
+      "get": {
+        "tags": [
+          "diagrams"
+        ],
+        "summary": "Get Diagram",
+        "description": "One diagram: its nodes and edges, its version, and what the last change touched.",
+        "operationId": "get_diagram_api_diagrams__ref__get",
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ref"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Get Diagram Api Diagrams  Ref  Get"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such diagram, or not yours"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
@@ -3978,7 +4090,9 @@
           "github_agent",
           "web_search_agent",
           "vision_agent",
-          "tasks_agent"
+          "tasks_agent",
+          "diagrams_agent",
+          "observability_agent"
         ]
       },
       "ToolArgs": {
@@ -4488,6 +4602,308 @@
             ],
             "minProperties": 2,
             "additionalProperties": false
+          },
+          "list_diagrams": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "Find diagrams whose title or notes contain this."
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200,
+                "description": "Default 50."
+              }
+            },
+            "additionalProperties": false
+          },
+          "read_diagram": {
+            "type": "object",
+            "properties": {
+              "diagram": {
+                "type": "string",
+                "description": "The diagram's ref, such as D-7."
+              }
+            },
+            "required": [
+              "diagram"
+            ],
+            "additionalProperties": false
+          },
+          "create_diagram": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "notes": {
+                "type": "string",
+                "description": "What the diagram is for."
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "right",
+                  "down"
+                ],
+                "description": "right (left to right) or down. Default: the flowchart's, else right."
+              },
+              "mermaid": {
+                "type": "string",
+                "description": "The diagram to start with."
+              }
+            },
+            "required": [
+              "title"
+            ],
+            "additionalProperties": false
+          },
+          "edit_diagram": {
+            "type": "object",
+            "properties": {
+              "diagram": {
+                "type": "string",
+                "description": "The diagram's ref, such as D-7."
+              },
+              "ops": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "add_node",
+                        "update_node",
+                        "remove_node",
+                        "connect",
+                        "update_edge",
+                        "disconnect",
+                        "set_title"
+                      ]
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "service",
+                        "database",
+                        "queue",
+                        "cache",
+                        "client",
+                        "external",
+                        "storage",
+                        "note",
+                        "group"
+                      ]
+                    },
+                    "group": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "notes": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "from": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "string"
+                    },
+                    "style": {
+                      "type": "string",
+                      "enum": [
+                        "sync",
+                        "async",
+                        "data"
+                      ],
+                      "description": "sync (solid, the default), async (dashed), data (thick)."
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "diagram",
+              "ops"
+            ],
+            "additionalProperties": false
+          },
+          "recent_turns": {
+            "type": "object",
+            "properties": {
+              "since": {
+                "type": "string",
+                "description": "ISO time; without an offset it's the user's local time."
+              },
+              "until": {
+                "type": "string",
+                "description": "ISO time; without an offset it's the user's local time."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "done",
+                  "error",
+                  "cancelled",
+                  "running"
+                ]
+              },
+              "conversation": {
+                "type": "string",
+                "description": "\"current\" or a conversation id."
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30,
+                "default": 10
+              }
+            },
+            "additionalProperties": false
+          },
+          "turn_timeline": {
+            "type": "object",
+            "properties": {
+              "turn": {
+                "type": "string",
+                "description": "A job id (the 8 characters in the logs are enough), or \"previous\" (the turn before this one) or \"last_error\"."
+              },
+              "lines": {
+                "type": "boolean",
+                "default": true,
+                "description": "Include the server's log lines."
+              }
+            },
+            "required": [
+              "turn"
+            ],
+            "additionalProperties": false
+          },
+          "search_events": {
+            "type": "object",
+            "properties": {
+              "since": {
+                "type": "string",
+                "description": "ISO time; without an offset it's the user's local time."
+              },
+              "until": {
+                "type": "string",
+                "description": "ISO time; without an offset it's the user's local time."
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warning",
+                  "error"
+                ],
+                "description": "Only this level."
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ],
+                "description": "An event kind or a list of them, e.g. llm.call, job.error, http.error, title.failed."
+              },
+              "text": {
+                "type": "string",
+                "description": "Matched anywhere in the event's fields, ignoring case."
+              },
+              "job_id": {
+                "type": "string",
+                "description": "A job id (the 8 characters in the logs are enough), \"previous\" or \"last_error\"."
+              },
+              "conversation": {
+                "type": "string",
+                "description": "\"current\" or a conversation id."
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "default": 30
+              }
+            },
+            "additionalProperties": false
+          },
+          "server_lines": {
+            "type": "object",
+            "properties": {
+              "last_n": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200,
+                "description": "The newest n lines. Default 50 with no time range; with one, the whole range."
+              },
+              "since": {
+                "type": "string",
+                "description": "ISO time; without an offset it's the user's local time."
+              },
+              "until": {
+                "type": "string",
+                "description": "ISO time; without an offset it's the user's local time."
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "DEBUG",
+                  "INFO",
+                  "WARNING",
+                  "ERROR"
+                ],
+                "description": "This level and above."
+              },
+              "logger": {
+                "type": "string",
+                "description": "A logger name or its start, e.g. virgil or httpx."
+              },
+              "text": {
+                "type": "string",
+                "description": "Matched in the message or traceback, ignoring case."
+              },
+              "job_id": {
+                "type": "string",
+                "description": "A job id (the 8 characters in the logs are enough)."
+              },
+              "request_id": {
+                "type": "string",
+                "description": "A request id, or its first 8 characters."
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
@@ -4510,7 +4926,15 @@
           "list_tasks",
           "get_task",
           "create_tasks",
-          "update_task"
+          "update_task",
+          "list_diagrams",
+          "read_diagram",
+          "create_diagram",
+          "edit_diagram",
+          "recent_turns",
+          "turn_timeline",
+          "search_events",
+          "server_lines"
         ]
       }
     }

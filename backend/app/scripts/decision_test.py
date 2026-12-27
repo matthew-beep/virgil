@@ -35,6 +35,15 @@ CASES = [
     # near misses
     ("What's Postgres?", None),
     ("Is Postgres up?", "services_agent"),
+    # observability (agents/"Observability Agent.md" §1) and its near misses
+    ("Show me the last 50 lines of the server log", "observability_agent"),
+    ("Any errors since yesterday?", "observability_agent"),
+    ("Why did you pick github_agent on the last turn?", "observability_agent"),
+    ("Why was your reply before this one so slow?", "observability_agent"),
+    ("What failed today?", "observability_agent"),
+    ("Why did Qdrant fail earlier?", "observability_agent"),
+    ("Is Qdrant OK?", "services_agent"),
+    ("How does the event log work in virgil?", "github_agent"),
     ("Show me the Postgres setup in virgil", "github_agent"),
     ("What changed in virgil this week?", "github_agent"),
     ("How does step away work in virgil?", "github_agent"),

@@ -2,7 +2,7 @@
 
 Nov 29, 2026 · @Matthew Herradura
 
-Status: step 1 built Dec 1, 2026 (§9): `app/mcp/`, serving `get_service_health` at `/api/mcp`, no token yet. Lets Claude (Claude Code first) use Virgil as a set of tools: ask it a question, read past conversations, check its services, read its logs. Tailnet-only until Phase 6; going public is a separate, later stage (§8).
+Status: steps 1, 2 and 2b built (§9): `app/mcp/` at `/api/mcp`, with `McpAuth` and API tokens, serving `get_service_health` and the task and diagram tools. The log tools for step 3 exist (`app/tools/observability.py`, Dec 27, 2026) but aren't listed yet: the Observability Agent comes first. Lets Claude (Claude Code first) use Virgil as a set of tools: ask it a question, read past conversations, check its services, read its logs. Tailnet-only until Phase 6; going public is a separate, later stage (§8).
 Updated Nov 30, 2026: tools are defined once as Virgil `Tool`s and shared with the agents (§4.1); the log tools from the [Observability Agent](agents/Observability%20Agent.md) are exposed here too (§4.3).
 Updated Dec 14, 2026: task tools (§4.4), the one exception to read-only (§5). Built Dec 18, 2026 (`app/tools/tasks.py`, `MCP_WRITE_TOOLS` in `app/mcp/tools.py`); the Claude Code check in §9 step 2b is next.
 Updated Dec 15, 2026: a task's project is optional, refs are `T-42`, and a blank `MCP_TOKEN` turns MCP off (Q6).

@@ -32,6 +32,7 @@ const AGENTS: Partial<Record<AgentName, string>> = {
   web_search_agent: "web search",
   vision_agent: "vision",
   tasks_agent: "tasks",
+  observability_agent: "the logs",
 };
 
 const TOOLS: { [K in keyof ToolArgs]?: (args: ToolArgs[K]) => string } = {
@@ -55,6 +56,10 @@ const TOOLS: { [K in keyof ToolArgs]?: (args: ToolArgs[K]) => string } = {
   get_task: (a) => `Looking at task ${a.task}`,
   create_tasks: (a) => (a.tasks.length === 1 ? "Creating a task" : `Creating ${a.tasks.length} tasks`),
   update_task: (a) => `Updating task ${a.task}`,
+  recent_turns: (a) => (a.status === "error" ? "Looking for failed turns" : "Looking at recent turns"),
+  turn_timeline: (a) => (a.turn === "previous" ? "Going through the last turn" : `Going through turn ${a.turn}`),
+  search_events: (a) => (a.text ? `Searching the event log for ${quote(a.text)}` : "Searching the event log"),
+  server_lines: () => "Reading the server log",
 };
 
 type PastFormatter<T> = (args: T) => { icon: StepIconKind; lead: string; subject?: string; tail?: string };
@@ -119,6 +124,12 @@ const PAST_TOOLS: { [K in keyof ToolArgs]?: PastFormatter<ToolArgs[K]> } = {
     subject: a.tasks.length === 1 ? quote(a.tasks[0].title) : undefined,
   }),
   update_task: (a) => ({ icon: "task", lead: "Updated task", subject: a.task }),
+  recent_turns: (a) => ({ icon: "pulse", lead: a.status === "error" ? "Looked for failed turns" : "Looked at recent turns" }),
+  turn_timeline: (a) =>
+    a.turn === "previous" ? { icon: "pulse", lead: "Went through the last turn" } : { icon: "pulse", lead: "Went through turn", subject: a.turn },
+  search_events: (a) =>
+    a.text ? { icon: "search", lead: "Searched the event log for", subject: quote(a.text) } : { icon: "search", lead: "Searched the event log" },
+  server_lines: () => ({ icon: "file", lead: "Read the server log" }),
 };
 
 // `status` is the job's own (e.g. "Summarizing conversation…"); it's only
@@ -184,6 +195,7 @@ export function turnSummary(steps: TurnStep[]): string {
     if (only === "services_agent") return "Checked service health";
     if (only === "github_agent") return tools.length === 1 ? "Checked GitHub" : `Checked ${tools.length} places in GitHub`;
     if (only === "tasks_agent") return "Checked your tasks";
+    if (only === "observability_agent") return "Checked the logs";
     if (only === "vision_agent") return "Looked closely at the image";
   }
 
