@@ -109,7 +109,8 @@ A new event on the chat's existing SSE stream:
 - **The model only says whether you asked to see it.** The orchestrator's decision form gains one yes/no field, `show`.
 - **Code picks the target** from the tool calls that succeeded in that turn: the ref that was read or written, or the filters `list_tasks` was called with. A ref the model made up can't open.
 - **If you didn't ask to see it**, the reply can carry an "Open D-7" button. Nothing opens by itself.
-- **Only `open` at first.** Pinning and arranging come with pages.
+- **`action` is `open` or `offer`.** `open` when a decision said `show`, `offer` (the button) otherwise. The list is closed and grows one entry at a time; pinning and arranging come with pages.
+- **Code picks the target in `app/stage_targets.py`.** Failed calls and kinds the stage can't render yet don't count, a write beats a read, and the latest wins. Each kind lists the tools that produce it, so a new panel is one entry.
 
 Adding a field to the decision form can make the local model route worse. Run `app/scripts/decision_test.py` before and after.
 
@@ -178,4 +179,5 @@ All six confirmed as written, Dec 24, 2026. Slice 1 depends on 1–3.
 Open, and not blocking:
 
 - **Is the project screen a page with a fixed layout?** [Projects](Projects.md) §4 sketches a screen of a project's chats, tasks and linked pages. It could reuse the same renderers and live lists.
+- **May Virgil control the stage itself: close, focus, split, arrange?** §5.1 says no: Virgil opens, you arrange, and arranging lives in pages (§3, level 2). "Close the diagram" or "put tasks below it" touches no object, so no tool call gives a target. If yes: the model proposes a command (stage tools such as `close(target)` or `focus(pane)`), code checks it against what's on screen (`on_stage`, §5.3), and it goes out as one more `ui_action` action, through the frontend's one `stage.apply(command)`. Not more fields on the decision form: each one risks routing. A voice or gesture command could call `stage.apply` without the model.
 - **May Claude Code write workspaces over MCP?** Decided yes for diagrams ([Diagrams](Diagrams.md) §6.1: own objects only, every change undoable, token required). Workspaces should get the same answer on the same grounds when Workspaces.md is written.

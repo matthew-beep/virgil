@@ -451,10 +451,13 @@ def _ms_since(start: float) -> int:
 
 
 def trim(content: dict[str, Any] | None) -> dict[str, Any] | None:
-    """The result as is, or cut to MAX_RESULT_CHARS of its JSON if it's longer."""
+    """The result as is, or cut to MAX_RESULT_CHARS of its JSON if it's longer.
+    A cut result keeps its `ref`: the stage's target comes from it
+    (app/stage_targets.py), and a big diagram is still that diagram."""
     if content is None:
         return None
     text = json.dumps(content, default=str)
     if len(text) <= MAX_RESULT_CHARS:
         return content
-    return {"truncated": True, "chars": len(text), "start": text[:MAX_RESULT_CHARS]}
+    kept = {"ref": content["ref"]} if isinstance(content.get("ref"), str) else {}
+    return {"truncated": True, **kept, "chars": len(text), "start": text[:MAX_RESULT_CHARS]}

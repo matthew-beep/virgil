@@ -3801,6 +3801,11 @@
           "confidence": {
             "title": "Confidence",
             "type": "number"
+          },
+          "show": {
+            "default": false,
+            "title": "Show",
+            "type": "boolean"
           }
         },
         "required": [
@@ -4049,6 +4054,35 @@
         "title": "ToolCallEvent",
         "type": "object"
       },
+      "UiActionEvent": {
+        "properties": {
+          "type": {
+            "const": "ui_action",
+            "title": "Type",
+            "type": "string"
+          },
+          "action": {
+            "enum": [
+              "open",
+              "offer"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "target": {
+            "additionalProperties": true,
+            "title": "Target",
+            "type": "object"
+          }
+        },
+        "required": [
+          "type",
+          "action",
+          "target"
+        ],
+        "title": "UiActionEvent",
+        "type": "object"
+      },
       "ChatEvent": {
         "anyOf": [
           {
@@ -4062,6 +4096,9 @@
           },
           {
             "$ref": "#/components/schemas/ToolCallEvent"
+          },
+          {
+            "$ref": "#/components/schemas/UiActionEvent"
           },
           {
             "$ref": "#/components/schemas/ThinkingEvent"

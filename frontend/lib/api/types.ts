@@ -1368,6 +1368,11 @@ export interface components {
             query: string | null;
             /** Confidence */
             confidence: number;
+            /**
+             * Show
+             * @default false
+             */
+            show: boolean;
         };
         /** DecisionEvent */
         DecisionEvent: {
@@ -1484,7 +1489,24 @@ export interface components {
             /** Latency Ms */
             latency_ms: number;
         };
-        ChatEvent: components["schemas"]["StatusEvent"] | components["schemas"]["DecisionEvent"] | components["schemas"]["AgentDecisionEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["CancelledEvent"] | components["schemas"]["EndEvent"];
+        /** UiActionEvent */
+        UiActionEvent: {
+            /**
+             * Type
+             * @constant
+             */
+            type: "ui_action";
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "open" | "offer";
+            /** Target */
+            target: {
+                [key: string]: unknown;
+            };
+        };
+        ChatEvent: components["schemas"]["StatusEvent"] | components["schemas"]["DecisionEvent"] | components["schemas"]["AgentDecisionEvent"] | components["schemas"]["ToolCallEvent"] | components["schemas"]["UiActionEvent"] | components["schemas"]["ThinkingEvent"] | components["schemas"]["TokenEvent"] | components["schemas"]["DoneEvent"] | components["schemas"]["ErrorEvent"] | components["schemas"]["CancelledEvent"] | components["schemas"]["EndEvent"];
         /** @enum {string} */
         AgentName: "services_agent" | "github_agent" | "web_search_agent" | "vision_agent" | "tasks_agent" | "diagrams_agent" | "observability_agent";
         ToolArgs: {

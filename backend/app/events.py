@@ -2,7 +2,8 @@
 
 GET /api/jobs/{id}/stream is SSE (`emit_sse`). Each event dict has a "type",
 sent as the SSE event name; the rest is the data. A chat reply's stream is:
-zero or more `status` / `decision` / `agent_decision` / `tool_call` / `thinking` / `token` events, then exactly one `done`,
+zero or more `status` / `decision` / `agent_decision` / `tool_call` events, at most one
+`ui_action`, zero or more `thinking` / `token` events, then exactly one `done`,
 `error` or `cancelled`, then `end`. See docs/specs/"Job Execution.md" §6.
 
 `done` means the reply is saved: unlock send and refetch it. `end` comes after
@@ -58,6 +59,18 @@ class ToolCallEvent(TypedDict):
     latency_ms: int
 
 
+class UiActionEvent(TypedDict):
+    # What the stage should do with this turn's target, sent after the agents and
+    # before the reply: "open" when a decision said the user asked to see it,
+    # else "offer" (a button under the reply). Code picks the target from the
+    # tool calls that succeeded (app/stage_targets.py, Core Model §5.2). Not
+    # replayed on reload: the reply's stage_target brings back the offer only.
+    type: Literal["ui_action"]
+    action: Literal["open", "offer"]
+    # {"ref": "D-2"}, or {"list": "tasks", ...}: the frontend's Target.
+    target: dict[str, Any]
+
+
 class ThinkingEvent(TypedDict):
     # A chunk of the model's reasoning (thinking mode only). Not part of the answer.
     type: Literal["thinking"]
@@ -97,6 +110,7 @@ Event = (
     | DecisionEvent
     | AgentDecisionEvent
     | ToolCallEvent
+    | UiActionEvent
     | ThinkingEvent
     | TokenEvent
     | DoneEvent
@@ -145,6 +159,10 @@ def tool_call_event(step: dict[str, Any], latency_ms: int) -> ToolCallEvent:
         "error": step["error"],
         "latency_ms": latency_ms,
     }
+
+
+def ui_action_event(action: Literal["open", "offer"], target: dict[str, Any]) -> UiActionEvent:
+    return {"type": "ui_action", "action": action, "target": target}
 
 
 def thinking_event(content: str) -> ThinkingEvent:
