@@ -28,10 +28,11 @@ from app.config import get_settings
 from app.context import SYSTEM_PROMPT
 from app.db import get_sessionmaker
 from app.event_log import record_event
-from app.events import DoneEvent, Event, error_event, status_event
+from app.events import DoneEvent, Event, error_event, status_event, ui_action_event
 from app.models import Conversation, Message
 from app.agents.orchestrator import Evidence, RoutingFailed, fit_evidence, gather_evidence, with_evidence
 from app.schemas import ChatRequest
+from app.stage_targets import stage_target
 from app.titles import generate_title, placeholder_title
 
 logger = logging.getLogger("virgil.turns")
@@ -206,6 +207,10 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
         # first decision fails it raises RoutingFailed (below); after that, the
         # reply goes ahead with what was found.
         evidence = Evidence()
+        # For the stage: the tool calls, and whether any decision said the user
+        # asked to see what they touch (Core Model §5.2).
+        tool_calls: list[dict] = []
+        show = False
         async for event in gather_evidence(
             prompt,
             evidence,
@@ -214,7 +219,16 @@ async def run_turn(turn: Turn) -> AsyncIterator[Event]:
             conversation_id=turn.conversation_id,
             message_id=turn.message_id,
         ):
+            if event["type"] == "tool_call":
+                tool_calls.append(event)
+            elif event["type"] == "decision" and event["decision"].get("show"):
+                show = True
             yield event
+        # Before the reply, so a diagram asked for opens while it's written.
+        if (target := stage_target(tool_calls)) is not None:
+            action = "open" if show else "offer"
+            _record(turn, "stage.ui_action", action=action, target=target)
+            yield ui_action_event(action, target)
         decision_ms = evidence.decision_ms or None
         # Evidence at the end of the latest message, as in the decision calls,
         # so the reply reuses their prompt cache up to there.

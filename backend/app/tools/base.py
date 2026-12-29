@@ -8,6 +8,9 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Literal
+from uuid import UUID
+
+from app import request_context
 
 logger = logging.getLogger("virgil.tools")
 
@@ -53,6 +56,22 @@ class Tool:
             "type": "function",
             "function": {"name": self.name, "description": self.description, "parameters": self.args_schema},
         }
+
+
+def caller_id() -> UUID:
+    """The user a tool runs for. Set by auth in a chat turn, or by McpAuth from
+    an API token; never taken from a tool's arguments, so a call reaches only
+    its own user's data."""
+    user_id = request_context.user_id.get()
+    if user_id is None:
+        raise RuntimeError("This tool needs a signed-in caller: a chat turn, or an API token over MCP.")
+    return user_id
+
+
+def call_source() -> Literal["agent", "mcp"]:
+    """Where a call came from: a chat turn sets conversation_id (run_turn); an
+    MCP call doesn't."""
+    return "agent" if request_context.conversation_id.get() is not None else "mcp"
 
 
 async def run_tool(tool: Tool, args: dict[str, Any]) -> ToolResult:

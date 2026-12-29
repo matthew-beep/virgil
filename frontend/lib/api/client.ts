@@ -54,6 +54,11 @@ export class NetworkError extends Error {
   }
 }
 
+// Human-readable message for any API or network error.
+export function errorText(error: Error): string {
+  return error instanceof ApiError ? error.detail : error.message;
+}
+
 export function createApiClient({ baseUrl, fetch: fetchImpl = fetch }: ApiClientOptions): ApiClient {
   async function request(path: string, { method = "GET", body, signal, headers, timeoutMs }: RequestOptions = {}) {
     // Without a timeout the caller's signal goes to fetch as it is, so aborting

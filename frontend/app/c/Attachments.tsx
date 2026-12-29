@@ -1,11 +1,11 @@
 "use client";
 
-import { Dialog } from "@base-ui/react/dialog";
 import { useState } from "react";
 
 import type { ShownImage } from "@/hooks/useChat";
 import type { PendingImage } from "@/hooks/useAttachments";
 
+import { Dialog, DialogBackdrop, DialogClose, DialogPopup, DialogPortal, DialogTitle } from "@/components/ui/Dialog";
 import Orb from "@/components/ui/Orb";
 
 // Images in chat (docs/specs/"Image Chat.md" §6): the composer's chips, a sent
@@ -68,11 +68,11 @@ export function MessageImages({ images }: { images: ShownImage[] }) {
 // in it underneath: what later turns work from. Escape, the backdrop or ✕ closes it.
 function Lightbox({ image, onClose }: { image: ShownImage | null; onClose: () => void }) {
   return (
-    <Dialog.Root open={!!image} onOpenChange={(open) => !open && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="sheet-backdrop lightbox-backdrop" />
-        <Dialog.Popup className="lightbox">
-          <Dialog.Title className="visually-hidden">Image</Dialog.Title>
+    <Dialog open={!!image} onOpenChange={(open) => !open && onClose()}>
+      <DialogPortal>
+        <DialogBackdrop className="sheet-backdrop lightbox-backdrop" />
+        <DialogPopup className="lightbox">
+          <DialogTitle className="visually-hidden">Image</DialogTitle>
           {image && (
             <figure className="lightbox-figure">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -89,12 +89,12 @@ function Lightbox({ image, onClose }: { image: ShownImage | null; onClose: () =>
               )}
             </figure>
           )}
-          <Dialog.Close className="btn lightbox-close" aria-label="Close">
+          <DialogClose className="btn lightbox-close" aria-label="Close">
             ✕
-          </Dialog.Close>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+          </DialogClose>
+        </DialogPopup>
+      </DialogPortal>
+    </Dialog>
   );
 }
 

@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 
 import { useCancelJob } from "@/hooks/useCancelJob";
 import { useConversations } from "@/hooks/useConversations";
@@ -10,7 +9,8 @@ import { useConversationTurns, useTimeline } from "@/hooks/useTurns";
 import { ApiError, type Stage, type StageItem, type Timeline, type Turn } from "@/lib/api";
 
 import Button from "@/components/ui/Button";
-import { copyText } from "@/lib/format/clipboard";
+import CopyButton from "@/components/ui/CopyButton";
+import { Dialog, DialogBackdrop, DialogPopup, DialogPortal, DialogTitle } from "@/components/ui/Dialog";
 import { formatWhen } from "@/lib/format/formatWhen";
 import KindIcon, { agentIcon, type Icon } from "./KindIcon";
 import { agentLabel, isSlow, itemDetail, itemFields, itemSummary, stageLine, stageTitle } from "./jobStory";
@@ -39,45 +39,30 @@ export default function TurnDetails({
   const lone = useTimeline(conversationId ? null : jobId);
   const convId = conversationId ?? lone.data?.conversation_id ?? null;
 
-  // The panel goes into <body>, which only exists in the browser: render once
-  // mounted (a page opened at ?conv= is also rendered on the server).
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-
-  // Escape closes it; focus moves into it on open, for keyboards and screen readers.
-  const panel = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (!mounted) return;
-    panel.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, mounted]);
-
-  if (!mounted) return null;
-
-  // Into <body>: Home's container moves (stepping away), which would carry a
-  // fixed panel with it.
-  return createPortal(
-    <div className="details-layer">
-      <button type="button" className="details-backdrop" aria-label="Close details" onClick={onClose} tabIndex={-1} />
-      <aside ref={panel} className="details" role="dialog" aria-modal="true" aria-label="Details" tabIndex={-1}>
-        {lone.isPending && !conversationId ? (
-          <Empty onClose={onClose}>Loading the turn…</Empty>
-        ) : lone.isError ? (
-          <Empty onClose={onClose}>
-            {lone.error instanceof ApiError && lone.error.status === 404 ? "No such turn." : `Couldn't load it: ${lone.error.message}`}
-          </Empty>
-        ) : convId ? (
-          <Conversation conversationId={convId} openJob={jobId} onClose={onClose} />
-        ) : (
-          <LoneTurn timeline={lone.data!} onClose={onClose} />
-        )}
-      </aside>
-    </div>,
-    document.body,
+  // Into <body> via Base UI Dialog: handles Escape, backdrop click, focus trap,
+  // and keeps the panel outside Home's container (which translates when stepping away).
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogPortal>
+        <div className="details-layer">
+          <DialogBackdrop className="details-backdrop" />
+          <DialogPopup render={<aside />} className="details" aria-label="Details">
+            <DialogTitle className="visually-hidden">Details</DialogTitle>
+            {lone.isPending && !conversationId ? (
+              <Empty onClose={onClose}>Loading the turn…</Empty>
+            ) : lone.isError ? (
+              <Empty onClose={onClose}>
+                {lone.error instanceof ApiError && lone.error.status === 404 ? "No such turn." : `Couldn't load it: ${lone.error.message}`}
+              </Empty>
+            ) : convId ? (
+              <Conversation conversationId={convId} openJob={jobId} onClose={onClose} />
+            ) : (
+              <LoneTurn timeline={lone.data!} onClose={onClose} />
+            )}
+          </DialogPopup>
+        </div>
+      </DialogPortal>
+    </Dialog>
   );
 }
 
@@ -449,20 +434,12 @@ function TurnTimeline({ timeline, total, showModel }: { timeline: Timeline; tota
 function TurnActions({ timeline }: { timeline: Timeline }) {
   const cancel = useCancelJob();
   const stopping = (cancel.isPending || cancel.isSuccess) && cancel.variables === timeline.job_id;
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(t);
-  }, [copied]);
   return (
     <div className="details-turn-actions">
       <Link className="details-link" href={`/jobs/${timeline.job_id}`}>
         Full page
       </Link>
-      <button type="button" className="details-link" onClick={() => copyText(turnLog(timeline)).then((ok) => ok && setCopied(true))}>
-        {copied ? "Copied" : "Copy logs"}
-      </button>
+      <CopyButton text={turnLog(timeline)} label="Copy logs" unstyled className="details-link" />
       <Link className="details-link" href={`/logs?turn=${timeline.job_id}`}>
         Server logs
       </Link>

@@ -11,6 +11,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { useConversations } from "@/hooks/useConversations";
 
+import Button from "@/components/ui/Button";
 import { useServiceStatuses } from "./HealthStatus";
 import { EASE } from "../ui/Rise";
 
@@ -133,9 +134,9 @@ function AwaySummary() {
       <h1 className="away-title">{greeting(new Date().getHours())}</h1>
       {stats.length > 0 && <span className="away-stats">{stats.join(" · ")}</span>}
       <div className="away-actions">
-        <button ref={backRef} type="button" className="btn primary away-back" onClick={comeBack}>
+        <Button ref={backRef} variant="primary" className="away-back" onClick={comeBack}>
           Back home
-        </button>
+        </Button>
         <span className="away-hint">or press Esc</span>
       </div>
     </>

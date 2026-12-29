@@ -19,13 +19,14 @@ def test_tool_schemas_are_objects_with_known_required_args():
         assert tool.openai_schema()["function"]["name"] == tool.name
 
 
-def test_the_only_writes_are_the_task_tools_and_only_tasks_agent_has_them():
+def test_the_only_writes_are_the_task_and_diagram_tools_each_on_its_own_agent():
     # Adding a tool that changes something, or giving one to another agent, is
     # a deliberate change to this test (agents/"Tasks Agent.md" §5).
-    assert {t.name for t in TOOLS.values() if t.mutating} == {"create_tasks", "update_task"}
+    allowed = {"tasks_agent": {"create_tasks", "update_task"}, "diagrams_agent": {"create_diagram", "edit_diagram"}}
+    assert {t.name for t in TOOLS.values() if t.mutating} == set().union(*allowed.values())
     for agent in AGENTS.values():
         writes = {t.name for t in agent.tools if t.mutating}
-        assert writes == ({"create_tasks", "update_task"} if agent.name == "tasks_agent" else set()), agent.name
+        assert writes == allowed.get(agent.name, set()), agent.name
 
 
 def test_outcome_word_is_read_and_removed():

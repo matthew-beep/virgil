@@ -64,7 +64,7 @@ function Running({ job, turn, others }: { job: RunningJob; turn?: Turn; others: 
   const elapsed = turn ? now - Date.parse(turn.created_at) : null;
   const stages = turn?.stages ?? [];
   return (
-    <Card className="home-now running" aria-label="Running now">
+    <Card className="home-now running" wash="virgil" aria-label="Running now">
       <div className="home-now-top">
         <span className="trace-pulse small" aria-hidden="true" />
         <span className="status-line">Running now{others > 0 && ` · +${others} more`}</span>

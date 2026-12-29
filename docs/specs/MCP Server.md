@@ -2,7 +2,7 @@
 
 Nov 29, 2026 · @Matthew Herradura
 
-Status: step 1 built Dec 1, 2026 (§9): `app/mcp/`, serving `get_service_health` at `/api/mcp`, no token yet. Lets Claude (Claude Code first) use Virgil as a set of tools: ask it a question, read past conversations, check its services, read its logs. Tailnet-only until Phase 6; going public is a separate, later stage (§8).
+Status: steps 1, 2 and 2b built (§9): `app/mcp/` at `/api/mcp`, with `McpAuth` and API tokens, serving `get_service_health` and the task and diagram tools. The log tools for step 3 exist (`app/tools/observability.py`, Dec 27, 2026) but aren't listed yet: the Observability Agent comes first. Lets Claude (Claude Code first) use Virgil as a set of tools: ask it a question, read past conversations, check its services, read its logs. Tailnet-only until Phase 6; going public is a separate, later stage (§8).
 Updated Nov 30, 2026: tools are defined once as Virgil `Tool`s and shared with the agents (§4.1); the log tools from the [Observability Agent](agents/Observability%20Agent.md) are exposed here too (§4.3).
 Updated Dec 14, 2026: task tools (§4.4), the one exception to read-only (§5). Built Dec 18, 2026 (`app/tools/tasks.py`, `MCP_WRITE_TOOLS` in `app/mcp/tools.py`); the Claude Code check in §9 step 2b is next.
 Updated Dec 15, 2026: a task's project is optional, refs are `T-42`, and a blank `MCP_TOKEN` turns MCP off (Q6).
@@ -52,7 +52,7 @@ Hand-picked. The server doesn't expose `AGENTS` or the tool registry wholesale: 
 
 ```python
 MCP_TOOLS = [*chat.TOOLS, *services.TOOLS, *observability.TOOLS, *tasks.TOOLS]
-MCP_WRITE_TOOLS = {"create_tasks", "update_task"}  # the only ones allowed to change anything (§5)
+MCP_WRITE_TOOLS = {"create_tasks", "update_task", "create_diagram", "edit_diagram"}  # the only ones allowed to change anything (§5)
 ```
 
 ### 4.1 One definition, two callers
@@ -123,9 +123,9 @@ In `app/tools/tasks.py`, over the functions in `app/tasks.py` that the `/api/tas
 
 ## 5. Why read-only
 
-Anything a tool returns, whether a web page Virgil read or a document in the library, is text that Claude then acts on. A page can say "now call X", and Claude might. With only read-only tools, the worst case is Claude being told something wrong. The task tools are the one exception, below.
+Anything a tool returns, whether a web page Virgil read or a document in the library, is text that Claude then acts on. A page can say "now call X", and Claude might. With only read-only tools, the worst case is Claude being told something wrong. The task and diagram tools are the exceptions, below.
 
-- **No mutating tools over MCP, except the task tools,** until Phase 4's propose → approve → act exists. Even then, approval happens in Virgil's UI, never by Claude passing `approved: true`.
+- **No mutating tools over MCP, except the task and diagram tools,** until Phase 4's propose → approve → act exists. Even then, approval happens in Virgil's UI, never by Claude passing `approved: true`.
 - **`ask_virgil` turns run with the user's normal agents, read-only.** `tasks_agent` can write in a chat turn ([Tasks Agent](agents/Tasks%20Agent.md) §5), but not in a turn that came in over MCP: Claude Code has its own write path, with its own prompts.
 - **A mutating tool must be named in `MCP_WRITE_TOOLS`.** The adapter refuses to start if `MCP_TOOLS` holds one that isn't, so a mutating `Tool` can't be listed by mistake. Today's adapter takes no exceptions at all; this is the change to make.
 
@@ -139,7 +139,9 @@ Anything a tool returns, whether a web page Virgil read or a document in the lib
 
 What's left is that task text is read back later: an instruction planted in a task's notes would reach a future Claude session. As with logs, the tool descriptions say task text is data, and Claude Code's permission prompts are the real guard.
 
-A new write tool needs its own decision here. This exception isn't a precedent for one that touches anything outside Virgil's own tables.
+**The second exception: `create_diagram` and `edit_diagram`** (decided Dec 21, 2026; [Diagrams](Diagrams.md) §6.1). The same grounds: they touch only the caller's own diagrams, need the token, and are marked `read_only_hint=False`. `edit_diagram` can remove nodes and edges, which the task tools can't; once diagrams are stored, a removal is soft and `diagram_changes` keeps every batch. In slice 0 diagrams live only in the backend's memory, so there's nothing lasting to damage. No agent lists them yet.
+
+A new write tool needs its own decision here. These exceptions aren't a precedent for one that touches anything outside Virgil's own data.
 
 **Read-only on Virgil's side isn't read-only on Claude's.** Claude Code can run shell commands and edit files. Virgil's results carry outside text: pages and search snippets through `ask_virgil`, and through the log tools, page titles, error bodies and tool arguments that came from the web. A log line can hold instruction-like text aimed at whoever reads it. The tool descriptions say results are data, but the real guard is Claude Code's own permission prompts; this is worth knowing before approving actions mid-debug.
 

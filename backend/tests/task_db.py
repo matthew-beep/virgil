@@ -1,4 +1,4 @@
-"""A real Postgres for the tests that need one: the task tests (tasks-handoff.md, step 3).
+"""A real Postgres for the tests that need one: the task and diagram tests.
 
 Every other test uses fakes. These run against `virgil_test`, a separate database
 on the same server as the dev database, and must never reach `virgil` itself:
@@ -8,8 +8,9 @@ on the same server as the dev database, and must never reach `virgil` itself:
 - `task_db_url()` refuses any other name, and these helpers build their
   own engine; they never use app.db's.
 - The first use in a run brings `virgil_test` up to the latest migration.
-- Each test starts from empty task tables and two fresh users, so it can check
-  that one user can't see another's tasks.
+- Each test starts from empty task, diagram and event tables and two fresh users (the
+  rest of a user's rows go with them), so it can check
+  that one user can't see another's tasks or diagrams.
 
 If the server can't be reached (offline, Tailscale down), the tests are skipped
 with the reason, so the rest of the suite still runs anywhere.
@@ -111,7 +112,7 @@ async def _fresh(session: async_sessionmaker[AsyncSession]) -> Db:
     async with session() as s, s.begin():
         # virgil_test holds nothing worth keeping: empty the users too (CASCADE
         # clears whatever points at them), and restart task numbers at 1.
-        await s.execute(text("TRUNCATE users, task_changes, tasks, projects RESTART IDENTITY CASCADE"))
+        await s.execute(text("TRUNCATE users, task_changes, tasks, projects, diagram_versions, diagrams, events RESTART IDENTITY CASCADE"))
         ids = []
         for _ in range(2):
             ids.append(

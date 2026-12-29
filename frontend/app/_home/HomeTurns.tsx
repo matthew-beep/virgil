@@ -2,7 +2,6 @@
 
 import type { UseQueryResult } from "@tanstack/react-query";
 import Link from "next/link";
-import { useId } from "react";
 
 import { useConversations } from "@/hooks/useConversations";
 import { useMarkSeen } from "@/hooks/useTurns";
@@ -10,7 +9,9 @@ import type { MonitorFeed } from "@/hooks/useMonitorFeed";
 import type { Turn } from "@/lib/api";
 
 import Card from "@/components/ui/Card";
+import Pill from "@/components/ui/Pill";
 import Skeleton from "@/components/ui/Skeleton";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/Tooltip";
 import { formatWhen } from "@/lib/format/formatWhen";
 import { liveLabel } from "@/lib/format/liveLabel";
 import KindIcon, { agentIcon, type Icon } from "../jobs/KindIcon";
@@ -112,12 +113,12 @@ function Row({ group, feed }: { group: Group; feed: MonitorFeed }) {
   const failed = group.turns.reduce((n, t) => n + turnFailures(t), 0);
 
   const name = title ?? (running ? "New conversation" : group.conversationId ? latest.question ?? "Untitled" : "Deleted conversation");
-  const tag = running
+  const tag: { text: string; tone: "virgil" | "attention" | "neutral"; hint: string } | null = running
     ? { text: "Running", tone: "virgil", hint: "A turn is running now" }
     : latest.status === "error"
       ? { text: "Failed", tone: "attention", hint: "The latest turn failed" }
       : latest.status === "cancelled"
-        ? { text: "Stopped", tone: "", hint: "The latest turn was stopped" }
+        ? { text: "Stopped", tone: "neutral", hint: "The latest turn was stopped" }
         : failed
           ? // It finished anyway: noted, not alarming (Monitor §13.1).
             { text: `${failed} ✕`, tone: "attention", hint: `${failed === 1 ? "1 call" : `${failed} calls`} failed; it carried on and finished` }
@@ -127,7 +128,6 @@ function Row({ group, feed }: { group: Group; feed: MonitorFeed }) {
   const did = running ? (live ? liveLabel(live.steps, live.status) : "Starting…") : turnDid(latest);
   const lead = group.turns.length > 1 ? `${group.turns.length} turns · latest: ` : "";
   const tone = running ? "live" : latest.status === "error" ? "attention" : failed ? "carried" : group.conversationId ? "done" : "";
-  const tipId = useId();
   const icon = turnIcon(latest);
   // Turns that finished since you looked; opening the row sees them.
   const fresh = group.turns.filter((t) => !t.seen).length;
@@ -136,7 +136,7 @@ function Row({ group, feed }: { group: Group; feed: MonitorFeed }) {
   const details = detailsHref("/", group.conversationId ? { conversationId: group.conversationId } : { jobId: latest.job_id });
   return (
     <div className="home-turn">
-      <Link className="home-turn-open" href={href} aria-label={`${group.conversationId ? "Open the conversation" : "Open the turn"}: ${name}`} aria-describedby={tipId}>
+      <Link className="home-turn-open" href={href} aria-label={`${group.conversationId ? "Open the conversation" : "Open the turn"}: ${name}`}>
         <span className={`home-turn-icon has-hint ${tone}`}>
           <KindIcon icon={icon} size={13} />
           <span className="home-turn-hint" aria-hidden="true">
@@ -146,12 +146,12 @@ function Row({ group, feed }: { group: Group; feed: MonitorFeed }) {
         <span className="home-turn-title">
           <span className={`home-turn-name${title ? "" : " untitled"}${running ? " live" : ""}${fresh ? " fresh" : ""}`}>{name}</span>
           {tag && (
-            <span className={`pill small has-hint ${tag.tone}`}>
+            <Pill size="sm" tone={tag.tone} className="has-hint">
               {tag.text}
               <span className="home-turn-hint" aria-hidden="true">
                 {tag.hint}
               </span>
-            </span>
+            </Pill>
           )}
         </span>
         <span className="home-turn-when meta">
@@ -166,27 +166,34 @@ function Row({ group, feed }: { group: Group; feed: MonitorFeed }) {
           <time dateTime={latest.created_at}>{formatWhen(latest.created_at)}</time>
         </span>
       </Link>
-      <Link className="btn home-turn-details" href={details} scroll={false} aria-label={`Details for ${name}`} aria-describedby={tipId}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <rect x="3" y="4" width="18" height="16" rx="3" />
-          <path d="M14 4v16M17 9h1M17 12h1" />
-        </svg>
-      </Link>
-      {/* What the latest turn did: shown while the Details key is hovered or focused. */}
-      <span className="home-turn-tip" id={tipId} role="tooltip">
-        <span className="home-turn-tip-did">
-          {lead}
-          {did}
-        </span>
-        <span className="home-turn-tip-pips" aria-hidden="true">
-          {group.turns
-            .slice(0, PIPS)
-            .reverse()
-            .map((t) => (
-              <span key={t.job_id} className={`home-turn-pip ${pipTone(t, group.conversationId)}`} />
-            ))}
-        </span>
-      </span>
+      <TooltipProvider delay={150}>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Link className="btn home-turn-details" href={details} scroll={false} aria-label={`Details for ${name}`} />
+            }
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="3" />
+              <path d="M14 4v16M17 9h1M17 12h1" />
+            </svg>
+          </TooltipTrigger>
+          <TooltipContent side="top" align="end" sideOffset={8} className="home-turn-tip-popup">
+            <span className="home-turn-tip-did">
+              {lead}
+              {did}
+            </span>
+            <span className="home-turn-tip-pips" aria-hidden="true">
+              {group.turns
+                .slice(0, PIPS)
+                .reverse()
+                .map((t) => (
+                  <span key={t.job_id} className={`home-turn-pip ${pipTone(t, group.conversationId)}`} />
+                ))}
+            </span>
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </div>
   );
 }

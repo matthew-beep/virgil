@@ -14,6 +14,7 @@ import { useJobFeed } from "@/hooks/useJobFeed";
 import { ApiError, type ConversationSummary } from "@/lib/api";
 
 import { formatWhen } from "@/lib/format/formatWhen";
+import Button from "../ui/Button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "../ui/Menu";
 import { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle } from "../ui/Popover";
 import AccountCard from "./AccountCard";
@@ -26,6 +27,7 @@ const NAV: { icon: string; label: string; href: string }[] = [
   { icon: "M12 5v14M5 12h14", label: "New chat", href: "/c/new" },
   { icon: "M4 6.5l1.8 1.8L9 5M4 12.5l1.8 1.8L9 11M4 18.5l1.8 1.8L9 17M12.5 7H20M12.5 13H20M12.5 19H20", label: "Tasks", href: "/tasks" },
   { icon: "M3 6h6l2 2.5h10V19H3z", label: "Projects", href: "/projects" },
+  { icon: "M3 4h7v5H3zM14 15h7v5h-7zM6.5 9v8.5H14", label: "Diagrams", href: "/diagrams" },
   { icon: "M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5", label: "Playground", href: "/playground" },
   {
     icon: "M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
@@ -256,9 +258,9 @@ function ConversationRow({ conversation: c, active }: { conversation: Conversati
           </PopoverDescription>
           <div className="popover-actions">
             <PopoverClose className="btn">Cancel</PopoverClose>
-            <button type="button" className="btn danger" onClick={confirmDelete} disabled={remove.isPending || busy}>
+            <Button variant="danger" onClick={confirmDelete} disabled={remove.isPending || busy}>
               Delete
-            </button>
+            </Button>
           </div>
         </PopoverContent>
       </Popover>

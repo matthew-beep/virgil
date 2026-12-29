@@ -99,8 +99,8 @@ label:has(input:focus-visible) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 22px;
+  gap: 12px;
+  padding: 12px 14px;
   overflow: hidden;
   border-radius: var(--r-container);
   background: none;
@@ -129,7 +129,7 @@ label:has(input:focus-visible) {
 
 .stage.scrolls {
   overflow: hidden auto;
-  padding-bottom: 40px;
+  padding-bottom: 20px;
 }
 
 .card {
@@ -140,6 +140,37 @@ label:has(input:focus-visible) {
   text-shadow: none;
 }
 
+/* Soft right-side wash for active or attention-bearing cards only. */
+.card[data-wash] {
+  position: relative;
+  overflow: hidden;
+}
+
+.card[data-wash]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.card[data-wash] > * {
+  position: relative;
+  z-index: 1;
+}
+
+.card[data-wash="virgil"]::before {
+  background: radial-gradient(75% 130% at 100% 50%, var(--virgil-fill) 0%, transparent 72%);
+}
+
+.card[data-wash="slow"]::before {
+  background: radial-gradient(75% 130% at 100% 50%, var(--slow-wash) 0%, transparent 72%);
+}
+
+.card[data-wash="attention"]::before {
+  background: radial-gradient(75% 130% at 100% 50%, var(--attention-wash) 0%, transparent 72%);
+}
+
 /* ---- Headers ---- */
 
 .screen-head {
@@ -148,7 +179,7 @@ label:has(input:focus-visible) {
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  padding: 6px 4px 0;
+  padding: 2px 4px 0;
 }
 
 .screen-head-text {
@@ -317,7 +348,7 @@ label:has(input:focus-visible) {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 14px 10px 12px;
+  padding: 10px;
   overflow: hidden;
   border-radius: var(--r-side);
   background: var(--side-glass);
@@ -730,11 +761,11 @@ label:has(input:focus-visible) {
 /* The sidebar goes first on narrow screens. */
 @media (max-width: 760px) {
   .shell {
-    padding: 12px;
+    padding: 6px;
   }
 
   .stage {
-    padding: 14px;
+    padding: 10px;
   }
 
   .sidebar {
@@ -750,7 +781,7 @@ label:has(input:focus-visible) {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 15px 18px 13px;
+  padding: 12px 16px 11px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -841,6 +872,146 @@ label:has(input:focus-visible) {
 
 .home-now .btn {
   text-decoration: none;
+}
+
+/* Contextual Ask Virgil pill (shown only when an item needs triage). */
+.ask-virgil-inline {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--virgil-fill);
+  color: var(--virgil-text);
+  font: 500 11.5px/1 var(--font-ui);
+  text-decoration: none;
+  transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease);
+}
+
+.ask-virgil-inline:hover,
+.ask-virgil-inline:focus-visible {
+  background: rgba(143, 168, 255, 0.18);
+  color: var(--ink);
+}
+
+/* Home secondary metrics card (HomeBaselines.tsx): one quiet divider-separated card. */
+.baseline-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.baseline-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 16px;
+}
+
+.baseline-item + .baseline-item {
+  border-top: 1px solid var(--line);
+}
+
+.baseline-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.baseline-title-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.baseline-title-link:hover .baseline-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.baseline-title {
+  margin: 0;
+  font: 500 13px/1.25 var(--font-ui);
+  color: var(--ink);
+}
+
+.baseline-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.baseline-value {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  line-height: 1;
+}
+
+.baseline-num {
+  font: 300 24px/1 var(--font-ui);
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.baseline-unit {
+  font: 400 12px/1 var(--font-ui);
+  color: var(--muted);
+}
+
+.baseline-viz {
+  flex: 1;
+  max-width: 155px;
+  padding-bottom: 2px;
+}
+
+.baseline-track {
+  position: relative;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: var(--track);
+  margin-bottom: 5px;
+}
+
+.baseline-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--r-pill);
+  background: rgba(238, 234, 226, 0.36);
+}
+
+[data-theme="light"] .baseline-band {
+  background: rgba(28, 27, 25, 0.3);
+}
+
+.baseline-dot {
+  position: absolute;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 2px solid var(--avatar-ring);
+  transform: translate(-50%, -50%);
+}
+
+.baseline-progress {
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--ink-soft);
+}
+
+.baseline-labels {
+  display: flex;
+  justify-content: space-between;
+  font: 400 10.5px/1 var(--font-mono);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* A turn's stages as one bar (jobs/StageBar.tsx). */
@@ -1850,6 +2021,11 @@ a.issue-quiet:hover {
   align-self: flex-start;
 }
 
+/* .pill's 60% cap is for pills in a row of text; in a header it clipped "Live" to "Li". */
+.screen-head-side .pill {
+  max-width: none;
+}
+
 .logs-marked {
   flex: none;
   display: flex;
@@ -2432,10 +2608,19 @@ a.issue-quiet:hover {
 .chat-head {
   flex: none;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px 22px 14px;
+  gap: 10px;
+  height: 48px;
+  padding: 0 14px 0 18px;
+}
+
+.chat-head-left {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 0;
 }
 
 .chat-head:has(.chat-title:not(:empty)) {
@@ -2443,16 +2628,18 @@ a.issue-quiet:hover {
 }
 
 .chat-head .status-line {
-  font: 400 12.5px/1.4 var(--font-ui);
+  flex: none;
+  font: 400 12px/1.2 var(--font-ui);
   letter-spacing: 0;
   text-transform: none;
-  color: var(--muted);
+  color: var(--placeholder);
+  white-space: nowrap;
 }
 
 .chat-title {
   min-width: 0;
   overflow: hidden;
-  font: 400 22px/1.25 var(--font-serif);
+  font: 500 14px/1.25 var(--font-ui);
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3644,6 +3831,193 @@ a.issue-quiet:hover {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 14px;
+}
+
+.alert-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: var(--backdrop);
+  transition: opacity 200ms var(--ease);
+}
+
+.alert-dialog-backdrop[data-starting-style],
+.alert-dialog-backdrop[data-ending-style] {
+  opacity: 0;
+}
+
+.alert-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 61;
+  width: min(360px, calc(100vw - 32px));
+  padding: 20px;
+  border-radius: 14px;
+  background: var(--bubble);
+  box-shadow: inset 0 1px 0 var(--highlight), var(--shadow-float);
+  transform: translate(-50%, -50%);
+  outline: none;
+  transition:
+    opacity 200ms var(--ease),
+    transform 220ms var(--ease);
+}
+
+.alert-dialog[data-starting-style],
+.alert-dialog[data-ending-style] {
+  opacity: 0;
+  transform: translate(-50%, -48%) scale(0.97);
+}
+
+.alert-dialog-title {
+  margin: 0 0 6px;
+  font: 400 18px/1.25 var(--font-serif);
+  letter-spacing: -0.01em;
+}
+
+.alert-dialog-description {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.alert-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.tooltip-positioner {
+  z-index: 70;
+}
+
+.tooltip {
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--bubble);
+  box-shadow: var(--shadow-float);
+  color: var(--ink);
+  font: 400 var(--text-xs) / 1.4 var(--font-ui);
+  transition:
+    opacity 140ms var(--ease),
+    transform 160ms var(--ease);
+}
+
+.tooltip[data-starting-style],
+.tooltip[data-ending-style] {
+  opacity: 0;
+  transform: translateY(2px);
+}
+
+.home-turn-tip-popup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 360px;
+}
+
+.select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 140px;
+  padding: 5px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-inset);
+  color: var(--ink);
+  font: 400 var(--text-sm) / 1.4 var(--font-ui);
+  cursor: pointer;
+  transition:
+    background var(--t-hover) var(--ease),
+    border-color var(--t-hover) var(--ease);
+}
+
+.select-trigger:hover {
+  background: var(--wash-soft);
+}
+
+.select-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+}
+
+.select-positioner {
+  z-index: 65;
+}
+
+.select-popup {
+  min-width: max(var(--anchor-width, 160px), 160px);
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--card-glass);
+  backdrop-filter: var(--blur-card);
+  box-shadow: var(--shadow-float);
+  outline: none;
+  transition:
+    opacity 160ms var(--ease),
+    transform 180ms var(--ease);
+}
+
+.select-popup[data-starting-style],
+.select-popup[data-ending-style] {
+  opacity: 0;
+  transform: scale(0.97) translateY(4px);
+}
+
+.select-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.select-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  color: var(--ink-soft);
+  font: 400 var(--text-sm) / 1.35 var(--font-ui);
+  cursor: pointer;
+  outline: none;
+  transition:
+    background var(--t-hover) var(--ease),
+    color var(--t-hover) var(--ease);
+}
+
+.select-item[data-highlighted] {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.select-item[data-selected] {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.select-item-check {
+  display: inline-flex;
+  color: var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {

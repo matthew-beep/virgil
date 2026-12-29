@@ -109,19 +109,19 @@ def test_a_named_write_tool_is_served_and_not_marked_read_only():
     assert listed["save"].destructive_hint is False
 
 
-def test_virgils_mcp_writes_are_only_the_named_task_tools():
+def test_virgils_mcp_writes_are_only_the_named_task_and_diagram_tools():
     from app.mcp.tools import MCP_TOOLS, MCP_WRITE_TOOLS
 
-    assert MCP_WRITE_TOOLS == {"create_tasks", "update_task"}
+    assert MCP_WRITE_TOOLS == {"create_tasks", "update_task", "create_diagram", "edit_diagram"}
     assert {t.name for t in MCP_TOOLS if t.mutating} == MCP_WRITE_TOOLS
 
 
-def test_only_tasks_agent_gets_the_write_tools():
+def test_only_the_tasks_and_diagrams_agents_get_the_write_tools():
     from app.agents import AGENTS
     from app.mcp.tools import MCP_WRITE_TOOLS
 
     for agent in AGENTS.values():
-        if agent.name == "tasks_agent":
+        if agent.name in ("tasks_agent", "diagrams_agent"):
             continue
         for tool in agent.tools:
             assert tool.name not in MCP_WRITE_TOOLS and not tool.mutating, f"{agent.name} lists {tool.name}"

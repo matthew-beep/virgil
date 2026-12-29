@@ -1,5 +1,7 @@
 "use client";
 
+import { Switch as BaseSwitch } from "@base-ui/react/switch";
+
 export type SwitchProps = {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
@@ -8,7 +10,7 @@ export type SwitchProps = {
   disabled?: boolean;
 };
 
-// Accessible toggle switch.
+// Accessible toggle switch built on Base UI's Switch.
 export default function Switch({
   checked,
   onCheckedChange,
@@ -18,16 +20,16 @@ export default function Switch({
 }: SwitchProps) {
   const extra = className ? ` ${className}` : "";
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
+    <BaseSwitch.Root
+      render={<button type="button" />}
+      nativeButton
+      checked={checked}
+      onCheckedChange={(next) => onCheckedChange(next)}
       aria-label={ariaLabel}
       disabled={disabled}
       className={`switch${extra}`}
-      onClick={() => onCheckedChange(!checked)}
     >
-      <span />
-    </button>
+      <BaseSwitch.Thumb />
+    </BaseSwitch.Root>
   );
 }

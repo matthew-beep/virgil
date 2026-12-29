@@ -2,7 +2,7 @@
 
 Dec 19, 2026 · @Matthew Herradura
 
-Status: nothing built. A draft for review; the open questions are in §11, and §6.1 needs a decision before slice 1.
+Status: slice 0 built Dec 21, 2026 (diagrams in memory, the four tools over MCP, a read-only live page), and `diagrams_agent` from slice 3 with it. Slice 1 built Dec 23, 2026: diagrams are in Postgres as versioned snapshots (§3). §6.1 decided. Open questions in §11.
 Depends on: [MCP Server](MCP%20Server.md) §4 and §5 (the diagram tools, and whether they may write), [Users](Users.md) (every diagram belongs to a user), [Agent Loop](Agent%20Loop.md) (`diagrams_agent`)
 Related: [Core Model](Core%20Model.md) (the shared object pattern, and the stage diagrams open on), [Tasks](Tasks.md) (the pattern this copies), [Projects](Projects.md), [Pages](Pages.md) §7 (the `diagram` view primitive), [Monitor](Monitor.md) §9.1 and §13.1 (turn stages and Details), [Paper and Key](Paper%20and%20Key.md)
 
@@ -31,26 +31,31 @@ Licenses: `@xyflow/react` is MIT. `elkjs` is EPL-2.0. Using it unmodified as a d
 
 ## 3. Data
 
-New tables, each with `user_id` and every query filtered by it, as [Conversations and Chat](Conversations%20and%20Chat.md) §1 requires.
+Two tables. A diagram is small (tens of nodes, about 10 KB as JSON), so each save stores the whole graph rather than a diff. Every query is filtered by the diagram's `user_id`, as [Conversations and Chat](Conversations%20and%20Chat.md) §1 requires.
 
 | Table | Columns |
 |---|---|
-| `diagrams` | `id`, `user_id`, `number` (identity: shown as `D-7`, like `T-42`), `project_id` (nullable), `title`, `notes`, `direction` (`right` or `down`, for layout), `archived_at`, `created_at`, `updated_at` |
-| `diagram_nodes` | `id`, `diagram_id` (on delete cascade), `key` (unique per diagram: `api`, `db`, `cache`), `label`, `kind`, `parent_id` (a group node; one level deep), `notes`, `x`, `y` (null unless pinned), `removed_at` |
-| `diagram_edges` | `id`, `diagram_id`, `from_node_id`, `to_node_id`, `label`, `style`, `removed_at`. One live edge per (from, to, label) |
-| `diagram_changes` | `id`, `user_id`, `diagram_id`, `source` (`mcp`, `web`, `agent`, `script`), `ops` (JSONB: the batch as sent), `before`, `after` (JSONB: changed rows only), `at` |
+| `diagrams` | Identity only: `id`, `user_id`, `number` (identity across all users: shown as `D-7`, like `T-42`), `project_id` (nullable), `archived_at`, `created_at` |
+| `diagram_versions` | `id` (bigint identity: the version the page polls for), `diagram_id` (on delete cascade), `source` (`mcp`, `web`, `agent`, `script`), `ops` (JSONB: the batch as sent; null on a create or a restore), `graph` (JSONB: the whole diagram), `at`. Indexed on (`diagram_id`, `id`) |
+
+`graph` is the same dict the tools, API and page use: `{title, notes, direction, nodes: [{key, label, kind, group?, notes?}], edges: [{from, to, style, label?}]}`.
+
+- **The latest version is the diagram.** Create inserts a `diagrams` row and its first version. An edit locks the `diagrams` row, runs `apply_ops` on the latest graph, and inserts a new version, so two edits at once queue instead of losing one. Nothing updates or deletes a version.
+- **The glow is worked out, not stored.** `last_change.touched` is the node keys and edge ids that differ between the latest version and the one before it.
+- **Restore** (slice 2) inserts an old version's graph again as a new `web` version, so a restore can be undone too.
+- **Integrity is `apply_ops`'s job.** With no node or edge rows there are no foreign keys between them, so every check (keys exist, one level of groups, no duplicate edges, known kinds and styles) is in `app/diagrams.py`, and every write goes through it.
 
 - **`kind`** is a short fixed list: `service`, `database`, `queue`, `cache`, `client`, `external`, `storage`, `group`, `note`. It picks the node's icon and shape. An unknown kind is an error that lists the real ones.
 - **`style`** on an edge: `sync` (solid), `async` (dashed), `data` (thick). The default is `sync`.
-- **Removing is soft.** `removed_at` hides a node or edge. Removing a node also removes its edges, in the same change. Restoring brings back what that change removed. Nothing is ever deleted from the database, the same rule as tasks.
+- **Removing a node also removes its edges**, in the same version. The earlier versions still have them.
 - **A key never changes.** Renaming changes the `label`. That way a model's earlier reference to `cache` still means the same box.
 
 ## 4. Layout
 
 - **ELK's `layered` algorithm** lays out every node without `x` and `y`, in the diagram's `direction`, with groups as compound nodes.
-- **Dragging a node pins it**: the page saves its `x` and `y` with source `web`. ELK treats pinned nodes as fixed and lays out the rest around them. "Unpin" or "Tidy" clears the pins.
+- **Dragging a node pins it.** Slice 1 saves no positions: a drag lasts until the next reload or version. Slice 2 adds a `pins` JSONB column on `diagrams` (`{"api": {"x": 120, "y": 40}}`), outside the versions, so dragging makes no history and a restore keeps your layout. Pins for keys that no longer exist are ignored. ELK should treat pinned nodes as fixed and lay out the rest around them; today `components/graph/layout.ts` only moves the pinned node after layout. "Unpin" or "Tidy" clears the pins.
 - **AI edits never send coordinates.** The tools have no `x` or `y` argument, so an AI change reflows the diagram and keeps your pins.
-- **Layout runs in the browser, never on the server.** The backend stores only the graph and the pins.
+- **Layout runs in the browser, never on the server.** The backend stores only the graph, and from slice 2 the pins.
 
 ## 5. Tools
 
@@ -100,23 +105,23 @@ flowchart LR
 
 ## 6. Writes from outside Virgil
 
-### 6.1 Decision needed: an exception in MCP Server §5
+### 6.1 Decided: an exception in MCP Server §5
 
 MCP Server §5 allows `create_tasks` and `update_task` partly because they "delete nothing". `edit_diagram` can remove nodes and edges. The proposal is to grant `create_diagram` and `edit_diagram` the same exception, on the same grounds:
 
 - **They touch only the caller's own diagrams.** Nothing on central, no files, no outside service.
-- **Every change can be undone.** A removal is soft (`removed_at`), `diagram_changes` keeps each batch, and the page can restore any change.
+- **Every change can be undone.** Each save is a new row in `diagram_versions` and none is ever changed, so the page can restore any version.
 - **They need the token** (MCP §6) and are marked `read_only_hint=False`, so Claude Code can ask before calling them.
 
-If that's accepted, both names go in `MCP_WRITE_TOOLS`, and §5's text changes from "the task tools" to "the task and diagram tools". If not, slice 1 ships the read tools over MCP and only the page and `diagrams_agent` write.
+**Accepted Dec 21, 2026.** Both names are in `MCP_WRITE_TOOLS`, and MCP Server §5 names the task and diagram tools.
 
 ### 6.2 Who changed what
 
-`diagram_changes.source` comes from the same `_source()` rule as tasks: `agent` in a chat turn, `mcp` otherwise, and `web` from the page. The page shows a diagram's history with the source on each change and a **Restore** button.
+`diagram_versions.source` comes from the same `_source()` rule as tasks: `agent` in a chat turn, `mcp` otherwise, and `web` from the page. The page shows a diagram's history, one entry per version with its source and what changed, and a **Restore** button.
 
 ## 7. `diagrams_agent`
 
-A model-loop agent like `tasks_agent`, with the four tools. It follows the [Tasks Agent](agents/Tasks%20Agent.md) §5 rules: it writes only in a chat turn the user started, and the orchestrator doesn't give it the write tools after another agent has run in the same turn. A spec of its own (`agents/Diagrams Agent.md`) comes with slice 3.
+A model-loop agent like `tasks_agent`, with the four tools. It follows the [Tasks Agent](agents/Tasks%20Agent.md) §5 rules: it writes only in a chat turn the user started, and the orchestrator doesn't give it the write tools after another agent has run in the same turn. Built Dec 21, 2026, ahead of slice 3: see [Diagrams Agent](agents/Diagrams%20Agent.md).
 
 Typical asks: "draw how Virgil's chat turn works", "add Redis between the API and Postgres in D-3", "what talks to the database in D-3?".
 
@@ -156,8 +161,9 @@ decision ─► web_search_agent ─► step 1 ─┬─ web_search
 
 | Slice | What | Exit |
 |---|---|---|
-| **1. Diagrams over MCP** | Tables and migration; `app/diagrams.py` with the Mermaid subset; the four tools and their tests; MCP (after §6.1); a read-only `/diagrams/[ref]` with ELK | Claude Code draws a diagram of Virgil and you can view it |
-| **2. Editing on the page** | `components/graph/` editing: drag to pin, connect, rename, add, remove; history and Restore; the glow on new changes | A diagram can be built and fixed by hand |
+| **0. A visualizer to build with** (built Dec 21, 2026) | `app/diagrams.py` holds diagrams in a dict in memory, per user: no tables, and a backend restart (or a `--reload` on save) wipes them. The four tools over MCP with create and edit in `MCP_WRITE_TOOLS`; `GET /api/diagrams` and `GET /api/diagrams/{ref}`; `/diagrams` and a read-only `/diagrams/[ref]` that polls every 1.5 s, re-lays out when the version moves, and makes what the last non-`web` change touched glow. Dragging pins on the page only | Claude Code draws while we build, and you watch it live |
+| **1. Diagrams over MCP** (built Dec 23, 2026) | `diagrams` and `diagram_versions` (§3) and their migration; the store in `app/diagrams.py` moves to Postgres behind the same four functions, which now take a sessionmaker like the task functions. Tools, API and page are otherwise unchanged. Versions are numbered across all diagrams, so they rise in jumps | Claude Code draws a diagram of Virgil and you can view it |
+| **2. Editing on the page** | `components/graph/` editing: drag to pin (the `pins` column, §4), connect, rename, add, remove; history and Restore; the glow on new changes | A diagram can be built and fixed by hand |
 | **3. `diagrams_agent`** | The agent and its spec; registered with the orchestrator | "Add a cache to D-3" works in chat |
 | **4. Turn graph** | `step` on tool calls (§9); the Graph view on `/jobs/[id]` and in Details | A turn's parallel tool calls are visible as branches |
 
@@ -165,7 +171,7 @@ Slice 4 depends on `components/graph/` from slice 1 only, so it can move earlier
 
 ## 11. Open questions
 
-1. **MCP writes** (§6.1): accept the exception for `create_diagram` and `edit_diagram`?
+1. ~~**MCP writes**~~: decided, see §6.1.
 2. **Pages**: once Pages exists, should its `diagram` view primitive (Pages §7) be a reference to a `diagrams` row, so one diagram can sit on a topic page? This spec assumes yes.
 3. **Freehand sketches**: wanted at all? If so, a separate drawing type stored as an Excalidraw scene, viewed and drawn by hand, with no AI editing beyond reading its text.
 4. **Links**: should a node be able to link to a task (`T-42`), a spec file, or another diagram, and open it on click?

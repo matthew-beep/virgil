@@ -1,10 +1,11 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useLayoutEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { useActiveConversationId } from "@/hooks/useActiveConversationId";
@@ -12,8 +13,12 @@ import { useAttachments } from "@/hooks/useAttachments";
 import { useChat, type ChatMessage, type DecisionStep } from "@/hooks/useChat";
 import { useConversation } from "@/hooks/useConversation";
 import { useConversations } from "@/hooks/useConversations";
+import { queryKeys } from "@/hooks/queryKeys";
 import { useSeeWhileOpen } from "@/hooks/useTurns";
 
+import { STAGE_PREFIXES, useKnownRefs } from "@/components/stage/renderers";
+import { useStage } from "@/components/stage/StageProvider";
+import { parseTarget } from "@/components/stage/targets";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Orb from "@/components/ui/Orb";
@@ -26,6 +31,7 @@ import CodeExcerpts from "./CodeExcerpts";
 import Composer from "./Composer";
 import linkCitations from "./linkCitations";
 import MessageToolbar from "./MessageToolbar";
+import refChips, { OPEN_HASH } from "./refChips";
 import revealWords from "./revealWords";
 import TurnTrace from "./TurnTrace";
 import stripLeadColons from "./stripLeadColons";
@@ -36,15 +42,46 @@ export default function ChatView() {
   // Always set here: ChatView only renders under /c/[id].
   const routeId = useActiveConversationId()!;
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const stage = useStage();
   const { conversationId, status, messages, streaming, reconnecting, unanswered, sendError, send, stop } = useChat(
     routeId,
-    (id) => router.replace(`/c/${id}`),
+    // The blank chat's stage moves to its new id, and ?open= stays in the URL.
+    (id) => {
+      stage.adopt(id);
+      router.replace(`/c/${id}${window.location.search}`, { scroll: false });
+    },
   );
+
+  const known = useKnownRefs();
+
+  // A reply may have made a diagram: check the list again, so its ref becomes a chip.
+  const queryClient = useQueryClient();
+  const wasStreaming = useRef(streaming);
+  useEffect(() => {
+    if (wasStreaming.current && !streaming) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.diagrams, exact: true });
+    }
+    wasStreaming.current = streaming;
+  }, [streaming, queryClient]);
 
   // Open is seen: on opening, and when a reply finishes while it's open (Monitor §13.1).
   useSeeWhileOpen(conversationId === "new" ? null : { conversationId }, streaming);
 
   const [input, setInput] = useState("");
+  const appliedAsk = useRef<string | null>(null);
+  const askParam = searchParams.get("ask");
+  useEffect(() => {
+    if (routeId !== "new" || !askParam || appliedAsk.current === askParam) return;
+    appliedAsk.current = askParam;
+    setInput(askParam);
+    requestAnimationFrame(() => {
+      const el = askRef.current ?? inputRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(askParam.length, askParam.length);
+    });
+  }, [routeId, askParam]);
   // The composer's images, uploading as they're added (Image Chat §6).
   const attachments = useAttachments();
   // Files are being dragged over the chat: it shows where they'd land.
@@ -167,11 +204,23 @@ export default function ChatView() {
   }
 
   return (
-    <div className="stage bare" onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
+    <div className="chat-col" onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
       <Card className={dragging ? "chat dropping" : "chat"}>
         <header className="chat-head">
-          <span className="chat-title">{title}</span>
-          <span className="status-line">{summary ? `Updated ${formatWhen(summary.updated_at)}` : ""}</span>
+          <div className="chat-head-left">
+            <span className="chat-title">{title}</span>
+            {summary && (
+              <span className="status-line" title={`Updated ${formatWhen(summary.updated_at)}`}>
+                {formatWhen(summary.updated_at)}
+              </span>
+            )}
+          </div>
+          {/* Narrow screens only, while the chat covers the stage (Stage.css). */}
+          {stage.stage.panes.length > 0 && (
+            <Button size="sm" variant="ghost" className="stage-return" onClick={() => stage.setFront("stage")}>
+              Stage
+            </Button>
+          )}
         </header>
         <ChatViewport ref={viewportRef}>
           {status === "loading" && (
@@ -211,6 +260,7 @@ export default function ChatView() {
                       reconnecting={reconnecting && msg === messages[messages.length - 1]}
                       followUps={msg === last ? followUps : []}
                       onFollowUp={fillComposer}
+                      known={known}
                     />
                   ),
                 )}
@@ -321,12 +371,15 @@ function AssistantMessage({
   reconnecting,
   followUps,
   onFollowUp,
+  known,
 }: {
   msg: ChatMessage;
   streaming: boolean;
   reconnecting: boolean;
   followUps: string[];
   onFollowUp: (text: string) => void;
+  // Which refs exist, looked up once for the thread (renderers.tsx).
+  known: (ref: string) => boolean;
 }) {
   // Still deciding or running agents: the trace shows what's happening, so the
   // status line and the placeholder below stay out of the way.
@@ -355,7 +408,13 @@ function AssistantMessage({
             {/* A reply arriving here softens in word by word (revealWords.ts). */}
             <div className={live(msg) ? "md reveal" : "md"}>
               <ReactMarkdown
-                remarkPlugins={[remarkGfm, stripLeadColons, [linkCitations, { citations }]]}
+                remarkPlugins={[
+                  remarkGfm,
+                  stripLeadColons,
+                  [linkCitations, { citations }],
+                  [refChips, { prefixes: STAGE_PREFIXES, known }],
+                ]}
+                components={MARKDOWN_COMPONENTS}
                 rehypePlugins={live(msg) ? [revealWords] : []}
               >
                 {msg.content}
@@ -391,6 +450,25 @@ function AssistantMessage({
     </motion.div>
   );
 }
+
+// A ref chip (refChips.ts) opens its target on the stage; other links are links.
+function MarkdownLink({ href, children, node: _node, ...props }: React.ComponentProps<"a"> & { node?: unknown }) {
+  const { open } = useStage();
+  const target = href?.startsWith(OPEN_HASH) ? parseTarget(href.slice(OPEN_HASH.length)) : null;
+  if (target)
+    return (
+      <button type="button" className="ref-chip" onClick={() => open(target)}>
+        {children}
+      </button>
+    );
+  return (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  );
+}
+
+const MARKDOWN_COMPONENTS: Components = { a: MarkdownLink };
 
 // The orchestrator's open questions, but only from a decision that saw every
 // result: when no decision followed an agent (it answered; Agent Loop's

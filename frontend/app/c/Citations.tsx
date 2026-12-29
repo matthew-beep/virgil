@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { useIconUrl } from "@/hooks/useIconUrl";
 import type { Citation, DecisionStep, TurnStep } from "@/hooks/useChat";
+import CopyButton from "@/components/ui/CopyButton";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
-import { copyText } from "@/lib/format/clipboard";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/Tooltip";
 
 import "./Citations.css";
 
@@ -18,28 +19,36 @@ export default function Citations({ citations }: { citations: Citation[] }) {
   if (!citations.length) return null;
   return (
     <section className="citations" aria-label="Sources">
-      <ol>
-        {citations.map((c) => {
-          const site = host(c.url);
-          return (
-            <li key={c.n} id={`cite-${c.n}`}>
-              <a href={c.url} target="_blank" rel="noreferrer" aria-label={`${c.n}: ${c.title || site} (${site})`}>
-                <SiteIcon host={site} />
-              </a>
-              <span className="citation-tip" role="tooltip">
-                <span className="citation-tip-title">
-                  <span className="citation-n">{c.n}</span>
-                  {c.title || site}
-                </span>
-                <span className="citation-meta">
-                  {site}
-                  {c.date && ` · ${c.date}`}
-                </span>
-              </span>
-            </li>
-          );
-        })}
-      </ol>
+      <TooltipProvider delay={150}>
+        <ol>
+          {citations.map((c) => {
+            const site = host(c.url);
+            return (
+              <li key={c.n} id={`cite-${c.n}`}>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <a href={c.url} target="_blank" rel="noreferrer" aria-label={`${c.n}: ${c.title || site} (${site})`} />
+                    }
+                  >
+                    <SiteIcon host={site} />
+                  </TooltipTrigger>
+                  <TooltipContent side="top" align="start" sideOffset={8} className="citation-tip-popup">
+                    <span className="citation-tip-title">
+                      <span className="citation-n">{c.n}</span>
+                      {c.title || site}
+                    </span>
+                    <span className="citation-meta">
+                      {site}
+                      {c.date && ` · ${c.date}`}
+                    </span>
+                  </TooltipContent>
+                </Tooltip>
+              </li>
+            );
+          })}
+        </ol>
+      </TooltipProvider>
       <SourcesList citations={citations} />
     </section>
   );
@@ -48,13 +57,6 @@ export default function Citations({ citations }: { citations: Citation[] }) {
 // "N sources": hovering (or clicking, or Enter) opens every source as a list,
 // site icon then the link, with a key to copy them all.
 function SourcesList({ citations }: { citations: Citation[] }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
   const label = `${citations.length} ${citations.length === 1 ? "source" : "sources"}`;
   const text = citations.map((c) => `${c.n}. ${c.title || host(c.url)}\n${c.url}`).join("\n\n");
   return (
@@ -65,33 +67,7 @@ function SourcesList({ citations }: { citations: Citation[] }) {
       <PopoverContent className="sources" side="top" align="start" sideOffset={8}>
         <div className="sources-head">
           <span className="sources-title">{label}</span>
-          <button
-            type="button"
-            className="sources-copy"
-            onClick={() => copyText(text).then((ok) => ok && setCopied(true))}
-          >
-            <svg
-              width="13"
-              height="13"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              {copied ? (
-                <path d="M5 12l5 5L20 7" />
-              ) : (
-                <>
-                  <rect x="9" y="9" width="11" height="11" rx="2" />
-                  <path d="M5 15V5a2 2 0 0 1 2-2h10" />
-                </>
-              )}
-            </svg>
-            {copied ? "Copied" : "Copy"}
-          </button>
+          <CopyButton text={text} showIcon iconSize={13} unstyled className="sources-copy" />
         </div>
         <ol className="sources-list">
           {citations.map((c) => {

@@ -114,9 +114,7 @@
 }
 
 .pg-turn-label {
-  font-size: 10.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 11.5px;
   color: var(--muted);
 }
 
@@ -515,7 +513,7 @@
    Same element, so the iframe keeps its state across expand/collapse. */
 .pg-stage.expanded {
   position: fixed;
-  inset: 24px;
+  inset: var(--frame);
   z-index: 50;
   height: auto;
 }

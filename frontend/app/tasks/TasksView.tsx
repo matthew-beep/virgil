@@ -22,13 +22,15 @@ import ProjectNameForm from "@/components/projects/ProjectNameForm";
 import { projectColor } from "@/components/projects/projectColor";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
+import { Dialog, DialogBackdrop, DialogClose, DialogPopup, DialogPortal, DialogTitle } from "@/components/ui/Dialog";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/Menu";
 import ScreenHeader from "@/components/ui/ScreenHeader";
 import SegmentedControl from "@/components/ui/SegmentedControl";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/Select";
 import { useCreateProject, useProjects } from "@/hooks/useProjects";
 import { useCreateTask, useTask, useTasks, useUpdateTask } from "@/hooks/useTasks";
 import { formatDue } from "@/lib/format/formatDue";
-import { ApiError, type TaskPriority, type TaskRow, type TaskStatus, type TaskUpdate } from "@/lib/api";
+import { errorText, type TaskPriority, type TaskRow, type TaskStatus, type TaskUpdate } from "@/lib/api";
 
 import "./Tasks.css";
 
@@ -790,26 +792,28 @@ function TaskSidePeek({
   const open = Boolean(taskRef);
 
   return (
-    <>
-      <div className={`tasks-peek-backdrop${open ? " open" : ""}`} onClick={onClose} aria-hidden={!open} />
-      <aside className={`tasks-peek${open ? " open" : ""}`} aria-label="Task details" aria-hidden={!open}>
-        {taskRef && (
-          <>
-            <div className="tasks-peek-top">
-              <span className="tasks-peek-ref">
-                {taskRef}
-                {task?.spec_path && (
-                  <>
-                    {" · "}
-                    {task.spec_path.split("/").pop()?.replace(/\.md$/, "")}
-                    {task.spec_section ? ` ${task.spec_section}` : ""}
-                  </>
-                )}
-              </span>
-              <button type="button" className="tasks-peek-close" onClick={onClose} aria-label="Close panel">
-                ✕
-              </button>
-            </div>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogPortal>
+        <DialogBackdrop className="tasks-peek-backdrop open" />
+        <DialogPopup render={<aside />} className="tasks-peek open" aria-label="Task details">
+          <DialogTitle className="visually-hidden">{task?.title ?? taskRef ?? "Task details"}</DialogTitle>
+          {taskRef && (
+            <>
+              <div className="tasks-peek-top">
+                <span className="tasks-peek-ref">
+                  {taskRef}
+                  {task?.spec_path && (
+                    <>
+                      {" · "}
+                      {task.spec_path.split("/").pop()?.replace(/\.md$/, "")}
+                      {task.spec_section ? ` ${task.spec_section}` : ""}
+                    </>
+                  )}
+                </span>
+                <DialogClose className="tasks-peek-close" aria-label="Close panel">
+                  ✕
+                </DialogClose>
+              </div>
 
             <div className="tasks-peek-body">
               {detail.isPending && !task && <p className="tasks-note">Loading task…</p>}
@@ -942,29 +946,37 @@ function TaskSidePeek({
 
                     {task.subtasks.length === 0 && (
                       <>
-                        <label className="tasks-prop-key" htmlFor="task-parent">
+                        <span className="tasks-prop-key" id="task-parent-label">
                           Parent
-                        </label>
+                        </span>
                         <div className="tasks-prop-val">
-                          <select
-                            id="task-parent"
-                            className="tasks-field"
+                          <Select
                             value={task.parent ?? ""}
                             disabled={update.isPending}
-                            onChange={(e) => update.mutate({ ref: task.ref, changes: { parent: e.target.value || null } })}
+                            onValueChange={(val) => update.mutate({ ref: task.ref, changes: { parent: val ? String(val) : null } })}
                           >
-                            <option value="">None (top-level)</option>
-                            {task.parent && !openTasks.some((t) => t.ref === task.parent) && (
-                              <option value={task.parent}>{task.parent}</option>
-                            )}
-                            {openTasks
-                              .filter((t) => !t.parent && t.ref !== task.ref)
-                              .map((t) => (
-                                <option key={t.ref} value={t.ref}>
-                                  {t.title}
-                                </option>
-                              ))}
-                          </select>
+                            <SelectTrigger className="tasks-field" aria-labelledby="task-parent-label">
+                              <SelectValue>
+                                {(val) => {
+                                  if (!val) return "None (top-level)";
+                                  return openTasks.find((t) => t.ref === val)?.title ?? String(val);
+                                }}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="">None (top-level)</SelectItem>
+                              {task.parent && !openTasks.some((t) => t.ref === task.parent) && (
+                                <SelectItem value={task.parent}>{task.parent}</SelectItem>
+                              )}
+                              {openTasks
+                                .filter((t) => !t.parent && t.ref !== task.ref)
+                                .map((t) => (
+                                  <SelectItem key={t.ref} value={t.ref}>
+                                    {t.title}
+                                  </SelectItem>
+                                ))}
+                            </SelectContent>
+                          </Select>
                         </div>
                       </>
                     )}
@@ -1026,8 +1038,9 @@ function TaskSidePeek({
             </div>
           </>
         )}
-      </aside>
-    </>
+        </DialogPopup>
+      </DialogPortal>
+    </Dialog>
   );
 }
 
@@ -1085,8 +1098,4 @@ function CheckIcon() {
       <polyline points="20 6 9 17 4 12" />
     </svg>
   );
-}
-
-function errorText(error: Error): string {
-  return error instanceof ApiError ? error.detail : error.message;
 }

@@ -30,6 +30,7 @@ from app import llm
 from app.context import append_text
 from app.config import get_settings
 from app.agents import AGENTS, Agent, Findings, run_agent
+from app.agents.diagrams import diagrams_agent_read_only
 from app.agents.tasks import tasks_agent_read_only
 from app.agents.citations import citations_block
 from app.agents.excerpts import evidence_block
@@ -67,6 +68,7 @@ class _Form(Decision):
     # No default, so the schema requires it: the model always fills it in, with
     # null when there's no agent.
     query: str | None
+    show: bool
 
 
 # One line per registered agent: the orchestrator chooses from its description.
@@ -101,6 +103,9 @@ Fill in:
 - confidence: 0 to 1, how sure you are that you can answer well with what
   you have now. Use under 0.7 if the request is ambiguous or you're
   missing something you need.
+- show: true only if the user asked to see or open something ("show me
+  D-2", "open my tasks", "draw a diagram of X"). Asking about it isn't
+  asking to see it: "what's in D-2?" is false. Otherwise false.
 
 Rules:
 - Current state (is it up, is it running, what's loaded) always needs an
@@ -111,6 +116,12 @@ Rules:
   a question about its code, in the repo {{owner}}/virgil: ask
   github_agent. Never answer it from memory or from earlier in the
   conversation; the code changes.
+- What Virgil itself did or what went wrong (its logs, errors,
+  tracebacks, a past turn: which agent it chose and why, what failed,
+  why it was slow) needs observability_agent. In the query, say which
+  turn ("the turn before this one", "the last turn that failed") or
+  which time range. Whether a service is up right now is
+  services_agent's; how the code works is github_agent's.
 - A detail of an image the user sent (text, a number, a label, a model,
   a date, something in it), when the image is marked "not shown" and
   neither the conversation nor what's Known about it says it: ask
@@ -335,13 +346,18 @@ async def gather_evidence(
 
 
 def agent_for(action: str, ran: list[str]) -> Agent:
-    """The agent to run for this decision. tasks_agent loses its write tools
-    once any other agent has run in the turn: what that agent brought in (a
-    page, a file, an image) mustn't lead to a change to the user's tasks in
-    the same turn (agents/"Tasks Agent.md" §5, rule 2)."""
-    if action == "tasks_agent" and any(name != "tasks_agent" for name in ran):
-        return tasks_agent_read_only
+    """The agent to run for this decision. An agent that can write loses its
+    write tools once any other agent has run in the turn: what that agent
+    brought in (a page, a file, an image) mustn't lead to a change in the same
+    turn (agents/"Tasks Agent.md" §5, rule 2; agents/"Diagrams Agent.md")."""
+    read_only = _READ_ONLY.get(action)
+    if read_only is not None and any(name != action for name in ran):
+        return read_only
     return AGENTS[action]
+
+
+# Each agent that can write, and the same agent with only its read tools.
+_READ_ONLY = {"tasks_agent": tasks_agent_read_only, "diagrams_agent": diagrams_agent_read_only}
 
 
 @dataclass

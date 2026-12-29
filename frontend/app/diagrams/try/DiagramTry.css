@@ -1,0 +1,317 @@
+/* The diagrams example page (DiagramTryView.tsx). */
+
+.diagram-try {
+  gap: var(--gap-section);
+}
+
+.diagram-try-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap-control);
+}
+
+.diagram-try-meta {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.diagram-try-ask {
+  margin: 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--virgil);
+  font-family: var(--font-serif);
+  font-size: var(--text-base);
+  color: var(--ink-soft);
+}
+
+.diagram-try-ask-who {
+  margin-right: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--virgil-text);
+}
+
+.diagram-try-error {
+  margin: 0;
+  font-size: var(--text-ui);
+  color: var(--attention);
+}
+
+.diagram-try-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  gap: var(--column-gap);
+}
+
+.diagram-try-canvas {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Floating Paper & Key add-node palette inside the canvas */
+.diagram-palette {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-3);
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 24px);
+  padding: 4px 6px;
+  overflow-x: auto;
+  border-radius: var(--r-well);
+  background: var(--bubble);
+  box-shadow: inset 0 1px 0 var(--highlight), var(--shadow-float);
+}
+
+.diagram-palette-label {
+  padding: 0 6px 0 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--placeholder);
+  user-select: none;
+}
+
+.diagram-palette-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--body);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--t-hover) var(--ease),
+    color var(--t-hover) var(--ease),
+    transform var(--t-press) var(--ease);
+}
+
+.diagram-palette-btn:hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.diagram-palette-btn:active {
+  transform: translateY(1px);
+}
+
+.diagram-try-side {
+  flex: none;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-section);
+  padding: var(--pad-card);
+  overflow: auto;
+}
+
+.diagram-try-detail-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+}
+
+.diagram-try-detail-head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diagram-try-close {
+  width: 26px;
+  padding: 0;
+  flex: none;
+}
+
+.diagram-try-mono {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.diagram-try-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.diagram-try-field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.diagram-try-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.diagram-try-field > span {
+  font-size: var(--text-xs);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.diagram-try-field input,
+.diagram-try-field select,
+.diagram-try-field textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--track);
+  color: var(--ink);
+  font: 400 var(--text-sm)/1.4 var(--font-ui);
+  transition: box-shadow var(--t-hover) var(--ease);
+}
+
+.diagram-try-field textarea {
+  resize: vertical;
+}
+
+.diagram-try-field input:focus,
+.diagram-try-field select:focus,
+.diagram-try-field textarea:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.diagram-try-links-wrap {
+  margin-top: var(--space-4);
+}
+
+.diagram-try-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.diagram-try-link-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.diagram-try-link-pick {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--t-hover) var(--ease),
+    color var(--t-hover) var(--ease);
+}
+
+.diagram-try-link-pick:hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.diagram-try-link-del {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.diagram-try-link-del:hover {
+  background: var(--attention-wash);
+  color: var(--attention);
+}
+
+.diagram-try-detail-foot {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.btn.diagram-try-danger {
+  color: var(--attention);
+}
+
+.btn.diagram-try-danger:hover:not(:disabled) {
+  background: var(--attention-wash);
+  color: var(--attention);
+}
+
+.diagram-try-side-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.diagram-try-mermaid {
+  margin: 0;
+  padding: var(--pad-row);
+  border-radius: var(--r-well);
+  background: var(--surface-inset);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--body);
+  white-space: pre;
+  overflow-x: auto;
+}
+
+@media (max-width: 900px) {
+  .diagram-try-body {
+    flex-direction: column;
+  }
+
+  .diagram-try-canvas {
+    min-height: 420px;
+  }
+
+  .diagram-try-side {
+    width: auto;
+  }
+}

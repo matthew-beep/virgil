@@ -4,10 +4,12 @@ On a dev machine .env.local points at central's Tailscale IP. When the backend
 eventually runs on central itself, it'll use .env instead (Docker service names).
 """
 
+from datetime import datetime, tzinfo
 from functools import lru_cache
 from pathlib import Path
 from typing import Self
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -75,6 +77,11 @@ class Settings(BaseSettings):
     # no file, and only the last 1,000 lines (in memory) can be looked back on.
     log_dir: str = "backend/logs"
 
+    # The user's time zone, an IANA name such as America/Los_Angeles. The log
+    # tools show times in it and read a time without an offset as in it, so
+    # "yesterday at 2pm" means yours. Blank: this machine's own zone.
+    timezone: str = ""
+
     # A chat reply job is stopped with an error after this long. Long enough for a
     # thinking-mode reply at full max_tokens; revisit once those are measured.
     job_deadline_s: float = 600
@@ -121,6 +128,11 @@ class Settings(BaseSettings):
             and isinstance(value, str)
             and value.strip().lower() == PLACEHOLDER
         ]
+        if self.timezone:
+            try:
+                ZoneInfo(self.timezone)
+            except (ZoneInfoNotFoundError, ValueError):
+                problems.append(f"TIMEZONE {self.timezone!r} isn't a time zone name (like America/Los_Angeles)")
         if problems:
             raise ValueError(
                 "Fix .env.local before starting: "
@@ -135,3 +147,10 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     # Cached so .env.local is read once per process, not once per request.
     return Settings()
+
+
+def local_zone() -> tzinfo:
+    """TIMEZONE, or this machine's zone when it's blank."""
+    if name := get_settings().timezone:
+        return ZoneInfo(name)
+    return datetime.now().astimezone().tzinfo

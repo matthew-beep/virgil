@@ -25,6 +25,7 @@ export function agentLabel(name: string): string {
     web_search_agent: "Web search agent",
     services_agent: "Services agent",
     vision_agent: "Vision agent",
+    observability_agent: "Logs agent",
   };
   return known[name] ?? name.replace(/_/g, " ");
 }
