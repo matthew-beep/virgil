@@ -258,3 +258,27 @@
     display: inline-flex;
   }
 }
+
+/* Under a reply: open what its turn read or made (ChatView StageOffer). */
+.btn.stage-offer {
+  align-self: flex-start;
+  gap: 6px;
+  margin-top: var(--space-2);
+  max-width: 100%;
+}
+
+.stage-offer-ref {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.stage-offer-title {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-offer-title:empty {
+  display: none;
+}

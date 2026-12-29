@@ -16,9 +16,9 @@ import { useConversations } from "@/hooks/useConversations";
 import { queryKeys } from "@/hooks/queryKeys";
 import { useSeeWhileOpen } from "@/hooks/useTurns";
 
-import { STAGE_PREFIXES, useKnownRefs } from "@/components/stage/renderers";
+import { STAGE_PREFIXES, rendererFor, useKnownRefs } from "@/components/stage/renderers";
 import { useStage } from "@/components/stage/StageProvider";
-import { parseTarget } from "@/components/stage/targets";
+import { parseTarget, type Target } from "@/components/stage/targets";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import Orb from "@/components/ui/Orb";
@@ -51,6 +51,8 @@ export default function ChatView() {
       stage.adopt(id);
       router.replace(`/c/${id}${window.location.search}`, { scroll: false });
     },
+    // A reply's ui_action said open: the user asked to see it (Core Model §5.2).
+    (target) => stage.apply({ action: "open", target }),
   );
 
   const known = useKnownRefs();
@@ -426,6 +428,7 @@ function AssistantMessage({
         ) : (
           streaming && !working && !msg.thinking && !msg.status && <div className="stats">…</div>
         )}
+        {msg.stageTarget && <StageOffer target={msg.stageTarget} />}
         {msg.status && !working && <div className="stats">{msg.status}</div>}
         {reconnecting && <div className="stats">Reconnecting…</div>}
         {msg.stopped && <div className="stats">Stopped</div>}
@@ -451,13 +454,29 @@ function AssistantMessage({
   );
 }
 
+// What the reply's turn read or made, from its tool calls rather than its text,
+// so it's always real (Core Model §5.2). Clicking opens it, or brings its tab forward.
+function StageOffer({ target }: { target: Target }) {
+  const { apply } = useStage();
+  const { Title } = rendererFor(target);
+  const name = "ref" in target ? target.ref : "tasks";
+  return (
+    <Button size="sm" className="stage-offer" onClick={() => apply({ action: "open", target })}>
+      Open <span className="stage-offer-ref">{name}</span>
+      <span className="stage-offer-title">
+        <Title target={target} />
+      </span>
+    </Button>
+  );
+}
+
 // A ref chip (refChips.ts) opens its target on the stage; other links are links.
 function MarkdownLink({ href, children, node: _node, ...props }: React.ComponentProps<"a"> & { node?: unknown }) {
-  const { open } = useStage();
+  const { apply } = useStage();
   const target = href?.startsWith(OPEN_HASH) ? parseTarget(href.slice(OPEN_HASH.length)) : null;
   if (target)
     return (
-      <button type="button" className="ref-chip" onClick={() => open(target)}>
+      <button type="button" className="ref-chip" onClick={() => apply({ action: "open", target })}>
         {children}
       </button>
     );

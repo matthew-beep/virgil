@@ -28,7 +28,7 @@ export default function Stage() {
 }
 
 function StagePane({ index, pane }: { index: number; pane: Pane }) {
-  const { select, close, focus, setFront } = useStage();
+  const { apply, setFront } = useStage();
   const [actionsEl, setActionsEl] = useState<HTMLDivElement | null>(null);
   const active = pane.tabs[pane.active];
   const activeName = formatTarget(active);
@@ -40,9 +40,9 @@ function StagePane({ index, pane }: { index: number; pane: Pane }) {
       value={activeName}
       onValueChange={(value) => {
         const next = pane.tabs.findIndex((t) => formatTarget(t) === value);
-        if (next >= 0) select(index, next);
+        if (next >= 0) apply({ action: "select", pane: index, tab: next });
       }}
-      onPointerDown={() => focus(index)}
+      onPointerDown={() => apply({ action: "focus", pane: index })}
     >
       <div className="stage-tabs">
         {/* Narrow screens only: the stage covers the chat (CSS). */}
@@ -65,7 +65,7 @@ function StagePane({ index, pane }: { index: number; pane: Pane }) {
                   type="button"
                   className="stage-tab-close"
                   aria-label={`Close ${name}`}
-                  onClick={() => close(index, i)}
+                  onClick={() => apply({ action: "close", pane: index, tab: i })}
                 >
                   <X size={12} strokeWidth={1.8} aria-hidden="true" />
                 </button>

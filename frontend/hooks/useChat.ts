@@ -17,6 +17,8 @@ import {
   type ToolCallEvent,
 } from "@/lib/api";
 
+import { toTarget, type Target } from "@/components/stage/targets";
+
 import { useApi } from "./ApiProvider";
 import { queryKeys } from "./queryKeys";
 import { useConversation } from "./useConversation";
@@ -85,13 +87,19 @@ export type ChatMessage = {
   // When the reply's job started (epoch ms), so the trace's timer counts from
   // there and not from when this screen began showing it. Live only.
   startedAt?: number;
+  // What the reply's turn read or made that the stage can show: from its
+  // ui_action while it runs, from the reply's stage_target once it's loaded.
+  // Shown as an "Open" button; only a live "open" opens it (Core Model §5.2).
+  stageTarget?: Target;
 };
 
 export type ChatStatus = "loading" | "not-found" | "load-error" | "ready";
 
 // One reply this screen is following. `jobId` is null until POST /api/chat
 // answers; `stopRequested` is set if Stop was pressed before that.
-type Stream = { controller: AbortController; jobId: string | null; stopRequested: boolean };
+// `joined`: a reply that was already running when this screen opened the
+// conversation. Its ui_action doesn't open the stage: a reload never opens anything.
+type Stream = { controller: AbortController; jobId: string | null; stopRequested: boolean; joined: boolean };
 
 // The chat on screen: its messages, the reply streaming into it, and sending.
 //
@@ -102,7 +110,7 @@ type Stream = { controller: AbortController; jobId: string | null; stopRequested
 // leaving the conversation only stops following, and the job runs on.
 // The hook lives in app/c/layout.tsx so it stays mounted while the URL changes
 // from /c/new to /c/{id} on the first send. See docs/specs/"Conversations and Chat.md" §6.
-export function useChat(routeId: string, onCreated: (id: string) => void) {
+export function useChat(routeId: string, onCreated: (id: string) => void, onOpen: (target: Target) => void) {
   const api = useApi();
   const queryClient = useQueryClient();
 
@@ -124,9 +132,11 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
   const key = useCallback(() => `local-${nextKey.current++}`, []);
   // Latest callback without re-creating `send` when the caller passes a new function.
   const onCreatedRef = useRef(onCreated);
+  const onOpenRef = useRef(onOpen);
   useEffect(() => {
     onCreatedRef.current = onCreated;
-  }, [onCreated]);
+    onOpenRef.current = onOpen;
+  }, [onCreated, onOpen]);
 
   const refreshList = useCallback(
     () => queryClient.invalidateQueries({ queryKey: queryKeys.conversations, exact: true }),
@@ -239,6 +249,14 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
               updateLast((m) => ({ ...m, status: undefined, steps: [...(m.steps ?? []), { kind: "tool", ...step }] }));
               break;
             }
+            case "ui_action": {
+              // After the agents, before the reply: what the turn read or made.
+              const target = toTarget(event.target);
+              if (!target) break;
+              updateLast((m) => ({ ...m, stageTarget: target }));
+              if (event.action === "open" && !stream.joined && isCurrent()) onOpenRef.current(target);
+              break;
+            }
             case "thinking":
               updateLast((m) => ({ ...m, status: undefined, thinking: (m.thinking ?? "") + event.content }));
               break;
@@ -319,7 +337,7 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
     // Already following it (StrictMode runs this effect twice in development).
     if (streamRef.current?.jobId === jobId) return;
     cancelStream();
-    const stream: Stream = { controller: new AbortController(), jobId, stopRequested: false };
+    const stream: Stream = { controller: new AbortController(), jobId, stopRequested: false, joined: true };
     streamRef.current = stream;
     setStreaming(true);
     follow(stream, jobId);
@@ -355,7 +373,7 @@ export function useChat(routeId: string, onCreated: (id: string) => void) {
       if ((!regenerate && !content && !images.length) || streamRef.current) return true;
       setSendError(null);
 
-      const stream: Stream = { controller: new AbortController(), jobId: null, stopRequested: false };
+      const stream: Stream = { controller: new AbortController(), jobId: null, stopRequested: false, joined: false };
       streamRef.current = stream;
       const reply: ChatMessage = { key: key(), role: "assistant", content: "", startedAt: Date.now() };
       setMessages((prev) =>
@@ -469,6 +487,7 @@ function fromSaved(api: ApiClient, m: Message): ChatMessage {
     stats: m.stats ? { type: "done", ...m.stats } : undefined,
     stopped: m.stopped,
     truncated: m.truncated,
+    stageTarget: toTarget(m.stage_target) ?? undefined,
   };
 }
 
