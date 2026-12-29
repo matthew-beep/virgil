@@ -14,6 +14,7 @@ import { useJobFeed } from "@/hooks/useJobFeed";
 import { ApiError, type ConversationSummary } from "@/lib/api";
 
 import { formatWhen } from "@/lib/format/formatWhen";
+import Button from "../ui/Button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "../ui/Menu";
 import { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle } from "../ui/Popover";
 import AccountCard from "./AccountCard";
@@ -257,9 +258,9 @@ function ConversationRow({ conversation: c, active }: { conversation: Conversati
           </PopoverDescription>
           <div className="popover-actions">
             <PopoverClose className="btn">Cancel</PopoverClose>
-            <button type="button" className="btn danger" onClick={confirmDelete} disabled={remove.isPending || busy}>
+            <Button variant="danger" onClick={confirmDelete} disabled={remove.isPending || busy}>
               Delete
-            </button>
+            </Button>
           </div>
         </PopoverContent>
       </Popover>

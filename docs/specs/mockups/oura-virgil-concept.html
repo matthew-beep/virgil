@@ -1,0 +1,2086 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Virgil — Live UI Prototype (Paper &amp; Key)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    @font-face {
+      font-family: "GeistLocal";
+      src: url("../../../frontend/node_modules/next/dist/esm/next-devtools/server/font/geist-latin.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+    }
+
+    @font-face {
+      font-family: "GeistMonoLocal";
+      src: url("../../../frontend/node_modules/next/dist/esm/next-devtools/server/font/geist-mono-latin.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+    }
+
+    /* =====================================================================
+       1. PAPER & KEY TOKENS (frontend/app/tokens.css)
+       ===================================================================== */
+    :root {
+      color-scheme: dark;
+
+      --ground: #141311;
+      --ink: #EEEAE2;
+      --ink-soft: #E0DBD0;
+      --body: #D6D1C6;
+      --muted: #A29D92;
+      --placeholder: #8A857B;
+      --off: #6E6A62;
+
+      --card-fill: 0.8;
+      --sidebar-fill: 0.7;
+      --card-glass: rgb(30 28 25 / var(--card-fill));
+      --side-glass: rgb(24 22 20 / var(--sidebar-fill));
+      --raised-key: #2E2C28;
+      --bubble: #2A2824;
+      --on-primary: #1C1B19;
+      --avatar: #5A4E3A;
+      --avatar-ring: #1E1C1A;
+
+      --wash: rgba(255, 255, 255, 0.065);
+      --wash-soft: rgba(255, 255, 255, 0.038);
+      --line: rgba(255, 255, 255, 0.07);
+      --line-strong: rgba(255, 255, 255, 0.09);
+      --track: rgba(255, 255, 255, 0.075);
+      --rule: rgba(255, 255, 255, 0.165);
+      --dot-idle: rgba(255, 255, 255, 0.2);
+      --highlight: rgba(255, 255, 255, 0.07);
+      --scrollbar: rgba(255, 255, 255, 0.135);
+
+      --backdrop: rgba(10, 9, 8, 0.28);
+      --surface-inset: rgba(0, 0, 0, 0.24);
+      --away-glass: rgba(20, 19, 17, 0.62);
+
+      /* Virgil: suggestions, fresh changes, offers only */
+      --virgil: #8FA8FF;
+      --virgil-text: #B8C6FF;
+      --virgil-fill: rgba(143, 168, 255, 0.1);
+
+      /* Status */
+      --done: #5BC48A;
+      --done-wash: rgba(91, 196, 138, 0.12);
+      --attention: #F07A6E;
+      --attention-wash: rgba(240, 122, 110, 0.12);
+      --slow: #E0B566;
+      --slow-wash: rgba(224, 181, 102, 0.12);
+
+      /* Turn stages */
+      --stage-agent: #7FA0CF;
+      --stage-decision: #CFC8BA;
+      --stage-reply: var(--done);
+
+      --container-0: rgba(20, 19, 17, 0);
+      --container-1: rgba(20, 19, 17, 0.12);
+      --container-2: rgba(20, 19, 17, 0.44);
+      --container-edge: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+      --text-glow: 0 0 14px rgba(20, 19, 17, 0.95), 0 0 4px rgba(20, 19, 17, 0.85);
+
+      --shadow-side: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.5), 0 20px 44px -14px rgba(0, 0, 0, 0.75);
+      --shadow-card: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 24px -18px rgba(0, 0, 0, 0.75);
+      --shadow-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.5);
+      --shadow-nav-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.42), 0 8px 18px -12px rgba(0, 0, 0, 0.75);
+      --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 0 rgba(0, 0, 0, 0.5), 0 8px 18px -8px rgba(0, 0, 0, 0.6);
+      --shadow-float: 0 0 0 1px var(--line), 0 18px 40px -16px rgba(0, 0, 0, 0.75);
+      --sink: inset 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+
+      --font-serif: "Newsreader", Georgia, serif;
+      --font-ui: "Geist", "GeistLocal", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", "GeistMonoLocal", ui-monospace, Menlo, monospace;
+
+      --text-xs: 11px;
+      --text-sm: 12px;
+      --text-ui: 13px;
+      --text-base: 14px;
+      --text-md: 16px;
+      --text-lg: 20px;
+
+      --r-container: 16px;
+      --r-side: 14px;
+      --r-card: 12px;
+      --r-well: 10px;
+      --r-key: 10px;
+      --r-status: 6px;
+      --r-pill: 999px;
+
+      --frame: 8px;
+      --column-gap: 8px;
+      --sidebar-w: 248px;
+      --sidebar-rail-w: 64px;
+      --reading-w: 720px;
+
+      --blur-side: blur(14px) saturate(120%);
+      --blur-card: blur(10px) saturate(130%);
+
+      --ease: cubic-bezier(0.32, 0.72, 0, 1);
+      --t-press: 140ms;
+      --t-hover: 220ms;
+      --t-nav-key: 460ms;
+      --t-panel: 480ms;
+      --t-art: 500ms;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+      background: var(--ground);
+      color: var(--ink);
+      font-family: var(--font-ui);
+      font-size: var(--text-ui);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    /* =====================================================================
+       2. AMBIENT ART LAYER
+       ===================================================================== */
+    .art-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background: var(--ground);
+      overflow: hidden;
+    }
+
+    .art-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0.7;
+      transition: opacity var(--t-art) var(--ease), transform var(--t-art) var(--ease);
+    }
+
+    body.step-away .art-img {
+      opacity: 0.96;
+      transform: scale(1.015);
+    }
+
+    body.step-away .shell {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* =====================================================================
+       3. APP SHELL (Sidebar + Main Stage / Chat+Stage)
+       ===================================================================== */
+    .shell {
+      position: relative;
+      z-index: 1;
+      height: 100vh;
+      padding: var(--frame);
+      display: flex;
+      gap: var(--column-gap);
+      transition: opacity var(--t-panel) var(--ease);
+    }
+
+    /* SIDEBAR (matches frontend/components/shell/Sidebar.tsx) */
+    .sidebar {
+      width: var(--sidebar-w);
+      flex-shrink: 0;
+      height: 100%;
+      border-radius: var(--r-side);
+      background: var(--side-glass);
+      backdrop-filter: var(--blur-side);
+      -webkit-backdrop-filter: var(--blur-side);
+      box-shadow: var(--shadow-side);
+      border: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      padding: 10px 8px;
+      transition: width var(--t-panel) var(--ease);
+      overflow: hidden;
+    }
+
+    .sidebar.collapsed {
+      width: var(--sidebar-rail-w);
+    }
+
+    .sb-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 8px 10px;
+      gap: 8px;
+    }
+
+    .wordmark {
+      font-family: var(--font-serif);
+      font-size: 19px;
+      font-weight: 400;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .sidebar.collapsed .wordmark {
+      opacity: 0;
+      width: 0;
+    }
+
+    .sb-toggle {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease);
+    }
+
+    .sb-toggle:hover {
+      background: var(--wash-soft);
+      color: var(--ink);
+    }
+
+    .sb-rail {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sb-key {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      height: 34px;
+      border-radius: var(--r-key);
+      background: var(--raised-key);
+      box-shadow: var(--shadow-nav-key);
+      pointer-events: none;
+      transition: transform var(--t-nav-key) var(--ease), opacity 160ms var(--ease);
+      z-index: 0;
+    }
+
+    .sb-nav {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .sb-item {
+      height: 34px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: var(--r-key);
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: var(--text-ui);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+      transition: color var(--t-hover) var(--ease), background var(--t-hover) var(--ease);
+    }
+
+    .sb-item:hover:not(.active) {
+      background: var(--wash-soft);
+      color: var(--ink-soft);
+    }
+
+    .sb-item.active {
+      color: var(--ink);
+    }
+
+    .sb-icon {
+      flex-shrink: 0;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .sb-label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sidebar.collapsed .sb-label,
+    .sidebar.collapsed .sb-convs,
+    .sidebar.collapsed .account-name {
+      display: none;
+    }
+
+    .sb-convs {
+      position: relative;
+      z-index: 1;
+      margin-top: 14px;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .sb-group {
+      padding: 6px 10px 4px;
+      font-size: var(--text-xs);
+      color: var(--placeholder);
+      font-weight: 500;
+    }
+
+    .sb-conv {
+      height: 32px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: var(--r-key);
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: var(--text-sm);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      text-align: left;
+      transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease);
+    }
+
+    .sb-conv:hover:not(.active) {
+      background: var(--wash-soft);
+      color: var(--ink-soft);
+    }
+
+    .sb-conv.active {
+      color: var(--ink);
+    }
+
+    .sb-conv-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+
+    .account-card {
+      margin-top: 8px;
+      padding: 8px 8px 4px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--avatar);
+      box-shadow: 0 0 0 2px var(--avatar-ring);
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .account-name {
+      font-size: var(--text-sm);
+      color: var(--ink-soft);
+      font-weight: 500;
+    }
+
+    /* =====================================================================
+       4. MAIN STAGE CONTAINER (.stage)
+       ===================================================================== */
+    .main-wrap {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      display: flex;
+      gap: var(--column-gap);
+    }
+
+    .stage {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      border-radius: var(--r-container);
+      background: linear-gradient(180deg, var(--container-0) 0%, var(--container-1) 34%, var(--container-2) 100%);
+      box-shadow: var(--container-edge);
+      padding: 16px 20px 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .stage.bare {
+      background: none;
+      box-shadow: none;
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .view {
+      display: none;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .view.active {
+      display: flex;
+    }
+
+    /* ScreenHeader */
+    .screen-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .screen-head-text {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .screen-title {
+      font-size: var(--text-lg);
+      font-weight: 500;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      text-shadow: var(--text-glow);
+    }
+
+    .screen-sub {
+      font-size: var(--text-sm);
+      color: var(--body);
+      text-shadow: var(--text-glow);
+    }
+
+    .screen-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* Buttons (frontend/components/ui/Button.tsx) */
+    .btn {
+      height: 30px;
+      padding: 0 11px;
+      border-radius: var(--r-key);
+      border: 1px solid var(--line-strong);
+      background: var(--card-glass);
+      backdrop-filter: var(--blur-card);
+      -webkit-backdrop-filter: var(--blur-card);
+      box-shadow: var(--shadow-key);
+      color: var(--ink-soft);
+      font-family: var(--font-ui);
+      font-size: var(--text-sm);
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease), transform var(--t-press) var(--ease);
+    }
+
+    .btn:hover {
+      background: rgba(42, 40, 36, 0.88);
+      color: var(--ink);
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn.primary {
+      background: var(--ink);
+      color: var(--on-primary);
+      border-color: transparent;
+      box-shadow: var(--shadow-primary);
+      text-shadow: none;
+    }
+
+    .btn.primary:hover {
+      background: #fff;
+      color: var(--on-primary);
+    }
+
+    .btn.icon-only {
+      width: 30px;
+      padding: 0;
+      justify-content: center;
+    }
+
+    /* NowChip (HomeNow.tsx) */
+    .now-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 3px 3px 3px 11px;
+      border-radius: var(--r-pill);
+      background: var(--card-glass);
+      backdrop-filter: var(--blur-card);
+      border: 1px solid var(--line);
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
+    .now-chip .btn.primary {
+      height: 24px;
+      padding: 0 10px;
+      border-radius: var(--r-pill);
+      font-size: var(--text-xs);
+    }
+
+    .trace-pulse {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--virgil);
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.45; }
+      50% { opacity: 1; }
+    }
+
+    /* =====================================================================
+       5. CARDS & MOTIVATED WASHES (Card.tsx + globals.css)
+       ===================================================================== */
+    .card {
+      position: relative;
+      border-radius: var(--r-card);
+      background: var(--card-glass);
+      backdrop-filter: var(--blur-card);
+      -webkit-backdrop-filter: var(--blur-card);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+
+    /* Washes only appear for active/exceptional states — never on quiet/normal cards. */
+    .card[data-wash]::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .card[data-wash] > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    .card[data-wash="virgil"]::before {
+      background: radial-gradient(75% 130% at 100% 50%, var(--virgil-fill) 0%, transparent 72%);
+    }
+
+    .card[data-wash="slow"]::before {
+      background: radial-gradient(75% 130% at 100% 50%, var(--slow-wash) 0%, transparent 72%);
+    }
+
+    .card[data-wash="attention"]::before {
+      background: radial-gradient(75% 130% at 100% 50%, var(--attention-wash) 0%, transparent 72%);
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px 10px;
+    }
+
+    .card-title {
+      font-size: var(--text-base);
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .card-sub {
+      font-size: var(--text-xs);
+      color: var(--muted);
+      margin-left: 8px;
+    }
+
+    .meta {
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Contextual Ask Virgil pill (plain, no sparkle; used only where motivated) */
+    .ask-virgil {
+      display: inline-flex;
+      align-items: center;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: var(--r-pill);
+      border: 1px solid var(--line-strong);
+      background: var(--virgil-fill);
+      color: var(--virgil-text);
+      font-family: var(--font-ui);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      cursor: pointer;
+      transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease);
+    }
+
+    .ask-virgil:hover {
+      background: rgba(143, 168, 255, 0.18);
+      color: var(--ink);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: var(--r-pill);
+      font-size: 11px;
+      font-weight: 500;
+      background: var(--wash);
+      color: var(--body);
+    }
+
+    .pill.virgil {
+      background: var(--virgil-fill);
+      color: var(--virgil-text);
+    }
+
+    .pill.attention {
+      background: var(--attention-wash);
+      color: var(--attention);
+    }
+
+    /* =====================================================================
+       6. HOME VIEW (HomeNow + HomeTurns + HomeIssues + HomeBaselines)
+       ===================================================================== */
+    /* Optional running card (HomeNow.tsx) */
+    .home-now {
+      padding: 14px 16px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .home-now.visible {
+      display: flex;
+    }
+
+    .home-now-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: var(--text-xs);
+      color: var(--virgil-text);
+    }
+
+    .home-now-clock {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      color: var(--muted);
+    }
+
+    .home-now-title {
+      font-size: var(--text-md);
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .home-now-label {
+      font-size: var(--text-sm);
+      color: var(--body);
+    }
+
+    .stage-bar {
+      display: flex;
+      gap: 2px;
+      height: 4px;
+      border-radius: var(--r-pill);
+      overflow: hidden;
+      background: var(--track);
+    }
+
+    .seg-decision { background: var(--stage-decision); }
+    .seg-agent { background: var(--stage-agent); }
+    .seg-reply { background: var(--stage-reply); }
+
+    .home-now-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .home-now-ran {
+      margin-right: auto;
+    }
+
+    /* Home 2-column grid (HomeView.tsx) */
+    .home-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(260px, 0.85fr);
+      gap: 12px;
+      align-items: start;
+    }
+
+    .home-rail {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* HomeTurns (compact single-line conversation rows) */
+    .home-turn-list {
+      list-style: none;
+      padding: 0 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .home-turn {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      border-radius: 9px;
+      transition: background var(--t-hover) var(--ease);
+    }
+
+    .home-turn:hover {
+      background: var(--wash-soft);
+    }
+
+    .home-turn-open {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 10px;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font-family: var(--font-ui);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .turn-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: var(--wash);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .turn-icon.live {
+      background: var(--virgil-fill);
+      color: var(--virgil-text);
+    }
+
+    .turn-icon.done {
+      background: var(--done-wash);
+      color: var(--done);
+    }
+
+    .turn-icon.attention {
+      background: var(--attention-wash);
+      color: var(--attention);
+    }
+
+    .home-turn-title {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .home-turn-name {
+      font-size: var(--text-ui);
+      color: var(--ink-soft);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .home-turn-name.fresh {
+      color: var(--ink);
+      font-weight: 500;
+    }
+
+    .home-turn-when {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .fresh-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--virgil);
+    }
+
+    .home-turn-details {
+      width: 30px;
+      height: 30px;
+      margin-right: 6px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--placeholder);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease);
+    }
+
+    .home-turn-details:hover {
+      background: var(--wash);
+      color: var(--ink);
+    }
+
+    .text-action {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: var(--text-xs);
+      cursor: pointer;
+    }
+
+    .text-action:hover {
+      color: var(--ink);
+    }
+
+    /* HomeIssues */
+    .issues-card {
+      padding-bottom: 12px;
+    }
+
+    .issues-headline {
+      font-size: var(--text-sm);
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .issues-list {
+      list-style: none;
+      padding: 0 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .issue-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 7px 6px;
+      border-radius: 8px;
+      transition: background var(--t-hover) var(--ease);
+    }
+
+    .issue-row:hover {
+      background: var(--wash-soft);
+    }
+
+    .issue-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      margin-top: 6px;
+      flex-shrink: 0;
+      background: var(--attention);
+    }
+
+    .issue-text {
+      display: block;
+      font-size: var(--text-sm);
+      color: var(--ink-soft);
+      line-height: 1.35;
+    }
+
+    .issue-where {
+      display: block;
+      margin-top: 2px;
+    }
+
+    /* HomeBaselines (one quiet right-rail card, divider-separated) */
+    .baseline-group {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .baseline-item {
+      padding: 13px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .baseline-item + .baseline-item {
+      border-top: 1px solid var(--line);
+    }
+
+    .baseline-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .baseline-title {
+      font-size: var(--text-ui);
+      font-weight: 500;
+      color: var(--ink);
+      text-decoration: none;
+    }
+
+    a.baseline-title:hover {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .baseline-row {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .baseline-num {
+      font-size: 24px;
+      font-weight: 300;
+      letter-spacing: -0.025em;
+      line-height: 1;
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .baseline-unit {
+      font-size: var(--text-sm);
+      color: var(--muted);
+      margin-left: 2px;
+    }
+
+    .baseline-viz {
+      flex: 1;
+      max-width: 155px;
+      padding-bottom: 2px;
+    }
+
+    .baseline-track {
+      position: relative;
+      height: 4px;
+      border-radius: var(--r-pill);
+      background: var(--track);
+      margin-bottom: 5px;
+    }
+
+    .baseline-band {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-radius: var(--r-pill);
+      background: rgba(238, 234, 226, 0.36);
+    }
+
+    .baseline-dot {
+      position: absolute;
+      top: 50%;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ink);
+      border: 2px solid var(--avatar-ring);
+      transform: translate(-50%, -50%);
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: var(--r-pill);
+      background: var(--ink-soft);
+    }
+
+    .baseline-labels {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+
+    /* =====================================================================
+       7. CHAT + STAGE VIEW (ChatView.tsx + Stage.tsx)
+       ===================================================================== */
+    .chat-stage-wrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      gap: var(--column-gap);
+    }
+
+    .chat-card {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chat-head {
+      height: 48px;
+      padding: 0 14px 0 18px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .chat-head-left {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .chat-title {
+      font-size: var(--text-base);
+      font-weight: 500;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .chat-updated {
+      font-size: var(--text-sm);
+      color: var(--placeholder);
+      white-space: nowrap;
+    }
+
+    .chat-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 22px;
+    }
+
+    .chat-col {
+      max-width: var(--reading-w);
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .user-msg {
+      align-self: flex-end;
+      max-width: 76%;
+      padding: 9px 13px;
+      border-radius: 12px 12px 4px 12px;
+      background: var(--raised-key);
+      border: 1px solid var(--line-strong);
+      color: var(--ink);
+      font-size: var(--text-base);
+    }
+
+    .virgil-msg {
+      border-left: 2px solid var(--rule);
+      padding-left: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .virgil-prose {
+      font-family: var(--font-serif);
+      font-size: 16.5px;
+      line-height: 1.62;
+      color: var(--ink-soft);
+    }
+
+    .virgil-prose strong {
+      color: var(--ink);
+      font-weight: 500;
+    }
+
+    .ref-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 7px;
+      border-radius: 6px;
+      border: 1px solid rgba(143, 168, 255, 0.28);
+      background: var(--virgil-fill);
+      color: var(--virgil-text);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      cursor: pointer;
+      vertical-align: baseline;
+    }
+
+    .ref-chip:hover {
+      background: rgba(143, 168, 255, 0.18);
+      color: var(--ink);
+    }
+
+    .virgil-meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .chat-composer-wrap {
+      padding: 12px 18px 16px;
+      border-top: 1px solid var(--line);
+    }
+
+    .chat-composer {
+      max-width: var(--reading-w);
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 6px 6px 14px;
+      border-radius: var(--r-well);
+      background: var(--surface-inset);
+      box-shadow: var(--sink);
+      border: 1px solid var(--line);
+    }
+
+    .chat-composer input {
+      flex: 1;
+      border: 0;
+      background: transparent;
+      color: var(--ink);
+      font-family: var(--font-ui);
+      font-size: var(--text-base);
+      outline: none;
+    }
+
+    .chat-composer input::placeholder {
+      color: var(--placeholder);
+    }
+
+    /* Side-by-side Stage pane (Stage.tsx) */
+    .stage-pane-card {
+      width: 44%;
+      min-width: 320px;
+      height: 100%;
+      display: none;
+      flex-direction: column;
+    }
+
+    .stage-pane-card.open {
+      display: flex;
+    }
+
+    .stage-tabs {
+      height: 48px;
+      padding: 0 10px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .stage-tab {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 8px;
+      background: var(--wash);
+      color: var(--ink);
+      font-size: var(--text-sm);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .stage-tab-ref {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--virgil-text);
+    }
+
+    .stage-tab-close {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      display: inline-flex;
+      padding: 2px;
+    }
+
+    .stage-tab-close:hover {
+      color: var(--ink);
+    }
+
+    .stage-body {
+      flex: 1;
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .diagram-box {
+      width: 100%;
+      max-width: 360px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .diagram-node {
+      width: 100%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--surface-inset);
+      border: 1px solid var(--line-strong);
+      font-size: var(--text-sm);
+      color: var(--ink-soft);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .diagram-arrow {
+      color: var(--placeholder);
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    /* =====================================================================
+       8. TASKS VIEW (TasksView.tsx: one full-height card, status groups)
+       ===================================================================== */
+    .segmented {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: var(--r-key);
+      background: var(--surface-inset);
+      border: 1px solid var(--line);
+    }
+
+    .segmented button {
+      height: 24px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-family: var(--font-ui);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .segmented button.active {
+      background: var(--raised-key);
+      color: var(--ink);
+      box-shadow: var(--shadow-key);
+    }
+
+    .tasks-card {
+      flex: 1;
+      padding: 12px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .task-group-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--line);
+      font-size: var(--text-sm);
+      font-weight: 500;
+      color: var(--ink-soft);
+    }
+
+    .task-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .task-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--line);
+      font-size: var(--text-ui);
+    }
+
+    .task-row:last-child {
+      border-bottom: 0;
+    }
+
+    .task-check {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      border: 1.5px solid var(--placeholder);
+      flex-shrink: 0;
+    }
+
+    .task-check.done {
+      background: var(--done);
+      border-color: var(--done);
+    }
+
+    .task-ref {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--placeholder);
+      width: 34px;
+      flex-shrink: 0;
+    }
+
+    .task-title {
+      flex: 1;
+      color: var(--ink-soft);
+    }
+
+    .task-title.done {
+      color: var(--muted);
+      text-decoration: line-through;
+    }
+
+    .proj-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: var(--text-xs);
+      color: var(--muted);
+    }
+
+    .proj-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+
+    /* =====================================================================
+       9. PROJECTS VIEW (ProjectsView.tsx)
+       ===================================================================== */
+    .projects-grid {
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+    }
+
+    .project-card {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      transition: background var(--t-hover) var(--ease);
+    }
+
+    .project-card:hover {
+      background: rgba(38, 36, 32, 0.86);
+    }
+
+    .project-name {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: var(--text-base);
+      font-weight: 500;
+      color: var(--ink);
+    }
+
+    .project-count {
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
+    /* Step Away overlay */
+    .step-away-card {
+      position: fixed;
+      left: 50%;
+      bottom: 32px;
+      transform: translateX(-50%) translateY(12px);
+      z-index: 50;
+      width: min(380px, calc(100% - 32px));
+      padding: 18px 20px;
+      border-radius: var(--r-side);
+      background: var(--away-glass);
+      backdrop-filter: var(--blur-side);
+      border: 1px solid var(--line-strong);
+      box-shadow: var(--shadow-float);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--t-panel) var(--ease), transform var(--t-panel) var(--ease);
+    }
+
+    body.step-away .step-away-card {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 900px) {
+      .home-grid {
+        grid-template-columns: 1fr;
+      }
+      .stage-pane-card.open {
+        display: none;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="art-layer">
+    <img class="art-img" src="../../../frontend/public/background/swiss-alps-poster.jpg" alt="" />
+  </div>
+
+  <!-- Step away card -->
+  <div class="step-away-card">
+    <div class="virgil-msg" style="margin-bottom: 14px;">
+      <div class="virgil-prose" style="font-size: 15.5px;">Nothing is running. Take your time.</div>
+      <div class="virgil-meta">Step away</div>
+    </div>
+    <button class="btn" id="resumeBtn">Return to Virgil</button>
+  </div>
+
+  <div class="shell">
+    <!-- LIVE SIDEBAR (Sidebar.tsx) -->
+    <aside class="sidebar" id="sidebar" aria-label="Navigation">
+      <div class="sb-head">
+        <span class="wordmark">Virgil</span>
+        <button type="button" class="sb-toggle" id="collapseBtn" title="Collapse sidebar">
+          <svg width="17" height="17" viewBox="0 0 24 24" class="sb-icon">
+            <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+            <path d="M9.5 4.5v15" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="sb-rail" id="sbRail">
+        <span class="sb-key" id="sbKey" aria-hidden="true"></span>
+        <nav class="sb-nav">
+          <button type="button" class="sb-item active" data-route="home">
+            <svg width="17" height="17" viewBox="0 0 24 24" class="sb-icon"><path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6" /></svg>
+            <span class="sb-label">Home</span>
+          </button>
+          <button type="button" class="sb-item" data-route="chat" data-new-chat="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" class="sb-icon"><path d="M12 5v14M5 12h14" /></svg>
+            <span class="sb-label">New chat</span>
+          </button>
+          <button type="button" class="sb-item" data-route="tasks">
+            <svg width="17" height="17" viewBox="0 0 24 24" class="sb-icon"><path d="M4 6.5l1.8 1.8L9 5M4 12.5l1.8 1.8L9 11M4 18.5l1.8 1.8L9 17M12.5 7H20M12.5 13H20M12.5 19H20" /></svg>
+            <span class="sb-label">Tasks</span>
+          </button>
+          <button type="button" class="sb-item" data-route="projects">
+            <svg width="17" height="17" viewBox="0 0 24 24" class="sb-icon"><path d="M3 6h6l2 2.5h10V19H3z" /></svg>
+            <span class="sb-label">Projects</span>
+          </button>
+          <button type="button" class="sb-item" data-route="chat" data-open-stage="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" class="sb-icon"><path d="M3 4h7v5H3zM14 15h7v5h-7zM6.5 9v8.5H14" /></svg>
+            <span class="sb-label">Diagrams</span>
+          </button>
+          <button type="button" class="sb-item" data-route="home">
+            <svg width="17" height="17" viewBox="0 0 24 24" class="sb-icon"><path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5" /></svg>
+            <span class="sb-label">Playground</span>
+          </button>
+          <button type="button" class="sb-item" data-route="home">
+            <svg width="17" height="17" viewBox="0 0 24 24" class="sb-icon"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" /></svg>
+            <span class="sb-label">Settings</span>
+          </button>
+        </nav>
+
+        <div class="sb-convs">
+          <div class="sb-group">Conversations</div>
+          <button type="button" class="sb-conv" data-open-chat="Stage pane architecture">
+            <span class="sb-conv-title">Stage pane architecture</span>
+          </button>
+          <button type="button" class="sb-conv" data-open-chat="Paper & Key token audit">
+            <span class="sb-conv-title">Paper &amp; Key token audit</span>
+          </button>
+          <button type="button" class="sb-conv" data-open-chat="MCP server event log schema">
+            <span class="sb-conv-title">MCP server event log schema</span>
+          </button>
+          <button type="button" class="sb-conv" data-open-chat="Tasks priority & due dates">
+            <span class="sb-conv-title">Tasks priority &amp; due dates</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="account-card">
+        <span class="avatar">MH</span>
+        <span class="account-name">Matthew</span>
+      </div>
+    </aside>
+
+    <!-- MAIN STAGE -->
+    <div class="main-wrap">
+      <main class="stage" id="mainStage">
+        <!-- ===============================================================
+             HOME (HomeView.tsx: HomeHeader + HomeNow + HomeTurns + HomeIssues + HomeBaselines)
+             =============================================================== -->
+        <section class="view active" id="view-home">
+          <header class="screen-head">
+            <div class="screen-head-text">
+              <h1 class="screen-title">Home</h1>
+              <span class="screen-sub">Sunday, December 27</span>
+            </div>
+            <div class="screen-actions">
+              <span class="now-chip" id="nowChip">
+                <span id="nowChipText">Nothing running</span>
+                <button type="button" class="btn primary" data-ask="">New chat</button>
+              </span>
+              <button type="button" class="btn" id="toggleRunningBtn" title="Toggle a live running turn">
+                Simulate run
+              </button>
+              <button type="button" class="btn" id="stepAwayBtn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
+                </svg>
+                Step away
+              </button>
+              <button type="button" class="btn icon-only" title="Server logs">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="4" width="16" height="16" rx="3" />
+                  <path d="M8 9h8M8 13h6M8 17h4" />
+                </svg>
+              </button>
+            </div>
+          </header>
+
+          <!-- HomeNow: only mounted while a turn is running (wash="virgil" is motivated) -->
+          <div class="card home-now" id="homeNow" data-wash="virgil">
+            <div class="home-now-top">
+              <span class="trace-pulse"></span>
+              <span>Running now</span>
+              <span class="home-now-clock">14s</span>
+            </div>
+            <h2 class="home-now-title">Stage pane architecture</h2>
+            <p class="home-now-label">Reading StageProvider.tsx and updating diagram tab focus…</p>
+            <div class="stage-bar">
+              <div class="seg-decision" style="width: 18%;"></div>
+              <div class="seg-agent" style="width: 54%;"></div>
+            </div>
+            <div class="home-now-actions">
+              <span class="home-now-ran meta">decision → coding-agent</span>
+              <button type="button" class="btn" id="stopRunBtn">Stop</button>
+              <button type="button" class="btn primary" data-open-chat="Stage pane architecture">Watch it run</button>
+            </div>
+          </div>
+
+          <!-- Home 2-column grid (HomeTurns left, quiet right rail) -->
+          <div class="home-grid">
+            <!-- HomeTurns: one card, compact single-line rows -->
+            <div class="card" id="homeTurnsCard">
+              <div class="card-head">
+                <div>
+                  <span class="card-title">Latest</span>
+                  <span class="card-sub" id="freshSub">1 new since you looked</span>
+                </div>
+                <button type="button" class="text-action" id="markSeenBtn">Mark all seen</button>
+              </div>
+              <ol class="home-turn-list">
+                <li class="home-turn">
+                  <button type="button" class="home-turn-open" data-open-chat="Stage pane architecture">
+                    <span class="turn-icon done">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12" /></svg>
+                    </span>
+                    <span class="home-turn-title">
+                      <span class="home-turn-name fresh" id="freshName">Stage pane architecture</span>
+                    </span>
+                    <span class="home-turn-when meta">
+                      <span class="fresh-dot" id="freshDot"></span>
+                      <span>12m ago</span>
+                    </span>
+                  </button>
+                  <button type="button" class="home-turn-details" title="Turn details">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                      <rect x="3" y="4" width="18" height="16" rx="3" />
+                      <path d="M14 4v16M17 9h1M17 12h1" />
+                    </svg>
+                  </button>
+                </li>
+
+                <li class="home-turn">
+                  <button type="button" class="home-turn-open" data-open-chat="Paper & Key token audit">
+                    <span class="turn-icon done">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12" /></svg>
+                    </span>
+                    <span class="home-turn-title">
+                      <span class="home-turn-name">Paper &amp; Key token audit</span>
+                    </span>
+                    <span class="home-turn-when meta"><span>2h ago</span></span>
+                  </button>
+                  <button type="button" class="home-turn-details" title="Turn details">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                      <rect x="3" y="4" width="18" height="16" rx="3" />
+                      <path d="M14 4v16M17 9h1M17 12h1" />
+                    </svg>
+                  </button>
+                </li>
+
+                <li class="home-turn">
+                  <button type="button" class="home-turn-open" data-open-chat="MCP server event log schema">
+                    <span class="turn-icon attention">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v5M12 16.5v.5" /></svg>
+                    </span>
+                    <span class="home-turn-title">
+                      <span class="home-turn-name">MCP server event log schema</span>
+                      <span class="pill attention">Failed</span>
+                    </span>
+                    <span class="home-turn-when meta"><span>5h ago</span></span>
+                  </button>
+                  <button type="button" class="home-turn-details" title="Turn details">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                      <rect x="3" y="4" width="18" height="16" rx="3" />
+                      <path d="M14 4v16M17 9h1M17 12h1" />
+                    </svg>
+                  </button>
+                </li>
+
+                <li class="home-turn">
+                  <button type="button" class="home-turn-open" data-open-chat="Tasks priority & due dates">
+                    <span class="turn-icon done">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12" /></svg>
+                    </span>
+                    <span class="home-turn-title">
+                      <span class="home-turn-name">Tasks priority &amp; due dates</span>
+                    </span>
+                    <span class="home-turn-when meta"><span>Yesterday</span></span>
+                  </button>
+                  <button type="button" class="home-turn-details" title="Turn details">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                      <rect x="3" y="4" width="18" height="16" rx="3" />
+                      <path d="M14 4v16M17 9h1M17 12h1" />
+                    </svg>
+                  </button>
+                </li>
+              </ol>
+            </div>
+
+            <!-- Quiet Right Rail: HomeIssues + unified unwashed HomeBaselines -->
+            <div class="home-rail">
+              <!-- HomeIssues: attention wash + Ask Virgil ONLY because 1 issue needs a look -->
+              <div class="card issues-card" data-wash="attention">
+                <div class="card-head">
+                  <div>
+                    <div class="card-title">Issues</div>
+                    <p class="issues-headline">1 needs a look</p>
+                  </div>
+                  <button
+                    type="button"
+                    class="ask-virgil"
+                    data-ask="Help me triage the 1 issue showing on Home: MCP server event log schema timed out."
+                  >
+                    Ask Virgil
+                  </button>
+                </div>
+                <ul class="issues-list">
+                  <li class="issue-row">
+                    <span class="issue-dot"></span>
+                    <div>
+                      <span class="issue-text">Tool call timed out after 30s</span>
+                      <span class="issue-where meta">mcp-server · 5h ago</span>
+                    </div>
+                  </li>
+                </ul>
+              </div>
+
+              <!-- HomeBaselines: one quiet card, divider-separated, no unmotivated wash/kickers -->
+              <div class="card baseline-group">
+                <div class="baseline-item">
+                  <div class="baseline-head">
+                    <span class="baseline-title">Turn latency</span>
+                    <span class="meta">18 recent</span>
+                  </div>
+                  <div class="baseline-row">
+                    <div><span class="baseline-num">2.4</span><span class="baseline-unit">s</span></div>
+                    <div class="baseline-viz" aria-label="Median 2.4s, normal band 1.8s to 4.5s">
+                      <div class="baseline-track">
+                        <div class="baseline-band" style="left: 22%; width: 48%;"></div>
+                        <div class="baseline-dot" style="left: 42%;"></div>
+                      </div>
+                      <div class="baseline-labels">
+                        <span>1.8s</span>
+                        <span>4.5s</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="baseline-item">
+                  <div class="baseline-head">
+                    <a class="baseline-title" href="#tasks" data-route="tasks">Tasks</a>
+                    <span class="meta">2 open</span>
+                  </div>
+                  <div class="baseline-row">
+                    <div><span class="baseline-num">7</span><span class="baseline-unit">/ 9</span></div>
+                    <div class="baseline-viz" aria-label="7 done of 9 tasks">
+                      <div class="baseline-track">
+                        <div class="progress-fill" style="width: 78%;"></div>
+                      </div>
+                      <div class="baseline-labels">
+                        <span>7 done</span>
+                        <span>9 total</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             CHAT + STAGE (ChatView.tsx + Stage.tsx)
+             =============================================================== -->
+        <section class="view" id="view-chat">
+          <div class="chat-stage-wrap">
+            <div class="card chat-card">
+              <header class="chat-head">
+                <div class="chat-head-left">
+                  <span class="chat-title" id="chatTitle">Stage pane architecture</span>
+                  <span class="chat-updated" id="chatUpdated">12m ago</span>
+                </div>
+              </header>
+
+              <div class="chat-scroll" id="chatScroll">
+                <div class="chat-col" id="chatMessages">
+                  <div class="user-msg">
+                    Can you map out how diagram refs open in the stage pane beside chat?
+                  </div>
+                  <div class="virgil-msg">
+                    <div class="virgil-prose">
+                      When a reply mentions a diagram ref like
+                      <button type="button" class="ref-chip" id="openDiagramChip">D-3</button>,
+                      clicking it adds the target to <code>?open=</code> and mounts the embedded renderer inside <code>StagePane</code> beside the thread.
+                    </div>
+                    <div class="virgil-meta">Virgil · 2.1s</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="chat-composer-wrap">
+                <form class="chat-composer" id="chatForm">
+                  <input type="text" id="chatInput" placeholder="Write to Virgil…" autocomplete="off" />
+                  <button type="submit" class="btn primary">Send</button>
+                </form>
+              </div>
+            </div>
+
+            <!-- Live Stage beside chat (Stage.tsx) -->
+            <div class="card stage-pane-card" id="stagePane" aria-label="Stage">
+              <div class="stage-tabs">
+                <div class="stage-tab">
+                  <span class="stage-tab-ref">D-3</span>
+                  <span>Stage pane flow</span>
+                  <button type="button" class="stage-tab-close" id="closeStageBtn" aria-label="Close D-3">✕</button>
+                </div>
+              </div>
+              <div class="stage-body">
+                <div class="diagram-box">
+                  <div class="diagram-node"><span>ChatView ref chip</span><span class="meta">D-3</span></div>
+                  <div class="diagram-arrow">↓ open(target)</div>
+                  <div class="diagram-node"><span>StageProvider</span><span class="meta">?open=D-3</span></div>
+                  <div class="diagram-arrow">↓ rendererFor(target)</div>
+                  <div class="diagram-node"><span>DiagramView (embedded)</span><span class="meta">React Flow</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             TASKS (TasksView.tsx: single full-height card, status groups)
+             =============================================================== -->
+        <section class="view" id="view-tasks">
+          <header class="screen-head">
+            <div class="screen-head-text">
+              <h1 class="screen-title">Tasks</h1>
+              <span class="screen-sub">2 open</span>
+            </div>
+            <div class="screen-actions">
+              <div class="segmented" role="tablist">
+                <button type="button" class="active">List</button>
+                <button type="button">Board</button>
+              </div>
+              <button type="button" class="btn primary">+ New task</button>
+            </div>
+          </header>
+
+          <div class="card tasks-card">
+            <div>
+              <div class="task-group-head">
+                <span>In progress</span>
+                <span class="meta">1</span>
+              </div>
+              <ul class="task-list">
+                <li class="task-row">
+                  <span class="task-check"></span>
+                  <span class="task-ref">T-42</span>
+                  <span class="task-title">Trim unmotivated washes and sparkles from Home</span>
+                  <span class="proj-tag"><span class="proj-dot" style="background: #8FA8FF;"></span>Paper &amp; Key</span>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <div class="task-group-head">
+                <span>Up next</span>
+                <span class="meta">1</span>
+              </div>
+              <ul class="task-list">
+                <li class="task-row">
+                  <span class="task-check"></span>
+                  <span class="task-ref">T-43</span>
+                  <span class="task-title">Fix percentile warm threshold in HomeBaselines</span>
+                  <span class="proj-tag"><span class="proj-dot" style="background: #5BC48A;"></span>Monitor</span>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <div class="task-group-head">
+                <span>Completed</span>
+                <span class="meta">2</span>
+              </div>
+              <ul class="task-list">
+                <li class="task-row">
+                  <span class="task-check done"></span>
+                  <span class="task-ref">T-40</span>
+                  <span class="task-title done">Tighten chat header to 48px</span>
+                  <span class="proj-tag"><span class="proj-dot" style="background: #8FA8FF;"></span>Paper &amp; Key</span>
+                </li>
+                <li class="task-row">
+                  <span class="task-check done"></span>
+                  <span class="task-ref">T-39</span>
+                  <span class="task-title done">Open diagrams on a stage beside chat</span>
+                  <span class="proj-tag"><span class="proj-dot" style="background: #E0B566;"></span>Diagrams</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===============================================================
+             PROJECTS (ProjectsView.tsx)
+             =============================================================== -->
+        <section class="view" id="view-projects">
+          <header class="screen-head">
+            <div class="screen-head-text">
+              <h1 class="screen-title">Projects</h1>
+              <span class="screen-sub">Areas of work, and what belongs to each.</span>
+            </div>
+            <div class="screen-actions">
+              <button type="button" class="btn primary">+ New project</button>
+            </div>
+          </header>
+
+          <ul class="projects-grid">
+            <li class="card project-card" data-route="tasks">
+              <span class="project-name"><span class="proj-dot" style="background: #8FA8FF;"></span>Paper &amp; Key</span>
+              <span class="project-count">1 open task</span>
+            </li>
+            <li class="card project-card" data-route="tasks">
+              <span class="project-name"><span class="proj-dot" style="background: #5BC48A;"></span>Monitor</span>
+              <span class="project-count">1 open task</span>
+            </li>
+            <li class="card project-card" data-route="tasks">
+              <span class="project-name"><span class="proj-dot" style="background: #E0B566;"></span>Diagrams</span>
+              <span class="project-count">No open tasks</span>
+            </li>
+          </ul>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const sidebar = document.getElementById("sidebar");
+    const sbRail = document.getElementById("sbRail");
+    const sbKey = document.getElementById("sbKey");
+    const mainStage = document.getElementById("mainStage");
+    const stagePane = document.getElementById("stagePane");
+    const chatTitle = document.getElementById("chatTitle");
+    const chatUpdated = document.getElementById("chatUpdated");
+    const chatInput = document.getElementById("chatInput");
+    const chatMessages = document.getElementById("chatMessages");
+
+    function placeKey(target) {
+      if (!target) {
+        sbKey.style.opacity = "0";
+        return;
+      }
+      const r = sbRail.getBoundingClientRect();
+      const b = target.getBoundingClientRect();
+      sbKey.style.transform = `translateY(${b.top - r.top}px)`;
+      sbKey.style.height = `${b.height}px`;
+      sbKey.style.opacity = "1";
+    }
+
+    function setRoute(route, opts = {}) {
+      document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${route}`));
+      mainStage.classList.toggle("bare", route === "chat");
+
+      document.querySelectorAll(".sb-item, .sb-conv").forEach((el) => el.classList.remove("active"));
+      let activeNav = null;
+      if (route === "chat" && opts.title) {
+        activeNav = [...document.querySelectorAll(".sb-conv")].find((el) => el.dataset.openChat === opts.title);
+      }
+      if (!activeNav) {
+        activeNav = document.querySelector(`.sb-item[data-route="${route}"]${opts.newChat ? '[data-new-chat="true"]' : ""}`);
+      }
+      if (activeNav) {
+        activeNav.classList.add("active");
+        placeKey(activeNav);
+      }
+
+      if (route === "chat") {
+        chatTitle.textContent = opts.newChat ? "New conversation" : (opts.title || "Stage pane architecture");
+        chatUpdated.textContent = opts.newChat ? "" : "12m ago";
+        stagePane.classList.toggle("open", Boolean(opts.openStage));
+        if (typeof opts.ask === "string") {
+          chatInput.value = opts.ask;
+          requestAnimationFrame(() => chatInput.focus());
+        }
+      }
+    }
+
+    requestAnimationFrame(() => placeKey(document.querySelector(".sb-item.active")));
+
+    document.getElementById("collapseBtn").addEventListener("click", () => {
+      sidebar.classList.toggle("collapsed");
+      setTimeout(() => placeKey(document.querySelector(".sb-item.active, .sb-conv.active")), 50);
+    });
+
+    document.addEventListener("click", (e) => {
+      const askEl = e.target.closest("[data-ask]");
+      if (askEl) {
+        e.preventDefault();
+        setRoute("chat", { newChat: true, ask: askEl.dataset.ask });
+        return;
+      }
+      const chatEl = e.target.closest("[data-open-chat]");
+      if (chatEl) {
+        setRoute("chat", { title: chatEl.dataset.openChat });
+        return;
+      }
+      const routeEl = e.target.closest("[data-route]");
+      if (routeEl) {
+        e.preventDefault();
+        setRoute(routeEl.dataset.route, {
+          newChat: routeEl.dataset.newChat === "true",
+          openStage: routeEl.dataset.openStage === "true",
+        });
+      }
+    });
+
+    /* Home: toggle running turn (HomeNow) */
+    const homeNow = document.getElementById("homeNow");
+    const nowChipText = document.getElementById("nowChipText");
+    const toggleRunningBtn = document.getElementById("toggleRunningBtn");
+    let running = false;
+    function setRunning(next) {
+      running = next;
+      homeNow.classList.toggle("visible", running);
+      nowChipText.innerHTML = running ? '<span class="trace-pulse" style="display:inline-block;margin-right:6px;"></span>1 running' : "Nothing running";
+      toggleRunningBtn.textContent = running ? "Stop simulation" : "Simulate run";
+    }
+    toggleRunningBtn.addEventListener("click", () => setRunning(!running));
+    document.getElementById("stopRunBtn").addEventListener("click", () => setRunning(false));
+
+    /* Home: mark all seen */
+    document.getElementById("markSeenBtn").addEventListener("click", (e) => {
+      document.getElementById("freshDot").style.display = "none";
+      document.getElementById("freshSub").style.display = "none";
+      document.getElementById("freshName").classList.remove("fresh");
+      e.target.style.display = "none";
+    });
+
+    /* Chat: open/close Stage pane and send message */
+    document.getElementById("openDiagramChip").addEventListener("click", () => {
+      stagePane.classList.add("open");
+    });
+    document.getElementById("closeStageBtn").addEventListener("click", () => {
+      stagePane.classList.remove("open");
+    });
+    document.getElementById("chatForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const val = chatInput.value.trim();
+      if (!val) return;
+      chatInput.value = "";
+      const u = document.createElement("div");
+      u.className = "user-msg";
+      u.textContent = val;
+      chatMessages.appendChild(u);
+      document.getElementById("chatScroll").scrollTop = 9999;
+    });
+
+    /* Step Away */
+    document.getElementById("stepAwayBtn").addEventListener("click", () => document.body.classList.add("step-away"));
+    document.getElementById("resumeBtn").addEventListener("click", () => document.body.classList.remove("step-away"));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") document.body.classList.remove("step-away");
+    });
+  </script>
+</body>
+
+</html>

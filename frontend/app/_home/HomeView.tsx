@@ -7,6 +7,7 @@ import { useTurns } from "@/hooks/useTurns";
 
 import { ServiceDown } from "@/components/shell/HealthStatus";
 import TurnDetailsHost from "../jobs/TurnDetailsHost";
+import HomeBaselines from "./HomeBaselines";
 import HomeHeader from "./HomeHeader";
 import HomeIssues from "./HomeIssues";
 import HomeNow, { NowChip } from "./HomeNow";
@@ -48,6 +49,7 @@ export default function HomeView() {
         <div className="home-rail">
           <ServiceDown />
           <HomeIssues feed={feed} turns={turns.data ?? []} turnsPending={turns.isPending} />
+          <HomeBaselines turns={turns.data ?? []} />
         </div>
       </div>
       {/* Details for ?turn={id}, over Home (docs/specs/Monitor.md §13.1). */}

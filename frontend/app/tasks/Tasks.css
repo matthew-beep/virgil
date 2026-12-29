@@ -570,6 +570,11 @@
   pointer-events: auto;
 }
 
+.tasks-peek-backdrop[data-starting-style],
+.tasks-peek-backdrop[data-ending-style] {
+  opacity: 0;
+}
+
 .tasks-peek {
   position: fixed;
   top: var(--frame);
@@ -591,6 +596,11 @@
 
 .tasks-peek.open {
   transform: translateX(0);
+}
+
+.tasks-peek[data-starting-style],
+.tasks-peek[data-ending-style] {
+  transform: translateX(calc(100% + 28px));
 }
 
 .tasks-peek-top {

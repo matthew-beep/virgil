@@ -21,6 +21,7 @@ import "@xyflow/react/dist/base.css";
 import { ArrowLeft, ArrowUpRight, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { EDGE_TYPES } from "@/components/graph/GraphEdges";
 import { KIND_ICON, NODE_TYPES } from "@/components/graph/GraphNodes";
@@ -38,7 +39,15 @@ import "./Diagrams.css";
 
 const GLOW_MS = 8000;
 
-export default function DiagramView({ diagramRef, embedded = false }: { diagramRef: string; embedded?: boolean }) {
+export default function DiagramView({
+  diagramRef,
+  embedded = false,
+  actionsSlot = null,
+}: {
+  diagramRef: string;
+  embedded?: boolean;
+  actionsSlot?: HTMLElement | null;
+}) {
   const query = useDiagram(diagramRef);
   const data = query.data;
 
@@ -139,19 +148,38 @@ export default function DiagramView({ diagramRef, embedded = false }: { diagramR
     </Button>
   );
 
+  const embeddedActions = (
+    <>
+      {mermaidToggle}
+      <Link
+        href={`/diagrams/${diagramRef}`}
+        className="stage-action-link"
+        aria-label="Open the full page"
+        title="Open full page"
+      >
+        <ArrowUpRight size={14} strokeWidth={1.8} aria-hidden="true" />
+      </Link>
+    </>
+  );
+
+  const embeddedMeta = (
+    <p className="diagram-meta">
+      {data ? `version ${data.version}` : "Loading…"}
+      {data?.last_change && ` · last change by ${data.last_change.source}, ${formatWhen(data.last_change.at)}`}
+    </p>
+  );
+
   return (
     <div className={embedded ? "diagram-embedded" : "stage diagram-page"}>
       {embedded ? (
-        <div className="diagram-embedded-bar">
-          <p className="diagram-meta">
-            {data ? `version ${data.version}` : "Loading…"}
-            {data?.last_change && ` · last change by ${data.last_change.source}, ${formatWhen(data.last_change.at)}`}
-          </p>
-          {mermaidToggle}
-          <Link href={`/diagrams/${diagramRef}`} className="diagram-back" aria-label="Open the full page">
-            <ArrowUpRight size={14} strokeWidth={1.8} aria-hidden="true" />
-          </Link>
-        </div>
+        actionsSlot ? (
+          createPortal(embeddedActions, actionsSlot)
+        ) : (
+          <div className="diagram-embedded-bar">
+            {embeddedMeta}
+            {embeddedActions}
+          </div>
+        )
       ) : (
         <>
           <ScreenHeader
@@ -241,6 +269,7 @@ export default function DiagramView({ diagramRef, embedded = false }: { diagramR
           </Card>
         )}
       </div>
+      {embedded && actionsSlot && <footer className="diagram-embedded-foot">{embeddedMeta}</footer>}
     </div>
   );
 }

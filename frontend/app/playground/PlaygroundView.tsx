@@ -8,10 +8,12 @@ import { usePlayground } from "@/hooks/usePlayground";
 
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
+import CopyButton from "@/components/ui/CopyButton";
 import Pill from "@/components/ui/Pill";
 import ScreenHeader from "@/components/ui/ScreenHeader";
 import SegmentedControl from "@/components/ui/SegmentedControl";
 import Switch from "@/components/ui/Switch";
+import { Tab, TabList, Tabs } from "@/components/ui/Tabs";
 import { detectWorkspaceEntry, prepareWorkspace, type Prepared } from "./previewFrame";
 import "./Playground.css";
 
@@ -52,7 +54,6 @@ export default function PlaygroundView() {
   const [frame, setFrame] = useState<Prepared | null>(null);
   const [frameKey, setFrameKey] = useState(0);
   const [frameErrors, setFrameErrors] = useState<string[]>([]);
-  const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -139,13 +140,6 @@ export default function PlaygroundView() {
     if (mode === "preview") setMode("split");
   }
 
-  async function copyActive() {
-    if (!activeFile || !(activeFile in files)) return;
-    await navigator.clipboard.writeText(files[activeFile]);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1200);
-  }
-
   function downloadActive() {
     if (!activeFile || !(activeFile in files)) return;
     const url = URL.createObjectURL(new Blob([files[activeFile]], { type: "text/plain" }));
@@ -178,18 +172,11 @@ export default function PlaygroundView() {
       <ScreenHeader
         title="Playground"
         actions={
-          <>
-            <Pill>coding_agent</Pill>
-            {hasFiles && (
-              <Pill>
-                <span className="dot pg-dot-agent" aria-hidden="true" />
-                {fileNames.length} {fileNames.length === 1 ? "file" : "files"} · {(totalBytes / 1024).toFixed(1)} KB
-              </Pill>
-            )}
-            <Pill tone="done" dot>
-              Offline CSP · react, lucide-react, recharts
+          hasFiles ? (
+            <Pill>
+              {fileNames.length} {fileNames.length === 1 ? "file" : "files"} · {(totalBytes / 1024).toFixed(1)} KB
             </Pill>
-          </>
+          ) : undefined
         }
       />
 
@@ -206,7 +193,7 @@ export default function PlaygroundView() {
           <div className="pg-turns">
             {turns.length === 0 ? (
               <div className="pg-empty-rail">
-                <p>Describe a UI to build. The agent splits larger apps into virtual files, checks the build, and applies surgical edits on follow-ups.</p>
+                <p>Describe a UI to build, then ask for changes.</p>
                 <div className="pg-examples">
                   {[
                     "Build a pomodoro timer with a circular SVG ring and session history",
@@ -341,30 +328,25 @@ export default function PlaygroundView() {
               onChange={setMode}
             />
 
-            <div className="pg-file-tabs" role="tablist" aria-label="Workspace files">
-              {fileNames.map((name) => {
-                const edited = (editedLines[name]?.length || 0) > 0;
-                return (
-                  <button
-                    key={name}
-                    type="button"
-                    role="tab"
-                    aria-selected={activeFile === name}
-                    className={`pg-file-tab${activeFile === name ? " active" : ""}`}
-                    onClick={() => openFile(name)}
-                  >
-                    {edited && <span className="dot virgil" />}
-                    <span>{name}</span>
-                    <span className="pg-lines">{lineCount(files[name])}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <Tabs value={activeFile ?? ""} onValueChange={(value) => openFile(String(value))}>
+              <TabList className="pg-file-tabs" aria-label="Workspace files">
+                {fileNames.map((name) => {
+                  const edited = (editedLines[name]?.length || 0) > 0;
+                  return (
+                    <Tab key={name} value={name} className={`pg-file-tab${activeFile === name ? " active" : ""}`}>
+                      {edited && <span className="dot virgil" />}
+                      <span>{name}</span>
+                      <span className="pg-lines">{lineCount(files[name])}</span>
+                    </Tab>
+                  );
+                })}
+              </TabList>
+            </Tabs>
 
             <div className="pg-stage-actions">
-              {hasFiles && !running && (
-                <Pill tone={problems.length === 0 ? "done" : "attention"} dot>
-                  {problems.length === 0 ? "0 errors" : `${problems.length} error${problems.length === 1 ? "" : "s"}`}
+              {hasFiles && !running && problems.length > 0 && (
+                <Pill tone="attention" dot>
+                  {problems.length} error{problems.length === 1 ? "" : "s"}
                 </Pill>
               )}
               <Button
@@ -378,9 +360,13 @@ export default function PlaygroundView() {
               >
                 Re-render
               </Button>
-              <Button variant="ghost" size="sm" disabled={!activeFile} onClick={copyActive}>
-                {copied ? "Copied" : "Copy"}
-              </Button>
+              <CopyButton
+                text={activeFile ? (files[activeFile] ?? "") : ""}
+                variant="ghost"
+                size="sm"
+                disabled={!activeFile}
+                timeoutMs={1200}
+              />
               <Button variant="ghost" size="sm" disabled={!activeFile} onClick={downloadActive}>
                 Download
               </Button>
@@ -474,16 +460,12 @@ export default function PlaygroundView() {
             </div>
           </div>
 
-          <footer className="pg-stage-foot">
-            <span>
-              {frame && "doc" in frame
-                ? `Bundled ${fileNames.length} virtual file${fileNames.length === 1 ? "" : "s"}${
-                    frame.bundleMs != null ? ` in ${frame.bundleMs}ms` : ""
-                  } · sandbox="allow-scripts" · connect-src 'none'`
-                : "Virtual multi-file workspace · offline CSP iframe"}
-            </span>
-            <span>{totalTokens > 0 ? `Session: ${totalTokens.toLocaleString()} tok` : ""}</span>
-          </footer>
+          {((frame && "doc" in frame && frame.bundleMs != null) || totalTokens > 0) && (
+            <footer className="pg-stage-foot">
+              <span>{frame && "doc" in frame && frame.bundleMs != null ? `Built in ${frame.bundleMs}ms` : ""}</span>
+              <span>{totalTokens > 0 ? `${totalTokens.toLocaleString()} tokens` : ""}</span>
+            </footer>
+          )}
         </Card>
       </div>
     </div>

@@ -63,11 +63,7 @@ export default function LogsView() {
           </Link>
         }
         title="Server logs"
-        actions={
-          <Pill tone={feed.connected ? "done" : "neutral"} dot={feed.connected}>
-            {feed.connected ? "Live" : "Connecting"}
-          </Pill>
-        }
+        actions={!feed.connected ? <Pill tone="neutral">Connecting…</Pill> : undefined}
       />
 
       {turn && (

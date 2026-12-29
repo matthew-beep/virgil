@@ -16,17 +16,12 @@ export default function DiagramsPage() {
   const list = diagrams.data?.diagrams ?? [];
   return (
     <div className="stage scrolls diagrams-page">
-      <ScreenHeader
-        title="Diagrams"
-        subtitle="Drawn by Claude Code over MCP. Kept in memory for now, so a backend restart clears them."
-      />
+      <ScreenHeader title="Diagrams" />
       <Card className="diagrams-list">
         {diagrams.isPending && <p className="diagrams-note">Loading…</p>}
         {diagrams.isError && <p className="diagrams-note diagrams-error">Couldn’t load diagrams.</p>}
         {diagrams.isSuccess && list.length === 0 && (
-          <p className="diagrams-note">
-            No diagrams yet. Ask Claude Code to draw one with <code>create_diagram</code>.
-          </p>
+          <p className="diagrams-note">No diagrams yet. Ask Virgil to draw one in chat.</p>
         )}
         {list.map((d) => (
           <Link key={d.ref} href={`/diagrams/${d.ref}`} className="diagrams-row">

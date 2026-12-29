@@ -14,7 +14,7 @@ import { formatTarget, type Target } from "./targets";
 type Renderer = {
   // The tab's label beside the ref.
   Title: React.FC<{ target: Target }>;
-  View: React.FC<{ target: Target }>;
+  View: React.FC<{ target: Target; actionsSlot?: HTMLElement | null }>;
 };
 
 const RENDERERS: Record<string, Renderer> = {
@@ -24,8 +24,8 @@ const RENDERERS: Record<string, Renderer> = {
       const title = useDiagrams().data?.diagrams.find((d) => d.ref === refOf(target))?.title;
       return title ?? null;
     },
-    View: function DiagramTab({ target }) {
-      return <DiagramView diagramRef={refOf(target)} embedded />;
+    View: function DiagramTab({ target, actionsSlot }) {
+      return <DiagramView diagramRef={refOf(target)} embedded actionsSlot={actionsSlot} />;
     },
   },
 };

@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -42,6 +42,7 @@ export default function ChatView() {
   // Always set here: ChatView only renders under /c/[id].
   const routeId = useActiveConversationId()!;
   const router = useRouter();
+  const searchParams = useSearchParams();
   const stage = useStage();
   const { conversationId, status, messages, streaming, reconnecting, unanswered, sendError, send, stop } = useChat(
     routeId,
@@ -51,6 +52,8 @@ export default function ChatView() {
       router.replace(`/c/${id}${window.location.search}`, { scroll: false });
     },
   );
+
+  const known = useKnownRefs();
 
   // A reply may have made a diagram: check the list again, so its ref becomes a chip.
   const queryClient = useQueryClient();
@@ -66,6 +69,19 @@ export default function ChatView() {
   useSeeWhileOpen(conversationId === "new" ? null : { conversationId }, streaming);
 
   const [input, setInput] = useState("");
+  const appliedAsk = useRef<string | null>(null);
+  const askParam = searchParams.get("ask");
+  useEffect(() => {
+    if (routeId !== "new" || !askParam || appliedAsk.current === askParam) return;
+    appliedAsk.current = askParam;
+    setInput(askParam);
+    requestAnimationFrame(() => {
+      const el = askRef.current ?? inputRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(askParam.length, askParam.length);
+    });
+  }, [routeId, askParam]);
   // The composer's images, uploading as they're added (Image Chat §6).
   const attachments = useAttachments();
   // Files are being dragged over the chat: it shows where they'd land.
@@ -191,8 +207,14 @@ export default function ChatView() {
     <div className="chat-col" onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
       <Card className={dragging ? "chat dropping" : "chat"}>
         <header className="chat-head">
-          <span className="chat-title">{title}</span>
-          <span className="status-line">{summary ? `Updated ${formatWhen(summary.updated_at)}` : ""}</span>
+          <div className="chat-head-left">
+            <span className="chat-title">{title}</span>
+            {summary && (
+              <span className="status-line" title={`Updated ${formatWhen(summary.updated_at)}`}>
+                {formatWhen(summary.updated_at)}
+              </span>
+            )}
+          </div>
           {/* Narrow screens only, while the chat covers the stage (Stage.css). */}
           {stage.stage.panes.length > 0 && (
             <Button size="sm" variant="ghost" className="stage-return" onClick={() => stage.setFront("stage")}>
@@ -238,6 +260,7 @@ export default function ChatView() {
                       reconnecting={reconnecting && msg === messages[messages.length - 1]}
                       followUps={msg === last ? followUps : []}
                       onFollowUp={fillComposer}
+                      known={known}
                     />
                   ),
                 )}
@@ -348,18 +371,20 @@ function AssistantMessage({
   reconnecting,
   followUps,
   onFollowUp,
+  known,
 }: {
   msg: ChatMessage;
   streaming: boolean;
   reconnecting: boolean;
   followUps: string[];
   onFollowUp: (text: string) => void;
+  // Which refs exist, looked up once for the thread (renderers.tsx).
+  known: (ref: string) => boolean;
 }) {
   // Still deciding or running agents: the trace shows what's happening, so the
   // status line and the placeholder below stay out of the way.
   const working = streaming && !msg.content && !msg.thinking && !msg.error;
   const citations = citationsOf(msg.steps ?? []);
-  const known = useKnownRefs();
   // The margin rule marks a reply filed to a page; nothing files one yet, so add
   // the `filed` class here once messages carry that.
   return (

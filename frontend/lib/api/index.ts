@@ -1,6 +1,6 @@
 // Public surface of lib/api. Import from "@/lib/api", not from the files inside.
 
-export { ApiError, NetworkError, createApiClient, type ApiClient } from "./client";
+export { ApiError, NetworkError, createApiClient, errorText, type ApiClient } from "./client";
 export { attachmentUrl, uploadAttachment } from "./attachments";
 export { iconUrl } from "./icons";
 export { sendMessage } from "./chat";

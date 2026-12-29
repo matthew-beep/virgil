@@ -172,31 +172,13 @@
 
 /* The page, above its icon. Left-aligned with it, so the first one's tooltip
    doesn't run off the column's left edge. */
-.citation-tip {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: -4px;
+.citation-tip-popup {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  width: max-content;
   max-width: min(320px, 80vw);
   padding: 7px 10px;
   border-radius: var(--r-key);
-  background: var(--bubble);
-  box-shadow: var(--shadow-float);
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(2px);
-  transition:
-    opacity 0.12s var(--ease),
-    transform 0.12s var(--ease);
-}
-
-.citations li:hover .citation-tip,
-.citations li:focus-within .citation-tip {
-  opacity: 1;
-  transform: none;
 }
 
 .citation-tip-title {

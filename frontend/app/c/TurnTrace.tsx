@@ -1,7 +1,8 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { DecisionStep, ToolStep, TurnStep } from "@/hooks/useChat";
 
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@/components/ui/Collapsible";
 import Orb from "@/components/ui/Orb";
 import {
   describeToolStep,
@@ -34,7 +35,6 @@ export default function TurnTrace({
   startedAt?: number;
 }) {
   const [userOpen, setUserOpen] = useState(false);
-  const id = useId();
   const busy = working || writing;
   const elapsed = useElapsed(busy, startedAt);
   const open = userOpen;
@@ -45,15 +45,11 @@ export default function TurnTrace({
   const summary = turnSummary(steps);
 
   return (
-    <div className={`trace${open ? " open" : ""}`}>
-      <button
-        type="button"
+    <Collapsible open={open} onOpenChange={setUserOpen} className={`trace${open ? " open" : ""}`}>
+      <CollapsibleTrigger
         className="trace-head"
         // Tells ChatViewport the block's height change is a toggle, not a scroll.
         data-toggle
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setUserOpen((o) => !o)}
       >
         <svg
           width="11"
@@ -72,9 +68,9 @@ export default function TurnTrace({
           {working ? liveLabel(steps, status) : writing ? "Writing a reply…" : summary}
         </span>
         <span className="trace-time">· {formatMs(busy ? elapsed : total)}</span>
-      </button>
+      </CollapsibleTrigger>
 
-      <div className="trace-body" id={id} inert={!open}>
+      <CollapsiblePanel keepMounted className="trace-body" inert={!open}>
         <div>
           <ol className="activity-steps">
             {toolSteps.map((step, i) => (
@@ -108,8 +104,8 @@ export default function TurnTrace({
             )}
           </ol>
         </div>
-      </div>
-    </div>
+      </CollapsiblePanel>
+    </Collapsible>
   );
 }
 

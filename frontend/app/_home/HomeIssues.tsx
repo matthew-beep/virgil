@@ -7,7 +7,7 @@ import { useIssues } from "@/hooks/useIssues";
 import type { MonitorFeed } from "@/hooks/useMonitorFeed";
 import type { EventOut, Turn } from "@/lib/api";
 
-import Card from "@/components/ui/Card";
+import Card, { type CardWash } from "@/components/ui/Card";
 import Pill from "@/components/ui/Pill";
 import Skeleton from "@/components/ui/Skeleton";
 import { formatWhen } from "@/lib/format/formatWhen";
@@ -63,9 +63,12 @@ export default function HomeIssues({ feed, turns, turnsPending }: { feed: Monito
     .flatMap((groups) => groups.slice(SHOWN))
     .reduce((n, g) => n + g.count, 0);
 
+  const issuesWash: CardWash | undefined =
+    pending || query.isError ? undefined : issues.look.length > 0 ? "attention" : undefined;
+
   return (
     <section className="section" aria-labelledby="issues">
-      <Card className="issues-card">
+      <Card className="issues-card" wash={issuesWash}>
         <div className="card-head compact">
           <div className="card-head-text">
             <h2 className="card-title" id="issues">
@@ -73,6 +76,14 @@ export default function HomeIssues({ feed, turns, turnsPending }: { feed: Monito
             </h2>
             {!pending && !query.isError && <p className="issues-headline">{title}</p>}
           </div>
+          {!pending && !query.isError && issues.look.length > 0 && (
+            <Link
+              className="ask-virgil-inline"
+              href={`/c/new?ask=${encodeURIComponent(`Help me triage the ${issues.look.length} ${issues.look.length === 1 ? "issue" : "issues"} showing on Home.`)}`}
+            >
+              Ask Virgil
+            </Link>
+          )}
         </div>
         {pending ? (
           <div className="issues-list" aria-busy="true">

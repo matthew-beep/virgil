@@ -4,8 +4,9 @@ import type { Link, Parent, PhrasingContent, Root, Text } from "mdast";
 // #open=D-2, which ChatView's markdown renders as a button that opens it beside
 // the chat. Virgil offers; nothing opens until it's clicked (Core Model §8, 1).
 // Text, and inline code that is nothing but a ref (`D-2`, as models often write
-// it); code blocks, other code and existing links are never touched. Only refs
-// that `known` says exist become chips.
+// it); code blocks, other code and existing links, inline ([x](y)) or by
+// reference ([x][1]), are never touched. Only refs that `known` says exist
+// become chips.
 export const OPEN_HASH = "#open=";
 
 type Options = { prefixes: string[]; known: (ref: string) => boolean };
@@ -30,7 +31,7 @@ function walk(node: Parent, pattern: RegExp, whole: RegExp, known: Options["know
       }
     } else if (child.type === "inlineCode" && whole.test(child.value.trim()) && known(child.value.trim())) {
       node.children[i] = chip(child.value.trim()) as (typeof node.children)[number];
-    } else if (child.type !== "link" && "children" in child) {
+    } else if (child.type !== "link" && child.type !== "linkReference" && "children" in child) {
       walk(child as Parent, pattern, whole, known);
     }
   }

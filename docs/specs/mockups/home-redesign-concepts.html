@@ -1,0 +1,1801 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Virgil — Home Dashboard Concepts (Paper &amp; Key)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    @font-face {
+      font-family: "GeistLocal";
+      src: url("../../../frontend/node_modules/next/dist/esm/next-devtools/server/font/geist-latin.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "GeistMonoLocal";
+      src: url("../../../frontend/node_modules/next/dist/esm/next-devtools/server/font/geist-mono-latin.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+    }
+
+    /* =====================================================================
+       PAPER & KEY TOKENS (frontend/app/tokens.css)
+       ===================================================================== */
+    :root {
+      color-scheme: dark;
+      --ground: #141311;
+      --ink: #EEEAE2;
+      --ink-soft: #E0DBD0;
+      --body: #D6D1C6;
+      --muted: #A29D92;
+      --placeholder: #8A857B;
+      --off: #6E6A62;
+
+      --card-fill: 0.78;
+      --sidebar-fill: 0.72;
+      --card-glass: rgb(30 28 25 / var(--card-fill));
+      --side-glass: rgb(24 22 20 / var(--sidebar-fill));
+      --raised-key: #2E2C28;
+      --bubble: #24221F;
+      --on-primary: #1C1B19;
+      --avatar: #5A4E3A;
+      --avatar-ring: #1E1C1A;
+
+      --wash: rgba(255, 255, 255, 0.065);
+      --wash-soft: rgba(255, 255, 255, 0.038);
+      --line: rgba(255, 255, 255, 0.08);
+      --line-strong: rgba(255, 255, 255, 0.12);
+      --track: rgba(255, 255, 255, 0.075);
+      --rule: rgba(255, 255, 255, 0.165);
+      --dot-idle: rgba(255, 255, 255, 0.2);
+      --highlight: rgba(255, 255, 255, 0.07);
+      --scrollbar: rgba(255, 255, 255, 0.135);
+
+      --backdrop: rgba(10, 9, 8, 0.28);
+      --surface-inset: rgba(0, 0, 0, 0.24);
+
+      --virgil: #8FA8FF;
+      --virgil-text: #B8C6FF;
+      --virgil-fill: rgba(143, 168, 255, 0.12);
+
+      --done: #5BC48A;
+      --done-wash: rgba(91, 196, 138, 0.12);
+      --attention: #F07A6E;
+      --attention-wash: rgba(240, 122, 110, 0.12);
+      --slow: #E0B566;
+      --slow-wash: rgba(224, 181, 102, 0.12);
+
+      --container-edge: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+      --text-glow: 0 0 14px rgba(20, 19, 17, 0.95), 0 0 4px rgba(20, 19, 17, 0.85);
+
+      --shadow-side: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.5), 0 20px 44px -14px rgba(0, 0, 0, 0.75);
+      --shadow-card: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 24px -18px rgba(0, 0, 0, 0.75);
+      --shadow-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.5);
+      --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 0 rgba(0, 0, 0, 0.5), 0 8px 18px -8px rgba(0, 0, 0, 0.6);
+      --shadow-float: 0 0 0 1px var(--line-strong), 0 22px 48px -14px rgba(0, 0, 0, 0.85);
+
+      --font-serif: "Newsreader", Georgia, serif;
+      --font-ui: "Geist", "GeistLocal", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "GeistMonoLocal", ui-monospace, Menlo, monospace;
+
+      --blur-side: blur(16px) saturate(120%);
+      --blur-card: blur(12px) saturate(130%);
+
+      --r-side: 14px;
+      --r-card: 12px;
+      --r-well: 10px;
+      --r-key: 10px;
+      --r-pill: 999px;
+
+      --ease: cubic-bezier(0.32, 0.72, 0, 1);
+      --art-opacity: 0.72;
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --ground: #E8E5DD;
+      --ink: #1C1B19;
+      --ink-soft: #2A2825;
+      --body: #3E3B35;
+      --muted: #55524B;
+      --placeholder: #6B675E;
+      --off: #A39C8D;
+
+      --card-fill: 0.84;
+      --sidebar-fill: 0.84;
+      --card-glass: rgb(248 246 241 / var(--card-fill));
+      --side-glass: rgb(248 246 241 / var(--sidebar-fill));
+      --raised-key: #FAF8F4;
+      --bubble: #F4F1EA;
+      --on-primary: #F8F6F1;
+      --avatar: #D9CBB0;
+      --avatar-ring: #F8F6F1;
+
+      --wash: rgba(40, 32, 20, 0.08);
+      --wash-soft: rgba(40, 32, 20, 0.045);
+      --line: rgba(40, 32, 20, 0.1);
+      --line-strong: rgba(40, 32, 20, 0.15);
+      --track: rgba(40, 32, 20, 0.1);
+      --rule: rgba(40, 32, 20, 0.22);
+      --dot-idle: rgba(40, 32, 20, 0.27);
+      --highlight: #FFFFFF;
+      --surface-inset: rgba(40, 32, 20, 0.055);
+
+      --virgil: #3557C9;
+      --virgil-text: #2C47A8;
+      --virgil-fill: rgba(53, 87, 201, 0.1);
+
+      --done: #3F7A45;
+      --done-wash: rgba(63, 122, 69, 0.12);
+      --attention: #9E3626;
+      --attention-wash: rgba(158, 54, 38, 0.12);
+      --slow: #8A5A0E;
+      --slow-wash: rgba(138, 90, 14, 0.12);
+
+      --text-glow: 0 0 14px rgba(232, 229, 221, 0.95), 0 0 4px rgba(232, 229, 221, 0.85);
+      --shadow-side: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.2), 0 20px 44px -14px rgba(40, 32, 20, 0.25);
+      --shadow-card: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.12), 0 10px 24px -18px rgba(40, 32, 20, 0.25);
+      --shadow-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.18);
+      --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 rgba(40, 32, 20, 0.2), 0 8px 18px -8px rgba(40, 32, 20, 0.22);
+      --shadow-float: 0 0 0 1px var(--line-strong), 0 22px 48px -14px rgba(40, 32, 20, 0.28);
+      --art-opacity: 0.32;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--ground);
+      color: var(--ink);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      cursor: pointer;
+    }
+
+    /* =====================================================================
+       BACKGROUND ART
+       ===================================================================== */
+    .art-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background: var(--ground);
+      overflow: hidden;
+    }
+    .art-layer img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: var(--art-opacity);
+      transition: opacity 400ms var(--ease);
+      transform: scale(1.02);
+    }
+    .art-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(16,15,13,0.45) 0%, rgba(16,15,13,0.12) 45%, rgba(16,15,13,0.4) 100%);
+    }
+    :root[data-theme="light"] .art-vignette {
+      background: linear-gradient(180deg, rgba(232,229,221,0.55) 0%, rgba(232,229,221,0.2) 50%, rgba(232,229,221,0.5) 100%);
+    }
+
+    /* =====================================================================
+       CONCEPT SWITCHER BAR (PROTOTYPE CONTROLS)
+       ===================================================================== */
+    .proto-bar {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 6px;
+      background: var(--bubble);
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      box-shadow: var(--shadow-float);
+      backdrop-filter: blur(18px);
+    }
+    .proto-group {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+    .proto-divider {
+      width: 1px;
+      height: 18px;
+      background: var(--line-strong);
+      margin: 0 4px;
+    }
+    .proto-tab {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      transition: all 180ms var(--ease);
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .proto-tab:hover { color: var(--ink); background: var(--wash-soft); }
+    .proto-tab.active {
+      background: var(--ink);
+      color: var(--on-primary);
+      box-shadow: var(--shadow-primary);
+    }
+    .proto-toggle {
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 180ms var(--ease);
+    }
+    .proto-toggle:hover { color: var(--ink); background: var(--wash); }
+    .proto-toggle.on {
+      color: var(--attention);
+      background: var(--attention-wash);
+    }
+
+    /* =====================================================================
+       APP SHELL (SIDEBAR + STAGE)
+       ===================================================================== */
+    .shell {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 8px;
+      height: 100vh;
+      padding: 8px;
+    }
+
+    /* SIDEBAR */
+    .sidebar {
+      background: var(--side-glass);
+      backdrop-filter: var(--blur-side);
+      border: 1px solid var(--line);
+      border-radius: var(--r-side);
+      box-shadow: var(--shadow-side);
+      display: flex;
+      flex-direction: column;
+      padding: 14px 10px 10px;
+      overflow: hidden;
+    }
+    .brand-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 8px 14px;
+    }
+    .brand {
+      font-family: var(--font-serif);
+      font-size: 22px;
+      font-weight: 400;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      transition: background 160ms var(--ease), color 160ms var(--ease);
+    }
+    .icon-btn:hover { background: var(--wash); color: var(--ink); }
+
+    .nav {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: 9px;
+      color: var(--muted);
+      font-size: 13px;
+      transition: all 160ms var(--ease);
+    }
+    .nav-item:hover { background: var(--wash-soft); color: var(--ink); }
+    .nav-item.active {
+      background: var(--wash);
+      color: var(--ink);
+      border: 1px solid var(--line-strong);
+      box-shadow: var(--shadow-key);
+    }
+    .nav-item svg { width: 15px; height: 15px; opacity: 0.85; flex-shrink: 0; }
+
+    .side-section-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--placeholder);
+      padding: 18px 10px 6px;
+      letter-spacing: 0.02em;
+    }
+    .conv-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      padding-right: 2px;
+    }
+    .conv-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      color: var(--body);
+      font-size: 12.5px;
+      transition: background 150ms var(--ease);
+    }
+    .conv-row:hover { background: var(--wash-soft); }
+    .conv-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .conv-title span { overflow: hidden; text-overflow: ellipsis; }
+    .conv-time { font-size: 11px; color: var(--placeholder); flex-shrink: 0; }
+
+    .side-footer {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: var(--avatar);
+      color: var(--ink);
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 500;
+      position: relative;
+      flex-shrink: 0;
+    }
+    .avatar::after {
+      content: "";
+      position: absolute;
+      right: -1px;
+      bottom: -1px;
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--done);
+      border: 2px solid var(--avatar-ring);
+    }
+    .user-meta { min-width: 0; }
+    .user-name { font-size: 12.5px; font-weight: 500; color: var(--ink); line-height: 1.2; }
+    .user-status { font-size: 11px; color: var(--muted); }
+
+    /* MAIN STAGE */
+    .stage {
+      position: relative;
+      overflow-y: auto;
+      padding: 18px 26px 84px;
+      border-radius: var(--r-side);
+    }
+
+    /* =====================================================================
+       SHARED UI PRIMITIVES (CARDS, BUTTONS, PILLS, REFS, POPOVER)
+       ===================================================================== */
+    .screen-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .screen-title {
+      font-size: 28px;
+      font-weight: 500;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+      text-shadow: var(--text-glow);
+    }
+    .screen-sub {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 3px;
+      text-shadow: var(--text-glow);
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      position: relative;
+    }
+
+    .key-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: var(--r-key);
+      background: var(--card-glass);
+      backdrop-filter: var(--blur-card);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow-key);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink);
+      transition: all 160ms var(--ease);
+    }
+    .key-btn:hover { background: var(--raised-key); border-color: var(--line-strong); }
+    .key-btn.primary {
+      background: var(--ink);
+      color: var(--on-primary);
+      border-color: transparent;
+      box-shadow: var(--shadow-primary);
+    }
+    .key-btn.primary:hover { opacity: 0.92; }
+    .key-btn.icon-only { width: 32px; padding: 0; justify-content: center; }
+
+    .health-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 32px;
+      padding: 0 11px;
+      border-radius: var(--r-key);
+      background: var(--card-glass);
+      backdrop-filter: var(--blur-card);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow-key);
+      font-size: 12px;
+      color: var(--muted);
+      transition: all 180ms var(--ease);
+    }
+    .health-pill:hover { color: var(--ink); border-color: var(--line-strong); }
+    .health-pill.alert {
+      color: var(--ink);
+      border-color: rgba(240, 122, 110, 0.35);
+      background: linear-gradient(135deg, rgba(240,122,110,0.16), var(--card-glass));
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--dot-idle);
+      flex-shrink: 0;
+    }
+    .dot.done { background: var(--done); box-shadow: 0 0 8px rgba(91,196,138,0.5); }
+    .dot.attention { background: var(--attention); box-shadow: 0 0 8px rgba(240,122,110,0.55); }
+    .dot.virgil { background: var(--virgil); box-shadow: 0 0 8px rgba(143,168,255,0.55); }
+    .dot.slow { background: var(--slow); }
+
+    .card {
+      background: var(--card-glass);
+      backdrop-filter: var(--blur-card);
+      border: 1px solid var(--line);
+      border-radius: var(--r-card);
+      box-shadow: var(--shadow-card);
+      padding: 16px 18px;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .card-title {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .link-subtle {
+      font-size: 11.5px;
+      color: var(--muted);
+      transition: color 150ms;
+    }
+    .link-subtle:hover { color: var(--ink); }
+
+    .ref {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--wash);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      letter-spacing: -0.01em;
+      flex-shrink: 0;
+    }
+    .ref.diagram { color: var(--virgil-text); background: var(--virgil-fill); border-color: rgba(143,168,255,0.22); }
+    .ref.workspace { color: var(--done); background: var(--done-wash); border-color: rgba(91,196,138,0.22); }
+    .ref.page { color: var(--slow); background: var(--slow-wash); border-color: rgba(224,181,102,0.22); }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: var(--r-pill);
+      font-size: 11px;
+      font-weight: 500;
+      background: var(--wash);
+      color: var(--muted);
+      border: 1px solid var(--line);
+    }
+    .pill.virgil { background: var(--virgil-fill); color: var(--virgil-text); border-color: rgba(143,168,255,0.24); }
+    .pill.attention { background: var(--attention-wash); color: var(--attention); border-color: rgba(240,122,110,0.25); }
+    .pill.slow { background: var(--slow-wash); color: var(--slow); border-color: rgba(224,181,102,0.25); }
+    .pill.done { background: var(--done-wash); color: var(--done); border-color: rgba(91,196,138,0.25); }
+
+    /* HEALTH / OPS POPOVER (WHERE ISSUES & LATENCY LIVE NOW) */
+    .health-popover {
+      position: absolute;
+      top: 40px;
+      right: 0;
+      width: 340px;
+      background: var(--bubble);
+      border: 1px solid var(--line-strong);
+      border-radius: 14px;
+      box-shadow: var(--shadow-float);
+      padding: 14px 16px;
+      z-index: 50;
+      display: none;
+    }
+    .health-popover.open { display: block; animation: popIn 160ms var(--ease); }
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .pop-row {
+      padding: 9px 10px;
+      border-radius: 9px;
+      background: var(--wash-soft);
+      border: 1px solid var(--line);
+      margin-bottom: 6px;
+    }
+    .pop-row.alert {
+      background: var(--attention-wash);
+      border-color: rgba(240,122,110,0.22);
+    }
+    .pop-metric {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      margin-top: 10px;
+      border-top: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* CHECKABLE TASK ROW */
+    .task-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      transition: background 150ms var(--ease);
+    }
+    .task-row:hover { background: var(--wash-soft); }
+    .task-row.checked .task-title {
+      text-decoration: line-through;
+      color: var(--placeholder);
+    }
+    .check {
+      width: 16px;
+      height: 16px;
+      border-radius: 5px;
+      border: 1.5px solid var(--rule);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      transition: all 150ms var(--ease);
+    }
+    .check:hover { border-color: var(--ink); }
+    .task-row.checked .check {
+      background: var(--done);
+      border-color: var(--done);
+      color: #111;
+    }
+    .task-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .task-title {
+      font-size: 13px;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .task-meta {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .task-action {
+      opacity: 0;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--wash);
+      color: var(--virgil-text);
+      transition: opacity 150ms;
+      flex-shrink: 0;
+    }
+    .task-row:hover .task-action { opacity: 1; }
+
+    /* OBJECT ROW */
+    .obj-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      transition: background 150ms var(--ease);
+      cursor: pointer;
+    }
+    .obj-row:hover { background: var(--wash-soft); }
+    .obj-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--wash);
+      border: 1px solid var(--line);
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .obj-icon.diagram { color: var(--virgil-text); background: var(--virgil-fill); border-color: rgba(143,168,255,0.2); }
+    .obj-icon.workspace { color: var(--done); background: var(--done-wash); border-color: rgba(91,196,138,0.2); }
+    .obj-icon.page { color: var(--slow); background: var(--slow-wash); border-color: rgba(224,181,102,0.2); }
+
+    /* =====================================================================
+       CONCEPT VISIBILITY
+       ===================================================================== */
+    .concept { display: none; animation: fadeIn 220ms var(--ease); }
+    .concept.active { display: block; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* =====================================================================
+       CONCEPT 1: DAILY DESK
+       ===================================================================== */
+    .desk-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      border-radius: var(--r-card);
+      background: linear-gradient(90deg, rgba(143,168,255,0.14), var(--card-glass) 55%);
+      backdrop-filter: var(--blur-card);
+      border: 1px solid rgba(143,168,255,0.25);
+      box-shadow: var(--shadow-card);
+    }
+    .desk-banner.alert-banner {
+      background: linear-gradient(90deg, rgba(240,122,110,0.16), var(--card-glass) 55%);
+      border-color: rgba(240,122,110,0.3);
+    }
+    .desk-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 12px;
+      align-items: start;
+    }
+    .desk-rail {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .group-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--placeholder);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 8px 10px 4px;
+    }
+    .quick-add {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .quick-add input {
+      flex: 1;
+      background: none;
+      border: none;
+      outline: none;
+      color: var(--ink);
+      font: inherit;
+      font-size: 12.5px;
+      padding: 4px 6px;
+    }
+    .quick-add input::placeholder { color: var(--placeholder); }
+
+    .proj-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .proj-mini {
+      padding: 10px 11px;
+      border-radius: 10px;
+      background: var(--wash-soft);
+      border: 1px solid var(--line);
+      transition: all 160ms var(--ease);
+      cursor: pointer;
+    }
+    .proj-mini:hover { background: var(--wash); border-color: var(--line-strong); }
+    .proj-mini-name { font-size: 12.5px; font-weight: 500; color: var(--ink); }
+    .proj-mini-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* =====================================================================
+       CONCEPT 2: CALM LAUNCHPAD
+       ===================================================================== */
+    .launch-wrap {
+      max-width: 780px;
+      margin: 0 auto;
+      padding-top: 42px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .launch-hero {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .launch-greeting {
+      font-family: var(--font-serif);
+      font-size: 34px;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      text-shadow: var(--text-glow);
+      line-height: 1.15;
+    }
+    .launch-date {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: -8px;
+      text-shadow: var(--text-glow);
+    }
+    .composer {
+      width: 100%;
+      background: var(--card-glass);
+      backdrop-filter: blur(18px) saturate(140%);
+      border: 1px solid var(--line-strong);
+      border-radius: 16px;
+      box-shadow: var(--shadow-float);
+      padding: 14px 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      text-align: left;
+    }
+    .composer textarea {
+      width: 100%;
+      background: none;
+      border: none;
+      outline: none;
+      resize: none;
+      color: var(--ink);
+      font-family: var(--font-ui);
+      font-size: 14.5px;
+      line-height: 1.5;
+      min-height: 44px;
+    }
+    .composer textarea::placeholder { color: var(--placeholder); }
+    .composer-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .composer-hints {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--wash);
+      border: 1px solid var(--line);
+      color: var(--body);
+    }
+    .starter-chips {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 7px;
+    }
+    .starter-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--card-glass);
+      backdrop-filter: var(--blur-card);
+      border: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--body);
+      transition: all 160ms var(--ease);
+    }
+    .starter-chip:hover {
+      background: var(--raised-key);
+      color: var(--ink);
+      border-color: var(--line-strong);
+      transform: translateY(-1px);
+    }
+    .starter-chip.alert {
+      border-color: rgba(240,122,110,0.35);
+      color: var(--attention);
+    }
+
+    .launch-shelf {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 8px;
+    }
+    .obj-tiles {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .obj-tile {
+      padding: 10px 11px;
+      border-radius: 10px;
+      background: var(--wash-soft);
+      border: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      transition: all 160ms var(--ease);
+    }
+    .obj-tile:hover { background: var(--wash); border-color: var(--line-strong); }
+    .obj-tile-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .obj-tile-title {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .obj-tile-sub { font-size: 11px; color: var(--muted); }
+
+    /* =====================================================================
+       CONCEPT 3: PROJECTS & WORKSPACES
+       ===================================================================== */
+    .now-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 14px;
+      border-radius: var(--r-card);
+      background: var(--card-glass);
+      backdrop-filter: var(--blur-card);
+      border: 1px solid var(--line);
+      margin-bottom: 12px;
+      font-size: 12.5px;
+    }
+    .projects-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    .proj-card {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .proj-card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .proj-name {
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .proj-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .proj-objects {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .obj-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: var(--wash-soft);
+      border: 1px solid var(--line);
+      font-size: 11.5px;
+      color: var(--body);
+      cursor: pointer;
+      transition: all 150ms;
+    }
+    .obj-chip:hover { background: var(--wash); color: var(--ink); }
+    .proj-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 10px;
+      margin-top: auto;
+      border-top: 1px solid var(--line);
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    /* CONCEPT CAPTION TAG */
+    .concept-note {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.5px;
+      color: var(--virgil-text);
+      background: var(--virgil-fill);
+      border: 1px solid rgba(143,168,255,0.22);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    @media (max-width: 980px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .desk-grid, .launch-shelf, .projects-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- BACKGROUND ART (Torii Gate from frontend/public/background) -->
+  <div class="art-layer">
+    <img src="../../../frontend/public/background/torii-gate-poster.jpg" alt="" />
+  </div>
+  <div class="art-vignette"></div>
+
+  <!-- APP SHELL -->
+  <div class="shell">
+    <!-- SIDEBAR (Same Virgil shell across all 3 concepts) -->
+    <aside class="sidebar">
+      <div class="brand-row">
+        <span class="brand">Virgil</span>
+        <button class="icon-btn" title="Collapse sidebar">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="4" width="18" height="16" rx="3" />
+            <path d="M9 4v16" />
+          </svg>
+        </button>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-item active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+          Home
+        </button>
+        <button class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>
+          New chat
+        </button>
+        <button class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>
+          Tasks
+        </button>
+        <button class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          Projects
+        </button>
+        <button class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4a2 2 0 0 1 2 2V14"/></svg>
+          Diagrams
+        </button>
+        <button class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 9l-3 3 3 3M16 9l3 3-3 3M13 7l-2 10"/></svg>
+          Playground
+        </button>
+        <button class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Settings
+        </button>
+      </nav>
+
+      <div class="side-section-label">Conversations</div>
+      <div class="conv-list">
+        <div class="conv-row"><span class="conv-title"><span>Home Dashboard Issue Triage</span></span><span class="conv-time">14:11</span></div>
+        <div class="conv-row"><span class="conv-title"><span>Viewing Your Open Tasks</span></span><span class="conv-time">Dec 26</span></div>
+        <div class="conv-row"><span class="conv-title"><span>Stage adopt test</span></span><span class="conv-time">Dec 26</span></div>
+        <div class="conv-row"><span class="conv-title"><span>Virgil architecture diagram</span></span><span class="conv-time">Dec 26</span></div>
+        <div class="conv-row"><span class="conv-title"><span>Homelab Traefik renewal</span></span><span class="conv-time">Dec 24</span></div>
+        <div class="conv-row"><span class="conv-title"><span>VRAM budget calculator</span></span><span class="conv-time">Dec 23</span></div>
+      </div>
+
+      <div class="side-footer">
+        <div class="avatar">H</div>
+        <div class="user-meta">
+          <div class="user-name">homelab</div>
+          <div class="user-status">Model ready</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN STAGE -->
+    <main class="stage">
+
+      <!-- =================================================================
+           CONCEPT 1: DAILY DESK (Focus + Recently Touched)
+           ================================================================= -->
+      <section class="concept active" id="concept-1">
+        <div class="concept-note">Concept 1 · Daily Desk — Focus tasks + recently touched objects; ops moves to the header pill</div>
+
+        <header class="screen-header">
+          <div>
+            <h1 class="screen-title">Home</h1>
+            <p class="screen-sub">Sunday, December 27</p>
+          </div>
+          <div class="header-actions">
+            <button class="health-pill" data-health-trigger>
+              <span class="dot done" data-health-dot></span>
+              <span data-health-label>All quiet</span>
+            </button>
+            <button class="key-btn">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+              Step away
+            </button>
+            <button class="key-btn primary">New chat</button>
+            <div class="health-popover" data-health-popover></div>
+          </div>
+        </header>
+
+        <!-- Conditional banner: only appears when Virgil asked you or an issue needs triage -->
+        <div class="desk-banner" id="desk-banner">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <span class="dot virgil" id="desk-banner-dot"></span>
+            <span style="font-size:12.5px;color:var(--ink);" id="desk-banner-text">
+              <strong>Virgil asked you</strong> in <em>Stage adopt test</em> — "Should closing the last tab keep the split sizes?"
+            </span>
+          </div>
+          <button class="key-btn" style="height:28px;font-size:12px;" id="desk-banner-cta">Reply</button>
+        </div>
+
+        <div class="desk-grid">
+          <!-- LEFT: FOCUS TASKS -->
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">
+                Focus
+                <span class="pill">5 active</span>
+              </div>
+              <button class="link-subtle">All 93 tasks →</button>
+            </div>
+
+            <div class="group-label">In progress</div>
+            <div class="task-row" onclick="toggleTask(this)">
+              <button class="check" aria-label="Complete"></button>
+              <div class="task-main">
+                <div class="task-title">Add task list &amp; single-task renderer to Stage</div>
+                <div class="task-meta">
+                  <span class="ref">T-42</span>
+                  <span>Virgil</span>
+                  <span style="color:var(--slow);">Due tomorrow</span>
+                </div>
+              </div>
+              <button class="task-action" onclick="event.stopPropagation()">Open in chat</button>
+            </div>
+
+            <div class="task-row" onclick="toggleTask(this)">
+              <button class="check" aria-label="Complete"></button>
+              <div class="task-main">
+                <div class="task-title">Wire observability_agent into Home triage prompt</div>
+                <div class="task-meta">
+                  <span class="ref">T-51</span>
+                  <span>Virgil</span>
+                  <span>High priority</span>
+                </div>
+              </div>
+              <button class="task-action" onclick="event.stopPropagation()">Open in chat</button>
+            </div>
+
+            <div class="group-label" style="margin-top:6px;">Up next</div>
+            <div class="task-row" onclick="toggleTask(this)">
+              <button class="check" aria-label="Complete"></button>
+              <div class="task-main">
+                <div class="task-title">Renew Traefik wildcard cert on homelab proxy</div>
+                <div class="task-meta">
+                  <span class="ref">T-39</span>
+                  <span>Homelab</span>
+                  <span style="color:var(--attention);">Overdue · Dec 25</span>
+                </div>
+              </div>
+              <button class="task-action" onclick="event.stopPropagation()">Open in chat</button>
+            </div>
+
+            <div class="task-row" onclick="toggleTask(this)">
+              <button class="check" aria-label="Complete"></button>
+              <div class="task-main">
+                <div class="task-title">Write Workspaces.md spec for Playground files in Postgres</div>
+                <div class="task-meta">
+                  <span class="ref">T-47</span>
+                  <span>Virgil</span>
+                  <span>Dec 29</span>
+                </div>
+              </div>
+              <button class="task-action" onclick="event.stopPropagation()">Open in chat</button>
+            </div>
+
+            <div class="task-row" onclick="toggleTask(this)">
+              <button class="check" aria-label="Complete"></button>
+              <div class="task-main">
+                <div class="task-title">Verify nightly pg_dump retention on NAS</div>
+                <div class="task-meta">
+                  <span class="ref">T-31</span>
+                  <span>Homelab</span>
+                </div>
+              </div>
+              <button class="task-action" onclick="event.stopPropagation()">Open in chat</button>
+            </div>
+
+            <div class="quick-add">
+              <span style="color:var(--placeholder);padding-left:4px;">+</span>
+              <input type="text" placeholder="Add a task to focus on…" />
+              <span class="kbd">↵</span>
+            </div>
+          </div>
+
+          <!-- RIGHT: RECENTLY TOUCHED OBJECTS + PROJECTS -->
+          <div class="desk-rail">
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">Recently touched</div>
+                <span class="card-sub">Objects across Virgil</span>
+              </div>
+
+              <div class="obj-row">
+                <div class="obj-icon diagram">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4a2 2 0 0 1 2 2V14"/></svg>
+                </div>
+                <div class="task-main">
+                  <div class="task-title">Virgil architecture</div>
+                  <div class="task-meta">
+                    <span class="ref diagram">D-1</span>
+                    <span>Edited by Virgil · 2h ago</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="obj-row">
+                <div class="obj-icon diagram">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4a2 2 0 0 1 2 2V14"/></svg>
+                </div>
+                <div class="task-main">
+                  <div class="task-title">Diagram tables schema</div>
+                  <div class="task-meta">
+                    <span class="ref diagram">D-2</span>
+                    <span>Updated via MCP · Dec 26</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="obj-row">
+                <div class="obj-icon workspace">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 9l-3 3 3 3M16 9l3 3-3 3M13 7l-2 10"/></svg>
+                </div>
+                <div class="task-main">
+                  <div class="task-title">VRAM budget calculator</div>
+                  <div class="task-meta">
+                    <span class="ref workspace">W-3</span>
+                    <span>Build passed · Dec 23</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="obj-row">
+                <div class="obj-icon page">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l5 5v13H6z"/><path d="M15 3v5h5"/></svg>
+                </div>
+                <div class="task-main">
+                  <div class="task-title">Homelab network runbook</div>
+                  <div class="task-meta">
+                    <span class="ref page">P-1</span>
+                    <span>Edited by you · Dec 21</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">Projects</div>
+                <button class="link-subtle">All →</button>
+              </div>
+              <div class="proj-mini-grid">
+                <div class="proj-mini">
+                  <div class="proj-mini-name">Virgil</div>
+                  <div class="proj-mini-meta">38 open · 2 diagrams</div>
+                </div>
+                <div class="proj-mini">
+                  <div class="proj-mini-name">Homelab</div>
+                  <div class="proj-mini-meta">14 open · 1 overdue</div>
+                </div>
+                <div class="proj-mini">
+                  <div class="proj-mini-name">Personal</div>
+                  <div class="proj-mini-meta">41 open</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           CONCEPT 2: CALM LAUNCHPAD (Composer-First)
+           ================================================================= -->
+      <section class="concept" id="concept-2">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <div class="concept-note" style="margin-bottom:0;">Concept 2 · Calm Launchpad — Chat + Stage as the front door; wallpaper breathes</div>
+          <div class="header-actions">
+            <button class="health-pill" data-health-trigger>
+              <span class="dot done" data-health-dot></span>
+              <span data-health-label>All quiet</span>
+            </button>
+            <button class="key-btn">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+              Step away
+            </button>
+            <div class="health-popover" data-health-popover></div>
+          </div>
+        </div>
+
+        <div class="launch-wrap">
+          <div class="launch-hero">
+            <h1 class="launch-greeting">What are we working on?</h1>
+            <p class="launch-date">Sunday, December 27 · 2 tasks in progress</p>
+
+            <div class="composer">
+              <textarea id="launch-input" placeholder="Ask Virgil, or summon an object like D-1, T-42, or your Homelab tasks…"></textarea>
+              <div class="composer-foot">
+                <div class="composer-hints">
+                  <span class="pill">Any project</span>
+                  <span>Mention a ref like <span class="kbd">D-1</span> to open on stage</span>
+                </div>
+                <button class="key-btn primary" style="height:30px;padding:0 14px;">Send</button>
+              </div>
+            </div>
+
+            <div class="starter-chips" id="starter-chips">
+              <button class="starter-chip" onclick="fillComposer('Show my open Virgil tasks and let\'s plan T-42')">
+                <span class="ref">T-42</span> Plan Stage task renderer
+              </button>
+              <button class="starter-chip" onclick="fillComposer('Open D-1 and add the observability agent')">
+                <span class="ref diagram">D-1</span> Edit Virgil architecture
+              </button>
+              <button class="starter-chip" onclick="fillComposer('What tasks are due or overdue this week?')">
+                <span class="dot slow"></span> 1 overdue · 2 due soon
+              </button>
+              <button class="starter-chip alert" id="chip-triage" style="display:none;" onclick="fillComposer('Help me triage the 2 issues showing on Home.')">
+                <span class="dot attention"></span> Triage 2 system issues
+              </button>
+            </div>
+          </div>
+
+          <!-- COMPACT SHELF BELOW -->
+          <div class="launch-shelf">
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">Jump back in</div>
+                <span class="card-sub">Recent objects</span>
+              </div>
+              <div class="obj-tiles">
+                <div class="obj-tile">
+                  <div class="obj-tile-top">
+                    <span class="ref diagram">D-1</span>
+                    <span style="font-size:11px;color:var(--placeholder);">2h</span>
+                  </div>
+                  <div class="obj-tile-title">Virgil architecture</div>
+                  <div class="obj-tile-sub">Diagram · v4</div>
+                </div>
+                <div class="obj-tile">
+                  <div class="obj-tile-top">
+                    <span class="ref">T-42</span>
+                    <span style="font-size:11px;color:var(--slow);">Tomorrow</span>
+                  </div>
+                  <div class="obj-tile-title">Stage task renderer</div>
+                  <div class="obj-tile-sub">Virgil · In progress</div>
+                </div>
+                <div class="obj-tile">
+                  <div class="obj-tile-top">
+                    <span class="ref workspace">W-3</span>
+                    <span style="font-size:11px;color:var(--placeholder);">Dec 23</span>
+                  </div>
+                  <div class="obj-tile-title">VRAM calculator</div>
+                  <div class="obj-tile-sub">Workspace · Built</div>
+                </div>
+                <div class="obj-tile">
+                  <div class="obj-tile-top">
+                    <span class="ref diagram">D-2</span>
+                    <span style="font-size:11px;color:var(--placeholder);">Dec 26</span>
+                  </div>
+                  <div class="obj-tile-title">Diagram tables</div>
+                  <div class="obj-tile-sub">Diagram · MCP</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">Up next</div>
+                <button class="link-subtle">All tasks →</button>
+              </div>
+              <div class="task-row" onclick="toggleTask(this)">
+                <button class="check"></button>
+                <div class="task-main">
+                  <div class="task-title">Add task list renderer to Stage</div>
+                  <div class="task-meta"><span class="ref">T-42</span><span>Virgil · Tomorrow</span></div>
+                </div>
+              </div>
+              <div class="task-row" onclick="toggleTask(this)">
+                <button class="check"></button>
+                <div class="task-main">
+                  <div class="task-title">Renew Traefik wildcard cert</div>
+                  <div class="task-meta"><span class="ref">T-39</span><span style="color:var(--attention);">Homelab · Overdue</span></div>
+                </div>
+              </div>
+              <div class="task-row" onclick="toggleTask(this)">
+                <button class="check"></button>
+                <div class="task-main">
+                  <div class="task-title">Wire observability_agent into triage</div>
+                  <div class="task-meta"><span class="ref">T-51</span><span>Virgil · High</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           CONCEPT 3: PROJECTS & WORKSPACES OVERVIEW
+           ================================================================= -->
+      <section class="concept" id="concept-3">
+        <div class="concept-note">Concept 3 · Projects &amp; Workspaces — Organized by area of work, uniting tasks, objects, and chats</div>
+
+        <header class="screen-header">
+          <div>
+            <h1 class="screen-title">Home</h1>
+            <p class="screen-sub">Sunday, December 27 · 3 active projects</p>
+          </div>
+          <div class="header-actions">
+            <button class="health-pill" data-health-trigger>
+              <span class="dot done" data-health-dot></span>
+              <span data-health-label>All quiet</span>
+            </button>
+            <button class="key-btn">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+              Step away
+            </button>
+            <button class="key-btn primary">New chat</button>
+            <div class="health-popover" data-health-popover></div>
+          </div>
+        </header>
+
+        <div class="now-strip">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span class="dot done" id="now-strip-dot"></span>
+            <span id="now-strip-text" style="color:var(--body);">Nothing running · Last turn finished 18m ago in <strong style="color:var(--ink);">Home Dashboard Issue Triage</strong></span>
+          </div>
+          <button class="link-subtle">Open logs →</button>
+        </div>
+
+        <div class="projects-grid">
+          <!-- PROJECT 1: VIRGIL -->
+          <div class="card proj-card">
+            <div class="proj-card-head">
+              <div>
+                <div class="proj-name">
+                  Virgil
+                  <span class="pill virgil">2 in progress</span>
+                </div>
+                <div class="proj-desc">Core model, Stage shell, and diagrams</div>
+              </div>
+              <button class="key-btn" style="height:28px;font-size:12px;">Chat</button>
+            </div>
+
+            <div>
+              <div class="task-row" onclick="toggleTask(this)">
+                <button class="check"></button>
+                <div class="task-main">
+                  <div class="task-title">Add task list &amp; single-task renderer to Stage</div>
+                  <div class="task-meta"><span class="ref">T-42</span><span style="color:var(--slow);">Due tomorrow</span></div>
+                </div>
+              </div>
+              <div class="task-row" onclick="toggleTask(this)">
+                <button class="check"></button>
+                <div class="task-main">
+                  <div class="task-title">Wire observability_agent into Home triage</div>
+                  <div class="task-meta"><span class="ref">T-51</span><span>High priority</span></div>
+                </div>
+              </div>
+              <div class="task-row" onclick="toggleTask(this)">
+                <button class="check"></button>
+                <div class="task-main">
+                  <div class="task-title">Write Workspaces.md spec for Postgres files</div>
+                  <div class="task-meta"><span class="ref">T-47</span><span>Dec 29</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="proj-objects">
+              <span class="obj-chip"><span class="ref diagram">D-1</span> Virgil architecture</span>
+              <span class="obj-chip"><span class="ref diagram">D-2</span> Diagram tables</span>
+              <span class="obj-chip"><span class="ref workspace">W-3</span> VRAM calc</span>
+            </div>
+
+            <div class="proj-foot">
+              <span>38 open tasks · 10 done</span>
+              <button class="link-subtle">Open project →</button>
+            </div>
+          </div>
+
+          <!-- PROJECT 2: HOMELAB -->
+          <div class="card proj-card">
+            <div class="proj-card-head">
+              <div>
+                <div class="proj-name">
+                  Homelab
+                  <span class="pill attention">1 overdue</span>
+                </div>
+                <div class="proj-desc">Local model server, Postgres, Traefik &amp; backups</div>
+              </div>
+              <button class="key-btn" style="height:28px;font-size:12px;">Chat</button>
+            </div>
+
+            <div>
+              <div class="task-row" onclick="toggleTask(this)">
+                <button class="check"></button>
+                <div class="task-main">
+                  <div class="task-title">Renew Traefik wildcard cert on proxy</div>
+                  <div class="task-meta"><span class="ref">T-39</span><span style="color:var(--attention);">Overdue · Dec 25</span></div>
+                </div>
+              </div>
+              <div class="task-row" onclick="toggleTask(this)">
+                <button class="check"></button>
+                <div class="task-main">
+                  <div class="task-title">Verify nightly pg_dump retention on NAS</div>
+                  <div class="task-meta"><span class="ref">T-31</span><span>Scheduled</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="proj-objects">
+              <span class="obj-chip"><span class="ref page">P-1</span> Homelab runbook</span>
+              <span class="obj-chip"><span class="ref diagram">D-4</span> Network topology</span>
+            </div>
+
+            <div class="proj-foot">
+              <span>14 open tasks · Last chat Dec 24</span>
+              <button class="link-subtle">Open project →</button>
+            </div>
+          </div>
+
+          <!-- PROJECT 3: PERSONAL / INBOX -->
+          <div class="card proj-card">
+            <div class="proj-card-head">
+              <div>
+                <div class="proj-name">Personal &amp; Inbox</div>
+                <div class="proj-desc">Unassigned tasks and quick notes</div>
+              </div>
+              <button class="key-btn" style="height:28px;font-size:12px;">+ Task</button>
+            </div>
+
+            <div>
+              <div class="task-row" onclick="toggleTask(this)">
+                <button class="check"></button>
+                <div class="task-main">
+                  <div class="task-title">Save TikTok miso butter pasta recipe to Pages</div>
+                  <div class="task-meta"><span class="ref">T-54</span><span>Today</span></div>
+                </div>
+              </div>
+              <div class="task-row" onclick="toggleTask(this)">
+                <button class="check"></button>
+                <div class="task-main">
+                  <div class="task-title">Order replacement NVMe heatsink</div>
+                  <div class="task-meta"><span class="ref">T-49</span><span>This week</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="proj-foot">
+              <span>41 open tasks</span>
+              <button class="link-subtle">Open inbox →</button>
+            </div>
+          </div>
+
+          <!-- CARD 4: STANDALONE OBJECTS / LIBRARY -->
+          <div class="card proj-card">
+            <div class="proj-card-head">
+              <div>
+                <div class="proj-name">Recent Objects</div>
+                <div class="proj-desc">Things built with Virgil or MCP</div>
+              </div>
+              <button class="link-subtle">Diagrams →</button>
+            </div>
+
+            <div>
+              <div class="obj-row" style="padding:6px 8px;">
+                <span class="ref diagram">D-1</span>
+                <span style="flex:1;color:var(--ink);">Virgil architecture</span>
+                <span style="font-size:11px;color:var(--muted);">2h ago</span>
+              </div>
+              <div class="obj-row" style="padding:6px 8px;">
+                <span class="ref diagram">D-2</span>
+                <span style="flex:1;color:var(--ink);">Diagram tables schema</span>
+                <span style="font-size:11px;color:var(--muted);">Dec 26</span>
+              </div>
+              <div class="obj-row" style="padding:6px 8px;">
+                <span class="ref workspace">W-3</span>
+                <span style="flex:1;color:var(--ink);">VRAM budget calculator</span>
+                <span style="font-size:11px;color:var(--muted);">Dec 23</span>
+              </div>
+              <div class="obj-row" style="padding:6px 8px;">
+                <span class="ref page">P-1</span>
+                <span style="flex:1;color:var(--ink);">Homelab network runbook</span>
+                <span style="font-size:11px;color:var(--muted);">Dec 21</span>
+              </div>
+            </div>
+
+            <div class="proj-foot">
+              <span>4 recent · Diagrams, Workspaces &amp; Pages</span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- FLOATING PROTOTYPE CONTROLS -->
+  <div class="proto-bar" role="toolbar" aria-label="Concept switcher">
+    <div class="proto-group">
+      <button class="proto-tab active" data-switch="1">1. Daily Desk</button>
+      <button class="proto-tab" data-switch="2">2. Calm Launchpad</button>
+      <button class="proto-tab" data-switch="3">3. Projects</button>
+    </div>
+    <div class="proto-divider"></div>
+    <button class="proto-toggle" id="toggle-issues" title="Simulate system issues vs healthy state">
+      <span class="dot done" id="toggle-issues-dot"></span>
+      <span id="toggle-issues-label">Healthy</span>
+    </button>
+    <button class="proto-toggle" id="toggle-theme" title="Toggle Dark / Light theme">Dark</button>
+  </div>
+
+  <script>
+    let hasIssues = false;
+
+    // Switch concepts
+    document.querySelectorAll("[data-switch]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.getAttribute("data-switch");
+        document.querySelectorAll("[data-switch]").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll(".concept").forEach((c) => c.classList.toggle("active", c.id === `concept-${id}`));
+        closePopovers();
+      });
+    });
+
+    // Toggle checkable tasks
+    function toggleTask(row) {
+      row.classList.toggle("checked");
+      const box = row.querySelector(".check");
+      box.innerHTML = row.classList.contains("checked")
+        ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg>'
+        : "";
+    }
+
+    // Fill Launchpad composer from starter chips
+    function fillComposer(text) {
+      const el = document.getElementById("launch-input");
+      el.value = text;
+      el.focus();
+    }
+
+    // Health popover rendering (where Issues & Turn latency live now)
+    function renderPopovers() {
+      const html = hasIssues
+        ? `
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <strong style="font-size:13px;">System · 2 need a look</strong>
+            <button class="pill virgil" style="cursor:pointer;">Ask Virgil</button>
+          </div>
+          <div class="pop-row alert">
+            <div style="display:flex;justify-content:space-between;gap:8px;">
+              <span style="font-size:12px;font-weight:500;">GET /api/health answered 503</span>
+              <span class="pill attention">×14</span>
+            </div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px;">http.error · Dec 26</div>
+          </div>
+          <div class="pop-row alert">
+            <div style="display:flex;justify-content:space-between;gap:8px;">
+              <span style="font-size:12px;font-weight:500;">mcp.rejected</span>
+              <span class="pill attention">×4</span>
+            </div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px;">codex-mcp-client · reason=unchecked · Dec 21</div>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px;">+ 12 carried on (web_search, github_agent)</div>
+          <div class="pop-metric">
+            <span>Turn latency (50 recent)</span>
+            <strong style="color:var(--ink);font-family:var(--font-mono);">8.0s</strong>
+          </div>
+          <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+            <button class="link-subtle">Open full logs →</button>
+          </div>
+        `
+        : `
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+            <strong style="font-size:13px;">System · All quiet</strong>
+            <span class="pill done">Healthy</span>
+          </div>
+          <div class="pop-row">
+            <div style="font-size:12px;color:var(--body);">No issues needing a look in the last 7 days.</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px;">Model server, Postgres &amp; MCP responding normally.</div>
+          </div>
+          <div class="pop-metric">
+            <span>Turn latency (50 recent)</span>
+            <strong style="color:var(--ink);font-family:var(--font-mono);">8.0s</strong>
+          </div>
+          <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+            <button class="link-subtle">Open full logs →</button>
+          </div>
+        `;
+      document.querySelectorAll("[data-health-popover]").forEach((p) => (p.innerHTML = html));
+    }
+
+    function updateHealthUI() {
+      document.querySelectorAll("[data-health-trigger]").forEach((btn) => {
+        btn.classList.toggle("alert", hasIssues);
+      });
+      document.querySelectorAll("[data-health-dot]").forEach((dot) => {
+        dot.className = `dot ${hasIssues ? "attention" : "done"}`;
+      });
+      document.querySelectorAll("[data-health-label]").forEach((lbl) => {
+        lbl.textContent = hasIssues ? "2 issues" : "All quiet";
+      });
+
+      // Prototype toggle button
+      const tBtn = document.getElementById("toggle-issues");
+      tBtn.classList.toggle("on", hasIssues);
+      document.getElementById("toggle-issues-dot").className = `dot ${hasIssues ? "attention" : "done"}`;
+      document.getElementById("toggle-issues-label").textContent = hasIssues ? "2 Issues" : "Healthy";
+
+      // Concept 1 banner
+      const banner = document.getElementById("desk-banner");
+      banner.classList.toggle("alert-banner", hasIssues);
+      document.getElementById("desk-banner-dot").className = `dot ${hasIssues ? "attention" : "virgil"}`;
+      document.getElementById("desk-banner-text").innerHTML = hasIssues
+        ? `<strong>2 issues need a look</strong> — <code>GET /api/health 503</code> (×14) and <code>mcp.rejected</code> (×4)`
+        : `<strong>Virgil asked you</strong> in <em>Stage adopt test</em> — "Should closing the last tab keep the split sizes?"`;
+      document.getElementById("desk-banner-cta").textContent = hasIssues ? "Ask Virgil" : "Reply";
+
+      // Concept 2 starter chip
+      document.getElementById("chip-triage").style.display = hasIssues ? "inline-flex" : "none";
+
+      // Concept 3 now strip
+      document.getElementById("now-strip-dot").className = `dot ${hasIssues ? "attention" : "done"}`;
+      document.getElementById("now-strip-text").innerHTML = hasIssues
+        ? `<strong style="color:var(--attention);">2 system issues need a look</strong> · <code>GET /api/health 503</code> &amp; <code>mcp.rejected</code>`
+        : `Nothing running · Last turn finished 18m ago in <strong style="color:var(--ink);">Home Dashboard Issue Triage</strong>`;
+
+      renderPopovers();
+    }
+
+    function closePopovers() {
+      document.querySelectorAll("[data-health-popover]").forEach((p) => p.classList.remove("open"));
+    }
+
+    document.querySelectorAll("[data-health-trigger]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const pop = btn.parentElement.querySelector("[data-health-popover]");
+        const wasOpen = pop.classList.contains("open");
+        closePopovers();
+        if (!wasOpen) pop.classList.add("open");
+      });
+    });
+    document.addEventListener("click", closePopovers);
+
+    document.getElementById("toggle-issues").addEventListener("click", () => {
+      hasIssues = !hasIssues;
+      updateHealthUI();
+    });
+
+    document.getElementById("toggle-theme").addEventListener("click", (e) => {
+      const root = document.documentElement;
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      e.currentTarget.textContent = next === "dark" ? "Dark" : "Light";
+    });
+
+    updateHealthUI();
+  </script>
+</body>
+
+</html>

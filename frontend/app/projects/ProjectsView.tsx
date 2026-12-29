@@ -14,7 +14,7 @@ import Card from "@/components/ui/Card";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/Menu";
 import ScreenHeader from "@/components/ui/ScreenHeader";
 import { useCreateProject, useProjects, useUpdateProject } from "@/hooks/useProjects";
-import { ApiError, type ProjectListRow } from "@/lib/api";
+import { errorText, type ProjectListRow } from "@/lib/api";
 
 import "./Projects.css";
 
@@ -132,8 +132,4 @@ function ProjectCard({ project: p }: { project: ProjectListRow }) {
       </Card>
     </li>
   );
-}
-
-function errorText(error: Error): string {
-  return error instanceof ApiError ? error.detail : error.message;
 }

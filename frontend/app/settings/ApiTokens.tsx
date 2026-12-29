@@ -3,12 +3,20 @@
 import { useRef, useState, type FormEvent } from "react";
 
 import { useApiTokens, useCreateApiToken, useRevokeApiToken } from "@/hooks/useApiTokens";
-import { ApiError, type ApiTokenCreated } from "@/lib/api";
-import { copyText } from "@/lib/format/clipboard";
+import { errorText, type ApiTokenCreated } from "@/lib/api";
 import { formatWhen } from "@/lib/format/formatWhen";
 
+import {
+  AlertDialog,
+  AlertDialogActions,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from "@/components/ui/AlertDialog";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
+import CopyButton from "@/components/ui/CopyButton";
 
 // Settings → API tokens: what Claude Code sends to use Virgil over MCP
 // (docs/specs/"MCP Server.md" §6). Only a hash of each token is stored, so a
@@ -19,6 +27,9 @@ export default function ApiTokens() {
   const revoke = useRevokeApiToken();
   const [name, setName] = useState("");
   const [made, setMade] = useState<ApiTokenCreated | null>(null);
+  const [pendingAction, setPendingAction] = useState<
+    { kind: "regenerate"; name: string } | { kind: "revoke"; id: string; name: string } | null
+  >(null);
   const nameField = useRef<HTMLInputElement>(null);
 
   const make = (tokenName: string) =>
@@ -36,14 +47,15 @@ export default function ApiTokens() {
     else nameField.current?.focus();
   };
 
-  const regenerate = (tokenName: string) => {
-    if (window.confirm(`Regenerate "${tokenName}"? The current token stops working right away.`)) make(tokenName);
-  };
-
-  const onRevoke = (id: string, tokenName: string) => {
-    if (window.confirm(`Revoke "${tokenName}"? Anything using it stops working.`)) {
+  const confirmAction = () => {
+    if (!pendingAction) return;
+    if (pendingAction.kind === "regenerate") {
+      make(pendingAction.name);
+    } else {
+      const { id } = pendingAction;
       revoke.mutate(id, { onSuccess: () => setMade((m) => (m?.id === id ? null : m)) });
     }
+    setPendingAction(null);
   };
 
   const list = tokens.data ?? [];
@@ -76,10 +88,10 @@ export default function ApiTokens() {
               </span>
             </span>
             <span className="token-actions">
-              <Button onClick={() => regenerate(t.name)} disabled={create.isPending}>
+              <Button onClick={() => setPendingAction({ kind: "regenerate", name: t.name })} disabled={create.isPending}>
                 Regenerate
               </Button>
-              <Button variant="ghost" onClick={() => onRevoke(t.id, t.name)} disabled={revoke.isPending}>
+              <Button variant="ghost" onClick={() => setPendingAction({ kind: "revoke", id: t.id, name: t.name })} disabled={revoke.isPending}>
                 Revoke
               </Button>
             </span>
@@ -110,13 +122,32 @@ export default function ApiTokens() {
           {error && <span className="settings-description token-error">{errorText(error)}</span>}
         </form>
       </Card>
+
+      <AlertDialog open={!!pendingAction} onOpenChange={(open) => !open && setPendingAction(null)}>
+        <AlertDialogContent>
+          <AlertDialogTitle>
+            {pendingAction?.kind === "regenerate"
+              ? `Regenerate “${pendingAction.name}”?`
+              : `Revoke “${pendingAction?.name ?? ""}”?`}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {pendingAction?.kind === "regenerate"
+              ? "The current token stops working right away and will be replaced with a new one."
+              : "Anything using this token stops working immediately."}
+          </AlertDialogDescription>
+          <AlertDialogActions>
+            <AlertDialogClose render={<Button />}>Cancel</AlertDialogClose>
+            <Button variant={pendingAction?.kind === "revoke" ? "danger" : "primary"} onClick={confirmAction}>
+              {pendingAction?.kind === "regenerate" ? "Regenerate" : "Revoke"}
+            </Button>
+          </AlertDialogActions>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }
 
 function NewToken({ token, onDone }: { token: ApiTokenCreated; onDone: () => void }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => setCopied(await copyText(token.token));
   return (
     <div className="settings-row stacked token-made" role="status">
       <span className="settings-text">
@@ -129,15 +160,11 @@ function NewToken({ token, onDone }: { token: ApiTokenCreated; onDone: () => voi
       </span>
       <code className="token-value">{token.token}</code>
       <span className="token-actions">
-        <Button onClick={copy}>{copied ? "Copied" : "Copy"}</Button>
+        <CopyButton text={token.token} />
         <Button variant="ghost" onClick={onDone}>
           Done
         </Button>
       </span>
     </div>
   );
-}
-
-function errorText(error: Error): string {
-  return error instanceof ApiError ? error.detail : error.message;
 }

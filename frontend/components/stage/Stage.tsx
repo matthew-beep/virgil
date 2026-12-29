@@ -4,8 +4,10 @@
 // each tab a ref or a list. Hidden while nothing is open.
 
 import { ArrowLeft, X } from "lucide-react";
+import { useState } from "react";
 
 import Card from "@/components/ui/Card";
+import { Tab, TabList, TabPanel, Tabs } from "@/components/ui/Tabs";
 
 import { rendererFor } from "./renderers";
 import { useStage, type Pane } from "./StageProvider";
@@ -27,33 +29,38 @@ export default function Stage() {
 
 function StagePane({ index, pane }: { index: number; pane: Pane }) {
   const { select, close, focus, setFront } = useStage();
+  const [actionsEl, setActionsEl] = useState<HTMLDivElement | null>(null);
   const active = pane.tabs[pane.active];
+  const activeName = formatTarget(active);
   const { View } = rendererFor(active);
   return (
-    <section className="stage-pane" onPointerDown={() => focus(index)}>
+    <Tabs
+      render={<section />}
+      className="stage-pane"
+      value={activeName}
+      onValueChange={(value) => {
+        const next = pane.tabs.findIndex((t) => formatTarget(t) === value);
+        if (next >= 0) select(index, next);
+      }}
+      onPointerDown={() => focus(index)}
+    >
       <div className="stage-tabs">
         {/* Narrow screens only: the stage covers the chat (CSS). */}
         <button type="button" className="stage-back" aria-label="Back to chat" onClick={() => setFront("chat")}>
           <ArrowLeft size={14} strokeWidth={1.8} aria-hidden="true" />
         </button>
-        <div className="stage-tab-strip" role="tablist">
+        <TabList className="stage-tab-strip">
           {pane.tabs.map((target, i) => {
             const { Title } = rendererFor(target);
             const name = formatTarget(target);
             return (
-              <div key={name} className={i === pane.active ? "stage-tab active" : "stage-tab"}>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={i === pane.active}
-                  className="stage-tab-label"
-                  onClick={() => select(index, i)}
-                >
+              <div key={name} role="presentation" className={i === pane.active ? "stage-tab active" : "stage-tab"}>
+                <Tab value={name} className="stage-tab-label">
                   <span className="stage-tab-ref">{"ref" in target ? target.ref : "Tasks"}</span>
                   <span className="stage-tab-title">
                     <Title target={target} />
                   </span>
-                </button>
+                </Tab>
                 <button
                   type="button"
                   className="stage-tab-close"
@@ -65,12 +72,13 @@ function StagePane({ index, pane }: { index: number; pane: Pane }) {
               </div>
             );
           })}
-        </div>
+        </TabList>
+        <div className="stage-actions" ref={setActionsEl} />
       </div>
-      <div className="stage-body" role="tabpanel">
+      <TabPanel key={activeName} value={activeName} className="stage-body">
         {/* Keyed so switching tabs starts the renderer fresh. */}
-        <View key={formatTarget(active)} target={active} />
-      </div>
-    </section>
+        <View target={active} actionsSlot={actionsEl} />
+      </TabPanel>
+    </Tabs>
   );
 }

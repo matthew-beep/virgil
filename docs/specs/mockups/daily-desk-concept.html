@@ -1,0 +1,986 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Virgil — Daily Desk Exploration (Option A vs Option B)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    @font-face {
+      font-family: "GeistLocal";
+      src: url("../../../frontend/node_modules/next/dist/esm/next-devtools/server/font/geist-latin.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "GeistMonoLocal";
+      src: url("../../../frontend/node_modules/next/dist/esm/next-devtools/server/font/geist-mono-latin.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+    }
+
+    /* =====================================================================
+       PAPER & KEY TOKENS (frontend/app/tokens.css)
+       ===================================================================== */
+    :root {
+      color-scheme: dark;
+      --ground: #141311;
+      --ink: #EEEAE2;
+      --ink-soft: #E0DBD0;
+      --body: #D6D1C6;
+      --muted: #A29D92;
+      --placeholder: #8A857B;
+      --off: #6E6A62;
+
+      --card-fill: 0.8;
+      --sidebar-fill: 0.7;
+      --card-glass: rgb(30 28 25 / var(--card-fill));
+      --side-glass: rgb(24 22 20 / var(--sidebar-fill));
+      --raised-key: #2E2C28;
+      --bubble: #24221F;
+      --on-primary: #1C1B19;
+      --avatar: #5A4E3A;
+      --avatar-ring: #1E1C1A;
+
+      --wash: rgba(255, 255, 255, 0.065);
+      --wash-soft: rgba(255, 255, 255, 0.038);
+      --line: rgba(255, 255, 255, 0.075);
+      --line-strong: rgba(255, 255, 255, 0.11);
+      --track: rgba(255, 255, 255, 0.075);
+      --rule: rgba(255, 255, 255, 0.165);
+      --dot-idle: rgba(255, 255, 255, 0.22);
+      --highlight: rgba(255, 255, 255, 0.07);
+      --surface-inset: rgba(0, 0, 0, 0.24);
+
+      --virgil: #8FA8FF;
+      --virgil-text: #B8C6FF;
+      --virgil-fill: rgba(143, 168, 255, 0.11);
+
+      --done: #5BC48A;
+      --done-wash: rgba(91, 196, 138, 0.12);
+      --attention: #F07A6E;
+      --attention-wash: rgba(240, 122, 110, 0.12);
+      --slow: #E0B566;
+      --slow-wash: rgba(224, 181, 102, 0.12);
+
+      --text-glow: 0 0 14px rgba(20, 19, 17, 0.95), 0 0 4px rgba(20, 19, 17, 0.85);
+      --shadow-side: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.5), 0 20px 44px -14px rgba(0, 0, 0, 0.75);
+      --shadow-card: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 24px -18px rgba(0, 0, 0, 0.75);
+      --shadow-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(0, 0, 0, 0.5);
+      --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 0 rgba(0, 0, 0, 0.5), 0 8px 18px -8px rgba(0, 0, 0, 0.6);
+      --shadow-float: 0 0 0 1px var(--line-strong), 0 22px 48px -14px rgba(0, 0, 0, 0.85);
+
+      --font-serif: "Newsreader", Georgia, serif;
+      --font-ui: "Geist", "GeistLocal", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", "GeistMonoLocal", ui-monospace, Menlo, monospace;
+
+      --blur-side: blur(14px) saturate(120%);
+      --blur-card: blur(12px) saturate(130%);
+
+      --r-side: 14px;
+      --r-card: 12px;
+      --r-key: 10px;
+      --r-pill: 999px;
+
+      --ease: cubic-bezier(0.32, 0.72, 0, 1);
+      --art-opacity: 0.72;
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --ground: #E8E5DD;
+      --ink: #1C1B19;
+      --ink-soft: #2A2825;
+      --body: #3E3B35;
+      --muted: #55524B;
+      --placeholder: #6B675E;
+      --off: #A39C8D;
+
+      --card-fill: 0.85;
+      --sidebar-fill: 0.82;
+      --card-glass: rgb(248 246 241 / var(--card-fill));
+      --side-glass: rgb(248 246 241 / var(--sidebar-fill));
+      --raised-key: #FAF8F4;
+      --bubble: #F4F1EA;
+      --on-primary: #F8F6F1;
+      --avatar: #D9CBB0;
+      --avatar-ring: #F8F6F1;
+
+      --wash: rgba(40, 32, 20, 0.08);
+      --wash-soft: rgba(40, 32, 20, 0.045);
+      --line: rgba(40, 32, 20, 0.1);
+      --line-strong: rgba(40, 32, 20, 0.15);
+      --track: rgba(40, 32, 20, 0.1);
+      --rule: rgba(40, 32, 20, 0.22);
+      --dot-idle: rgba(40, 32, 20, 0.27);
+      --highlight: #FFFFFF;
+      --surface-inset: rgba(40, 32, 20, 0.055);
+
+      --virgil: #3557C9;
+      --virgil-text: #2C47A8;
+      --virgil-fill: rgba(53, 87, 201, 0.1);
+
+      --done: #3F7A45;
+      --done-wash: rgba(63, 122, 69, 0.12);
+      --attention: #9E3626;
+      --attention-wash: rgba(158, 54, 38, 0.12);
+      --slow: #8A5A0E;
+      --slow-wash: rgba(138, 90, 14, 0.12);
+
+      --text-glow: 0 0 14px rgba(232, 229, 221, 0.95), 0 0 4px rgba(232, 229, 221, 0.85);
+      --shadow-side: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.2), 0 20px 44px -14px rgba(40, 32, 20, 0.25);
+      --shadow-card: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.12), 0 10px 24px -18px rgba(40, 32, 20, 0.25);
+      --shadow-key: inset 0 1px 0 var(--highlight), 0 1px 2px rgba(40, 32, 20, 0.18);
+      --shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 0 rgba(40, 32, 20, 0.2), 0 8px 18px -8px rgba(40, 32, 20, 0.22);
+      --shadow-float: 0 0 0 1px var(--line-strong), 0 22px 48px -14px rgba(40, 32, 20, 0.28);
+      --art-opacity: 0.32;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--ground);
+      color: var(--ink);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+    button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+
+    /* BACKGROUND */
+    .art-layer { position: fixed; inset: 0; z-index: 0; overflow: hidden; }
+    .art-layer img { width: 100%; height: 100%; object-fit: cover; opacity: var(--art-opacity); transform: scale(1.02); transition: opacity 400ms var(--ease); }
+    .art-vignette {
+      position: fixed; inset: 0; z-index: 1; pointer-events: none;
+      background: linear-gradient(180deg, rgba(16,15,13,0.44) 0%, rgba(16,15,13,0.12) 48%, rgba(16,15,13,0.42) 100%);
+    }
+    :root[data-theme="light"] .art-vignette {
+      background: linear-gradient(180deg, rgba(232,229,221,0.52) 0%, rgba(232,229,221,0.18) 50%, rgba(232,229,221,0.5) 100%);
+    }
+
+    /* SHELL */
+    .shell {
+      position: relative; z-index: 2;
+      display: grid; grid-template-columns: 244px 1fr; gap: 8px;
+      height: 100vh; padding: 8px;
+    }
+
+    /* SIDEBAR */
+    .sidebar {
+      background: var(--side-glass); backdrop-filter: var(--blur-side);
+      border: 1px solid var(--line); border-radius: var(--r-side); box-shadow: var(--shadow-side);
+      display: flex; flex-direction: column; padding: 14px 10px 10px; overflow: hidden;
+    }
+    .brand-row { display: flex; align-items: center; justify-content: space-between; padding: 2px 8px 14px; }
+    .brand { font-family: var(--font-serif); font-size: 22px; font-weight: 400; letter-spacing: -0.01em; }
+    .icon-btn { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); transition: all 150ms; }
+    .icon-btn:hover { background: var(--wash); color: var(--ink); }
+
+    .nav { display: flex; flex-direction: column; gap: 2px; }
+    .nav-item {
+      display: flex; align-items: center; gap: 10px; padding: 7px 10px;
+      border-radius: 9px; color: var(--muted); font-size: 13px; transition: all 150ms;
+    }
+    .nav-item:hover { background: var(--wash-soft); color: var(--ink); }
+    .nav-item.active { background: var(--wash); color: var(--ink); border: 1px solid var(--line-strong); box-shadow: var(--shadow-key); }
+    .nav-item svg { width: 15px; height: 15px; opacity: 0.85; flex-shrink: 0; }
+
+    .side-label { font-size: 11px; font-weight: 500; color: var(--placeholder); padding: 18px 10px 6px; letter-spacing: 0.02em; }
+    .conv-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+    .conv-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 10px; border-radius: 8px; color: var(--body); font-size: 12.5px;
+    }
+    .conv-row:hover { background: var(--wash-soft); }
+    .conv-row span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .conv-time { font-size: 11px; color: var(--placeholder); flex-shrink: 0; }
+
+    .side-footer { margin-top: 8px; padding: 8px 10px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 10px; }
+    .avatar {
+      width: 28px; height: 28px; border-radius: 999px; background: var(--avatar);
+      display: grid; place-items: center; font-size: 12px; font-weight: 500; position: relative; flex-shrink: 0;
+    }
+    .avatar::after {
+      content: ""; position: absolute; right: -1px; bottom: -1px; width: 8px; height: 8px;
+      border-radius: 999px; background: var(--done); border: 2px solid var(--avatar-ring);
+    }
+
+    /* MAIN STAGE */
+    .stage { position: relative; overflow-y: auto; padding: 18px 26px 90px; border-radius: var(--r-side); }
+
+    /* HEADER */
+    .screen-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+    .screen-title { font-size: 28px; font-weight: 500; letter-spacing: -0.025em; line-height: 1.15; text-shadow: var(--text-glow); }
+    .screen-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; text-shadow: var(--text-glow); }
+    .header-actions { display: flex; align-items: center; gap: 8px; position: relative; }
+
+    .key-btn {
+      display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px;
+      border-radius: var(--r-key); background: var(--card-glass); backdrop-filter: var(--blur-card);
+      border: 1px solid var(--line); box-shadow: var(--shadow-key);
+      font-size: 12.5px; font-weight: 500; color: var(--ink); transition: all 150ms;
+    }
+    .key-btn:hover { background: var(--raised-key); border-color: var(--line-strong); }
+    .key-btn.primary { background: var(--ink); color: var(--on-primary); border-color: transparent; box-shadow: var(--shadow-primary); }
+    .key-btn.primary:hover { opacity: 0.92; }
+
+    .health-pill {
+      display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 11px;
+      border-radius: var(--r-key); background: var(--card-glass); backdrop-filter: var(--blur-card);
+      border: 1px solid var(--line); box-shadow: var(--shadow-key);
+      font-size: 12px; color: var(--muted); transition: all 160ms;
+    }
+    .health-pill:hover { color: var(--ink); border-color: var(--line-strong); }
+    .health-pill.alert {
+      color: var(--ink); border-color: rgba(240, 122, 110, 0.38);
+      background: linear-gradient(135deg, rgba(240,122,110,0.18), var(--card-glass));
+    }
+
+    .dot { width: 7px; height: 7px; border-radius: 999px; background: var(--dot-idle); flex-shrink: 0; }
+    .dot.done { background: var(--done); box-shadow: 0 0 8px rgba(91,196,138,0.5); }
+    .dot.attention { background: var(--attention); box-shadow: 0 0 8px rgba(240,122,110,0.55); }
+    .dot.virgil { background: var(--virgil); box-shadow: 0 0 8px rgba(143,168,255,0.55); }
+    .dot.slow { background: var(--slow); }
+    .dot.pulse { animation: pulse 1.6s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.85); } }
+
+    /* HEALTH POPOVER */
+    .health-popover {
+      position: absolute; top: 40px; right: 0; width: 350px;
+      background: var(--bubble); border: 1px solid var(--line-strong);
+      border-radius: 14px; box-shadow: var(--shadow-float);
+      padding: 14px 16px; z-index: 60; display: none;
+    }
+    .health-popover.open { display: block; animation: popIn 160ms var(--ease); }
+    @keyframes popIn { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .pop-row { padding: 9px 10px; border-radius: 9px; background: var(--wash-soft); border: 1px solid var(--line); margin-bottom: 6px; }
+    .pop-row.alert { background: var(--attention-wash); border-color: rgba(240,122,110,0.22); }
+    .latency-bar { height: 5px; border-radius: 999px; background: var(--track); position: relative; margin-top: 6px; }
+    .latency-band { position: absolute; top: 0; bottom: 0; left: 16%; width: 52%; border-radius: 999px; background: var(--dot-idle); }
+    .latency-dot { position: absolute; top: -2px; left: 36%; width: 9px; height: 9px; border-radius: 999px; background: var(--ink); }
+
+    /* CONDITIONAL TOP BANNER */
+    .now-banner {
+      display: none;
+      align-items: center; justify-content: space-between; gap: 12px;
+      padding: 11px 15px; margin-bottom: 12px; border-radius: var(--r-card);
+      background: linear-gradient(90deg, rgba(143,168,255,0.16), var(--card-glass) 58%);
+      backdrop-filter: var(--blur-card);
+      border: 1px solid rgba(143,168,255,0.28); box-shadow: var(--shadow-card);
+    }
+    .now-banner.visible { display: flex; animation: popIn 180ms var(--ease); }
+    .now-banner.alert {
+      background: linear-gradient(90deg, rgba(240,122,110,0.18), var(--card-glass) 58%);
+      border-color: rgba(240,122,110,0.34);
+    }
+
+    /* MAIN GRID */
+    .desk-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+    }
+    .desk-rail { display: flex; flex-direction: column; gap: 12px; }
+
+    /* CARDS */
+    .card {
+      background: var(--card-glass); backdrop-filter: var(--blur-card);
+      border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow-card);
+      padding: 16px 18px;
+    }
+    .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .card-title { font-size: 13.5px; font-weight: 500; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+    .card-sub { font-size: 11.5px; color: var(--muted); }
+    .link-subtle { font-size: 11.5px; color: var(--muted); transition: color 150ms; }
+    .link-subtle:hover { color: var(--ink); }
+
+    /* SEGMENTED FILTER PILLS (OPTION A) */
+    .seg-tabs {
+      display: inline-flex; align-items: center; gap: 2px;
+      padding: 2px; border-radius: 8px; background: var(--surface-inset); border: 1px solid var(--line);
+    }
+    .seg-tab {
+      padding: 3px 9px; border-radius: 6px; font-size: 11.5px; color: var(--muted); transition: all 150ms;
+    }
+    .seg-tab:hover { color: var(--ink); }
+    .seg-tab.active { background: var(--wash); color: var(--ink); box-shadow: var(--shadow-key); }
+
+    /* REFS & PILLS */
+    .ref {
+      font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-radius: 5px;
+      background: var(--wash); border: 1px solid var(--line); color: var(--muted); flex-shrink: 0;
+    }
+    .ref.diagram { color: var(--virgil-text); background: var(--virgil-fill); border-color: rgba(143,168,255,0.22); }
+    .ref.workspace { color: var(--done); background: var(--done-wash); border-color: rgba(91,196,138,0.22); }
+    .ref.page { color: var(--slow); background: var(--slow-wash); border-color: rgba(224,181,102,0.22); }
+
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
+      border-radius: var(--r-pill); font-size: 11px; font-weight: 500;
+      background: var(--wash); color: var(--muted); border: 1px solid var(--line);
+    }
+    .pill.virgil { background: var(--virgil-fill); color: var(--virgil-text); border-color: rgba(143,168,255,0.24); }
+    .pill.attention { background: var(--attention-wash); color: var(--attention); border-color: rgba(240,122,110,0.25); }
+    .pill.slow { background: var(--slow-wash); color: var(--slow); border-color: rgba(224,181,102,0.25); }
+    .pill.done { background: var(--done-wash); color: var(--done); border-color: rgba(91,196,138,0.25); }
+
+    /* TASK LIST */
+    .group-label {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; font-weight: 500; color: var(--placeholder);
+      text-transform: uppercase; letter-spacing: 0.05em;
+      padding: 10px 10px 4px;
+    }
+    .group-label:first-of-type { padding-top: 2px; }
+
+    .task-row {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 10px; border-radius: 9px; transition: background 150ms;
+      cursor: pointer;
+    }
+    .task-row:hover { background: var(--wash-soft); }
+    .task-row.checked .task-title { text-decoration: line-through; color: var(--placeholder); }
+    .check {
+      width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--rule);
+      display: grid; place-items: center; flex-shrink: 0; transition: all 150ms;
+    }
+    .check:hover { border-color: var(--ink); }
+    .task-row.checked .check { background: var(--done); border-color: var(--done); color: #111; }
+    .task-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+    .task-title { font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .task-meta { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); }
+    .task-actions { display: flex; align-items: center; gap: 6px; opacity: 0; transition: opacity 140ms; flex-shrink: 0; }
+    .task-row:hover .task-actions { opacity: 1; }
+    .mini-btn {
+      font-size: 11px; padding: 3px 8px; border-radius: 6px;
+      background: var(--wash); border: 1px solid var(--line); color: var(--virgil-text);
+    }
+    .mini-btn:hover { background: var(--virgil-fill); border-color: rgba(143,168,255,0.3); }
+
+    .quick-add {
+      margin-top: 10px; padding: 8px 10px 2px; border-top: 1px solid var(--line);
+      display: flex; align-items: center; gap: 8px;
+    }
+    .quick-add input {
+      flex: 1; background: none; border: none; outline: none; color: var(--ink);
+      font: inherit; font-size: 12.5px;
+    }
+    .quick-add input::placeholder { color: var(--placeholder); }
+    .kbd {
+      font-family: var(--font-mono); font-size: 10.5px; padding: 1px 5px;
+      border-radius: 4px; background: var(--wash); border: 1px solid var(--line); color: var(--muted);
+    }
+
+    /* RECENT ROWS (OBJECTS + CHATS) */
+    .recent-row {
+      display: flex; align-items: center; gap: 10px;
+      padding: 8px 10px; border-radius: 9px; transition: background 150ms; cursor: pointer;
+    }
+    .recent-row:hover { background: var(--wash-soft); }
+    .row-icon {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: var(--wash); border: 1px solid var(--line);
+      display: grid; place-items: center; color: var(--muted); flex-shrink: 0;
+    }
+    .row-icon.diagram { color: var(--virgil-text); background: var(--virgil-fill); border-color: rgba(143,168,255,0.22); }
+    .row-icon.workspace { color: var(--done); background: var(--done-wash); border-color: rgba(91,196,138,0.22); }
+    .row-icon.page { color: var(--slow); background: var(--slow-wash); border-color: rgba(224,181,102,0.22); }
+    .row-icon.chat-live { color: var(--virgil-text); background: var(--virgil-fill); border-color: rgba(143,168,255,0.3); }
+    .row-icon.chat-carried { color: var(--slow); background: var(--slow-wash); border-color: rgba(224,181,102,0.25); }
+
+    .row-when {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 11px; color: var(--placeholder); flex-shrink: 0;
+    }
+    .details-btn {
+      width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center;
+      color: var(--placeholder); transition: all 140ms; flex-shrink: 0;
+    }
+    .details-btn:hover { background: var(--wash); color: var(--ink); }
+
+    /* COMPACT PROJECTS STRIP */
+    .proj-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .proj-tile {
+      padding: 10px 11px; border-radius: 10px; background: var(--wash-soft); border: 1px solid var(--line);
+      transition: all 150ms; cursor: pointer;
+    }
+    .proj-tile:hover { background: var(--wash); border-color: var(--line-strong); }
+    .proj-name { font-size: 12.5px; font-weight: 500; color: var(--ink); display: flex; align-items: center; justify-content: space-between; }
+    .proj-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* CALM EMPTY STATE FOR DUE TASKS */
+    .calm-empty {
+      padding: 12px 12px; border-radius: 10px; background: var(--wash-soft); border: 1px dashed var(--line-strong);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px;
+      font-size: 12.5px; color: var(--muted);
+    }
+
+    /* TOAST FEEDBACK */
+    .toast {
+      position: fixed; top: 18px; left: 50%; transform: translateX(-50%) translateY(-10px);
+      z-index: 120; padding: 8px 14px; border-radius: 999px;
+      background: var(--bubble); border: 1px solid var(--line-strong); box-shadow: var(--shadow-float);
+      font-size: 12px; color: var(--ink); opacity: 0; pointer-events: none;
+      transition: all 180ms var(--ease);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* FLOATING PROTOTYPE CONTROLS */
+    .proto-bar {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      z-index: 100; display: flex; align-items: center; gap: 6px; padding: 5px 7px;
+      background: var(--bubble); border: 1px solid var(--line-strong);
+      border-radius: 999px; box-shadow: var(--shadow-float); backdrop-filter: blur(18px);
+      max-width: calc(100vw - 24px); overflow-x: auto;
+    }
+    .proto-group { display: flex; align-items: center; gap: 2px; }
+    .proto-div { width: 1px; height: 18px; background: var(--line-strong); margin: 0 3px; flex-shrink: 0; }
+    .proto-tab {
+      padding: 5px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
+      color: var(--muted); white-space: nowrap; transition: all 150ms;
+    }
+    .proto-tab:hover { color: var(--ink); background: var(--wash-soft); }
+    .proto-tab.active { background: var(--ink); color: var(--on-primary); box-shadow: var(--shadow-primary); }
+    .proto-btn {
+      padding: 5px 10px; border-radius: 999px; font-size: 11.5px; color: var(--muted);
+      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; transition: all 150ms;
+    }
+    .proto-btn:hover { color: var(--ink); background: var(--wash); }
+    .proto-btn.on { color: var(--ink); background: var(--wash); }
+    .proto-btn.alert { color: var(--attention); background: var(--attention-wash); }
+
+    @media (max-width: 980px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .desk-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="art-layer"><img src="../../../frontend/public/background/torii-gate-poster.jpg" alt="" /></div>
+  <div class="art-vignette"></div>
+  <div class="toast" id="toast"></div>
+
+  <div class="shell">
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="brand-row">
+        <span class="brand">Virgil</span>
+        <button class="icon-btn" title="Collapse sidebar">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+        </button>
+      </div>
+      <nav class="nav">
+        <button class="nav-item active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+        <button class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
+        <button class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg>Tasks</button>
+        <button class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Projects</button>
+        <button class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4a2 2 0 0 1 2 2V14"/></svg>Diagrams</button>
+        <button class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 9l-3 3 3 3M16 9l3 3-3 3M13 7l-2 10"/></svg>Playground</button>
+        <button class="nav-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</button>
+      </nav>
+      <div class="side-label">Conversations</div>
+      <div class="conv-list">
+        <div class="conv-row"><span>Home Dashboard Issue Triage</span><span class="conv-time">14:11</span></div>
+        <div class="conv-row"><span>Viewing Your Open Tasks</span><span class="conv-time">Dec 26</span></div>
+        <div class="conv-row"><span>Stage adopt test</span><span class="conv-time">Dec 26</span></div>
+        <div class="conv-row"><span>Virgil architecture diagram</span><span class="conv-time">Dec 26</span></div>
+        <div class="conv-row"><span>Homelab Traefik renewal</span><span class="conv-time">Dec 24</span></div>
+        <div class="conv-row"><span>VRAM budget calculator</span><span class="conv-time">Dec 23</span></div>
+      </div>
+      <div class="side-footer">
+        <div class="avatar">H</div>
+        <div>
+          <div style="font-size:12.5px;font-weight:500;line-height:1.2;">homelab</div>
+          <div style="font-size:11px;color:var(--muted);">Model ready</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN STAGE -->
+    <main class="stage">
+      <header class="screen-header">
+        <div>
+          <h1 class="screen-title">Home</h1>
+          <p class="screen-sub" id="home-subtitle">Sunday, December 27 · 1 overdue, 2 due soon</p>
+        </div>
+        <div class="header-actions">
+          <button class="health-pill" id="health-trigger">
+            <span class="dot done" id="health-dot"></span>
+            <span id="health-label">All quiet</span>
+          </button>
+          <button class="key-btn" onclick="notify('Step away pond activated')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+            Step away
+          </button>
+          <button class="key-btn primary" onclick="notify('Opening /c/new')">New chat</button>
+          <div class="health-popover" id="health-popover"></div>
+        </div>
+      </header>
+
+      <!-- CONDITIONAL BANNER (Running / Asked you / Optional Issues alert) -->
+      <div class="now-banner" id="now-banner"></div>
+
+      <!-- DAILY DESK 2-COLUMN GRID -->
+      <div class="desk-grid">
+        <!-- LEFT: TASKS UP FRONT -->
+        <section class="card" aria-label="Tasks">
+          <div class="card-head">
+            <div class="card-title">
+              Tasks
+              <span class="pill" id="tasks-pill">5 up next</span>
+            </div>
+            <button class="link-subtle" onclick="notify('Opening /tasks')">All 93 open →</button>
+          </div>
+
+          <div id="tasks-body"></div>
+
+          <form class="quick-add" id="quick-add-form">
+            <span style="color:var(--placeholder);">+</span>
+            <input type="text" id="quick-add-input" placeholder="Add a task (e.g. Check Traefik logs)…" autocomplete="off" />
+            <span class="kbd">↵</span>
+          </form>
+        </section>
+
+        <!-- RIGHT RAIL: OPTION A (UNIFIED) OR OPTION B (SPLIT) + OPTIONAL PROJECTS -->
+        <div class="desk-rail" id="right-rail"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- PROTOTYPE SWITCHER BAR -->
+  <div class="proto-bar" role="toolbar" aria-label="Daily Desk options">
+    <div class="proto-group">
+      <button class="proto-tab active" data-layout="A">Option A · Unified Recent</button>
+      <button class="proto-tab" data-layout="B">Option B · Split Cards</button>
+    </div>
+    <div class="proto-div"></div>
+    <button class="proto-btn on" id="btn-projects">Projects: On</button>
+    <button class="proto-btn" id="btn-empty-due">Tasks: Due &amp; Overdue</button>
+    <div class="proto-div"></div>
+    <button class="proto-btn" id="btn-system">
+      <span class="dot done" id="btn-system-dot"></span>
+      <span id="btn-system-label">System: Quiet</span>
+    </button>
+    <button class="proto-btn" id="btn-theme">Dark</button>
+  </div>
+
+  <script>
+    const state = {
+      layout: "A",           // "A" (Unified Recent) | "B" (Split Objects + Chats)
+      recentFilter: "all",   // "all" | "objects" | "chats" (for Option A)
+      showProjects: true,
+      emptyDue: false,       // simulate nothing due soon
+      systemMode: "quiet",   // "quiet" | "active" | "issues"
+      tasks: [
+        { ref: "T-39", title: "Renew Traefik wildcard cert on homelab proxy", project: "Homelab", status: "todo", priority: "high", due: "Overdue · Dec 25", dueGroup: "due", tone: "attention", done: false },
+        { ref: "T-54", title: "Review Home dashboard mental model & layout", project: "Virgil", status: "in_progress", priority: "normal", due: "Today", dueGroup: "due", tone: "slow", done: false },
+        { ref: "T-42", title: "Add task list & single-task renderer to Stage", project: "Virgil", status: "in_progress", priority: "high", due: "Tomorrow", dueGroup: "due", tone: "slow", done: false },
+        { ref: "T-47", title: "Write Workspaces.md spec for Playground files in Postgres", project: "Virgil", status: "todo", priority: "normal", due: "Dec 29", dueGroup: "due", tone: "", done: false },
+        { ref: "T-51", title: "Wire observability_agent into Home triage prompt", project: "Virgil", status: "in_progress", priority: "high", due: null, dueGroup: "active", tone: "", done: false },
+        { ref: "T-31", title: "Verify nightly pg_dump retention on NAS", project: "Homelab", status: "todo", priority: "high", due: null, dueGroup: "fallback", tone: "", done: false },
+      ],
+      recentItems: [
+        { kind: "object", type: "diagram", ref: "D-1", title: "Virgil architecture", sub: "Edited by Virgil · v4", when: "2h ago", ts: 6 },
+        { kind: "chat", title: "Stage adopt test", sub: "Virgil asked you a question", tag: { text: "Asked you", tone: "virgil" }, fresh: true, when: "14:10", ts: 5 },
+        { kind: "chat", title: "Home Dashboard Issue Triage", sub: "2 turns · checked /api/health", tag: { text: "1 ✕", tone: "attention" }, fresh: false, when: "Dec 26", ts: 4 },
+        { kind: "object", type: "diagram", ref: "D-2", title: "Diagram tables schema", sub: "Updated via MCP · v2", when: "Dec 26", ts: 3 },
+        { kind: "chat", title: "Viewing Your Open Tasks", sub: "Listed 93 open tasks", tag: null, fresh: false, when: "Dec 26", ts: 2 },
+        { kind: "object", type: "workspace", ref: "W-3", title: "VRAM budget calculator", sub: "Playground · Build passed", when: "Dec 23", ts: 1 },
+      ]
+    };
+
+    const ICONS = {
+      diagram: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h4a2 2 0 0 1 2 2V14"/></svg>`,
+      workspace: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 9l-3 3 3 3M16 9l3 3-3 3M13 7l-2 10"/></svg>`,
+      chat: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+      details: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14 4v16M17 9h1M17 12h1"/></svg>`
+    };
+
+    let toastTimer;
+    function notify(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 1800);
+    }
+
+    function renderTasks() {
+      const body = document.getElementById("tasks-body");
+      const dueTasks = state.emptyDue ? [] : state.tasks.filter((t) => t.dueGroup === "due");
+      const activeTasks = state.tasks.filter((t) => t.dueGroup === "active");
+      const fallbackTasks = state.tasks.filter((t) => t.dueGroup === "fallback");
+
+      let html = "";
+      if (state.emptyDue) {
+        html += `
+          <div class="calm-empty">
+            <span>Nothing overdue or due this week.</span>
+            <span class="pill done">All clear</span>
+          </div>
+        `;
+      } else {
+        html += `<div class="group-label"><span>Overdue &amp; due soon</span><span>${dueTasks.filter((t) => !t.done).length}</span></div>`;
+        html += dueTasks.map(taskRowHTML).join("");
+      }
+
+      if (activeTasks.length) {
+        html += `<div class="group-label" style="margin-top:6px;"><span>In progress</span><span>${activeTasks.filter((t) => !t.done).length}</span></div>`;
+        html += activeTasks.map(taskRowHTML).join("");
+      }
+
+      if (state.emptyDue && fallbackTasks.length) {
+        html += `<div class="group-label" style="margin-top:6px;"><span>High priority</span><span>${fallbackTasks.filter((t) => !t.done).length}</span></div>`;
+        html += fallbackTasks.map(taskRowHTML).join("");
+      }
+
+      body.innerHTML = html;
+
+      const openUpNext = (state.emptyDue ? activeTasks.concat(fallbackTasks) : dueTasks.concat(activeTasks)).filter((t) => !t.done).length;
+      document.getElementById("tasks-pill").textContent = `${openUpNext} up next`;
+      document.getElementById("home-subtitle").textContent = state.emptyDue
+        ? "Sunday, December 27 · Nothing due this week"
+        : "Sunday, December 27 · 1 overdue, 3 due soon";
+    }
+
+    function taskRowHTML(t) {
+      const dueColor = t.tone === "attention" ? "color:var(--attention);font-weight:500;" : t.tone === "slow" ? "color:var(--slow);" : "";
+      return `
+        <div class="task-row ${t.done ? "checked" : ""}" onclick="toggleTask('${t.ref}')">
+          <button class="check" aria-label="Toggle ${t.ref}">
+            ${t.done ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg>' : ""}
+          </button>
+          <div class="task-main">
+            <div class="task-title">${t.title}</div>
+            <div class="task-meta">
+              <span class="ref">${t.ref}</span>
+              ${t.project ? `<span>${t.project}</span>` : ""}
+              ${t.due ? `<span style="${dueColor}">${t.due}</span>` : ""}
+              ${t.priority === "high" && !t.due ? `<span>High priority</span>` : ""}
+            </div>
+          </div>
+          <div class="task-actions">
+            <button class="mini-btn" onclick="event.stopPropagation(); notify('Opening ${t.ref} beside chat')">Open in chat</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleTask(ref) {
+      const t = state.tasks.find((x) => x.ref === ref);
+      if (!t) return;
+      t.done = !t.done;
+      renderTasks();
+      notify(t.done ? `Marked ${ref} done` : `Reopened ${ref}`);
+    }
+
+    function recentItemHTML(item) {
+      if (item.kind === "object") {
+        return `
+          <div class="recent-row" onclick="notify('Opening ${item.ref} (${item.title}) on Stage')">
+            <div class="row-icon ${item.type}">${ICONS[item.type]}</div>
+            <div class="task-main">
+              <div class="task-title">${item.title}</div>
+              <div class="task-meta">
+                <span class="ref ${item.type}">${item.ref}</span>
+                <span>${item.sub}</span>
+              </div>
+            </div>
+            <span class="row-when">${item.when}</span>
+          </div>
+        `;
+      }
+      const iconCls = item.tag?.tone === "virgil" ? "chat-live" : item.tag?.tone === "attention" ? "chat-carried" : "";
+      return `
+        <div class="recent-row" onclick="notify('Opening chat: ${item.title}')">
+          <div class="row-icon ${iconCls}">${ICONS.chat}</div>
+          <div class="task-main">
+            <div class="task-title" style="display:flex;align-items:center;gap:6px;">
+              <span style="overflow:hidden;text-overflow:ellipsis;">${item.title}</span>
+              ${item.tag ? `<span class="pill ${item.tag.tone}" style="padding:1px 6px;font-size:10.5px;">${item.tag.text}</span>` : ""}
+            </div>
+            <div class="task-meta"><span>${item.sub}</span></div>
+          </div>
+          <span class="row-when">
+            ${item.fresh ? '<span class="dot virgil" title="New since you looked"></span>' : ""}
+            ${item.when}
+          </span>
+          <button class="details-btn" title="Turn details" onclick="event.stopPropagation(); notify('Opening turn details drawer for ${item.title}')">
+            ${ICONS.details}
+          </button>
+        </div>
+      `;
+    }
+
+    function renderRightRail() {
+      const rail = document.getElementById("right-rail");
+      let html = "";
+
+      if (state.layout === "A") {
+        const filtered = state.recentItems.filter((i) =>
+          state.recentFilter === "all" ? true : state.recentFilter === "objects" ? i.kind === "object" : i.kind === "chat"
+        );
+        html += `
+          <section class="card" aria-label="Recent items and chats">
+            <div class="card-head">
+              <div class="card-title">Recent</div>
+              <div class="seg-tabs" role="tablist">
+                <button class="seg-tab ${state.recentFilter === "all" ? "active" : ""}" onclick="setFilter('all')">All</button>
+                <button class="seg-tab ${state.recentFilter === "objects" ? "active" : ""}" onclick="setFilter('objects')">Objects</button>
+                <button class="seg-tab ${state.recentFilter === "chats" ? "active" : ""}" onclick="setFilter('chats')">Chats</button>
+              </div>
+            </div>
+            <div>${filtered.map(recentItemHTML).join("")}</div>
+          </section>
+        `;
+      } else {
+        const objects = state.recentItems.filter((i) => i.kind === "object");
+        const chats = state.recentItems.filter((i) => i.kind === "chat");
+        html += `
+          <section class="card" aria-label="Recent objects">
+            <div class="card-head">
+              <div class="card-title">Recent objects</div>
+              <button class="link-subtle" onclick="notify('Opening /diagrams')">Diagrams →</button>
+            </div>
+            <div>${objects.map(recentItemHTML).join("")}</div>
+          </section>
+
+          <section class="card" aria-label="Recent chats">
+            <div class="card-head">
+              <div class="card-title">Recent chats</div>
+              <span class="card-sub">1 new since you looked</span>
+            </div>
+            <div>${chats.map(recentItemHTML).join("")}</div>
+          </section>
+        `;
+      }
+
+      if (state.showProjects) {
+        html += `
+          <section class="card" aria-label="Projects">
+            <div class="card-head">
+              <div class="card-title">Projects</div>
+              <button class="link-subtle" onclick="notify('Opening /projects')">All →</button>
+            </div>
+            <div class="proj-grid">
+              <div class="proj-tile" onclick="notify('Opening project: Virgil')">
+                <div class="proj-name">Virgil</div>
+                <div class="proj-meta">38 open · 2 diagrams</div>
+              </div>
+              <div class="proj-tile" onclick="notify('Opening project: Homelab')">
+                <div class="proj-name">Homelab <span class="dot attention" title="1 overdue"></span></div>
+                <div class="proj-meta">14 open · 1 overdue</div>
+              </div>
+              <div class="proj-tile" onclick="notify('Opening project: Personal')">
+                <div class="proj-name">Personal</div>
+                <div class="proj-meta">41 open</div>
+              </div>
+            </div>
+          </section>
+        `;
+      }
+
+      rail.innerHTML = html;
+    }
+
+    function setFilter(f) {
+      state.recentFilter = f;
+      renderRightRail();
+    }
+
+    function renderSystem() {
+      const pill = document.getElementById("health-trigger");
+      const dot = document.getElementById("health-dot");
+      const label = document.getElementById("health-label");
+      const banner = document.getElementById("now-banner");
+      const pop = document.getElementById("health-popover");
+      const btnDot = document.getElementById("btn-system-dot");
+      const btnLbl = document.getElementById("btn-system-label");
+      const btnSys = document.getElementById("btn-system");
+
+      const isIssues = state.systemMode === "issues";
+      const isActive = state.systemMode === "active";
+
+      pill.classList.toggle("alert", isIssues);
+      dot.className = `dot ${isIssues ? "attention" : isActive ? "virgil pulse" : "done"}`;
+      label.textContent = isIssues ? "2 issues" : isActive ? "1 running" : "All quiet";
+
+      btnSys.className = `proto-btn ${isIssues ? "alert" : isActive ? "on" : ""}`;
+      btnDot.className = `dot ${isIssues ? "attention" : isActive ? "virgil pulse" : "done"}`;
+      btnLbl.textContent = isIssues ? "System: 2 Issues" : isActive ? "System: Running" : "System: Quiet";
+
+      if (isActive) {
+        banner.className = "now-banner visible";
+        banner.innerHTML = `
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <span class="dot virgil pulse"></span>
+            <span style="font-size:12.5px;"><strong>Running now</strong> · <em>Stage adopt test</em> — checking diagram refs (4.2s)</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="key-btn" style="height:28px;font-size:12px;" onclick="notify('Stopped turn')">Stop</button>
+            <button class="key-btn primary" style="height:28px;font-size:12px;" onclick="notify('Watching turn')">Watch</button>
+          </div>
+        `;
+      } else if (isIssues) {
+        banner.className = "now-banner visible alert";
+        banner.innerHTML = `
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <span class="dot attention"></span>
+            <span style="font-size:12.5px;"><strong>2 issues need a look</strong> — <code style="font-family:var(--font-mono);font-size:11.5px;">GET /api/health 503</code> (×14) &amp; <code style="font-family:var(--font-mono);font-size:11.5px;">mcp.rejected</code> (×4)</span>
+          </div>
+          <button class="key-btn" style="height:28px;font-size:12px;" onclick="notify('Opening triage chat with Virgil')">Ask Virgil</button>
+        `;
+      } else {
+        banner.className = "now-banner";
+        banner.innerHTML = "";
+      }
+
+      pop.innerHTML = isIssues
+        ? `
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <strong style="font-size:13px;">System · 2 need a look</strong>
+            <button class="pill virgil" onclick="notify('Opening triage chat')">Ask Virgil</button>
+          </div>
+          <div class="pop-row alert">
+            <div style="display:flex;justify-content:space-between;gap:8px;">
+              <span style="font-size:12px;font-weight:500;">GET /api/health answered 503</span>
+              <span class="pill attention">×14</span>
+            </div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px;">http.error · Dec 26</div>
+          </div>
+          <div class="pop-row alert">
+            <div style="display:flex;justify-content:space-between;gap:8px;">
+              <span style="font-size:12px;font-weight:500;">mcp.rejected</span>
+              <span class="pill attention">×4</span>
+            </div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px;">codex-mcp-client · reason=unchecked · Dec 21</div>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px;">+ 12 carried on (web_search_agent, github_agent)</div>
+          <div style="padding-top:10px;margin-top:10px;border-top:1px solid var(--line);">
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);">
+              <span>Turn latency (50 recent)</span>
+              <strong style="color:var(--ink);font-family:var(--font-mono);">8.0s</strong>
+            </div>
+            <div class="latency-bar"><div class="latency-band"></div><div class="latency-dot"></div></div>
+            <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--placeholder);margin-top:4px;"><span>2.4s</span><span>23s</span></div>
+          </div>
+          <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+            <button class="link-subtle" onclick="notify('Opening /logs')">Open full logs →</button>
+          </div>
+        `
+        : `
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+            <strong style="font-size:13px;">System · All quiet</strong>
+            <span class="pill done">Healthy</span>
+          </div>
+          <div class="pop-row">
+            <div style="font-size:12px;color:var(--body);">No issues needing a look in the last 7 days.</div>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px;">Model server, Postgres &amp; MCP responding normally.</div>
+          </div>
+          <div style="padding-top:10px;margin-top:10px;border-top:1px solid var(--line);">
+            <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);">
+              <span>Turn latency (50 recent)</span>
+              <strong style="color:var(--ink);font-family:var(--font-mono);">8.0s</strong>
+            </div>
+            <div class="latency-bar"><div class="latency-band"></div><div class="latency-dot"></div></div>
+            <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--placeholder);margin-top:4px;"><span>2.4s</span><span>23s</span></div>
+          </div>
+          <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+            <button class="link-subtle" onclick="notify('Opening /logs')">Open full logs →</button>
+          </div>
+        `;
+    }
+
+    // Wire up quick-add task
+    document.getElementById("quick-add-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = document.getElementById("quick-add-input");
+      const title = input.value.trim();
+      if (!title) return;
+      const nextNum = 55 + state.tasks.length;
+      state.tasks.unshift({
+        ref: `T-${nextNum}`,
+        title,
+        project: "Inbox",
+        status: "in_progress",
+        priority: "normal",
+        due: "Today",
+        dueGroup: "due",
+        tone: "slow",
+        done: false,
+      });
+      input.value = "";
+      state.emptyDue = false;
+      document.getElementById("btn-empty-due").textContent = "Tasks: Due & Overdue";
+      renderTasks();
+      notify(`Created T-${nextNum}`);
+    });
+
+    // Layout switcher (Option A vs Option B)
+    document.querySelectorAll("[data-layout]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.layout = btn.getAttribute("data-layout");
+        document.querySelectorAll("[data-layout]").forEach((b) => b.classList.toggle("active", b === btn));
+        renderRightRail();
+      });
+    });
+
+    // Projects toggle
+    document.getElementById("btn-projects").addEventListener("click", (e) => {
+      state.showProjects = !state.showProjects;
+      e.currentTarget.classList.toggle("on", state.showProjects);
+      e.currentTarget.textContent = state.showProjects ? "Projects: On" : "Projects: Off";
+      renderRightRail();
+    });
+
+    // Empty-due fallback toggle
+    document.getElementById("btn-empty-due").addEventListener("click", (e) => {
+      state.emptyDue = !state.emptyDue;
+      e.currentTarget.classList.toggle("on", state.emptyDue);
+      e.currentTarget.textContent = state.emptyDue ? "Tasks: None Due" : "Tasks: Due & Overdue";
+      renderTasks();
+    });
+
+    // System mode cycle: quiet -> active -> issues
+    document.getElementById("btn-system").addEventListener("click", () => {
+      const order = ["quiet", "active", "issues"];
+      state.systemMode = order[(order.indexOf(state.systemMode) + 1) % order.length];
+      renderSystem();
+    });
+
+    // Theme toggle
+    document.getElementById("btn-theme").addEventListener("click", (e) => {
+      const root = document.documentElement;
+      const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      e.currentTarget.textContent = next === "dark" ? "Dark" : "Light";
+    });
+
+    // Health popover
+    const healthPop = document.getElementById("health-popover");
+    document.getElementById("health-trigger").addEventListener("click", (e) => {
+      e.stopPropagation();
+      healthPop.classList.toggle("open");
+    });
+    document.addEventListener("click", () => healthPop.classList.remove("open"));
+    healthPop.addEventListener("click", (e) => e.stopPropagation());
+
+    // Initial render
+    renderTasks();
+    renderRightRail();
+    renderSystem();
+  </script>
+</body>
+
+</html>

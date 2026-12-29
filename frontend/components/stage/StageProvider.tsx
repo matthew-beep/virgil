@@ -78,9 +78,10 @@ export default function StageProvider({ children }: { children: React.ReactNode 
   );
   // A change is saved at once but reaches useSearchParams a moment later. Until
   // it does, the stage as committed stands: otherwise the old ?open= would add
-  // back the tab just closed.
+  // back the tab just closed. It waits for the query it set, not just any
+  // change: an open and a close before the first lands put the URL back as it was.
   const [pending, setPending] = useState<{ id: string; search: string; stage: StageState } | null>(null);
-  const waiting = pending !== null && pending.id === id && pending.search === search.toString();
+  const waiting = pending !== null && pending.id === id && pending.search !== search.toString();
   const stage = useMemo(
     () => (waiting ? pending.stage : reconcile(stored, opens)),
     [waiting, pending, stored, opens],
@@ -93,16 +94,42 @@ export default function StageProvider({ children }: { children: React.ReactNode 
   const focused = Math.min(focusedRaw, Math.max(stage.panes.length - 1, 0));
   const [front, setFront] = useState<"chat" | "stage">("stage");
 
-  // The URL as it should be for a stage: every other parameter kept.
-  const urlFor = useCallback(
+  // The blank chat's id once its first reply gives it one, until the route
+  // gets there. Until then the tabs stay kept under "new" too: deleting them
+  // early leaves a render that shows "new" with nothing stored, and the effect
+  // below would save the ?open= tab back under "new" for the next blank chat.
+  const [adopted, setAdopted] = useState<string | null>(null);
+  useEffect(() => {
+    if (adopted && id !== "new") {
+      memory.delete("new");
+      setAdopted(null);
+    }
+  }, [adopted, id]);
+
+  // Switching conversations puts the chat in front (narrow screens); a page
+  // load, and the blank chat getting its id, keep the stage as it is.
+  const [shownId, setShownId] = useState(id);
+  if (shownId !== id) {
+    setShownId(id);
+    if (!(shownId === "new" && id === adopted)) setFront("chat");
+  }
+
+  // The query as it should be for a stage: every other parameter kept.
+  const queryFor = useCallback(
     (s: StageState) => {
       const params = new URLSearchParams(search);
       params.delete("open");
       for (const p of s.panes) params.append("open", formatTarget(p.tabs[p.active]));
-      const q = params.toString();
+      return params.toString();
+    },
+    [search],
+  );
+  const urlFor = useCallback(
+    (s: StageState) => {
+      const q = queryFor(s);
       return q ? `${pathname}?${q}` : pathname;
     },
-    [pathname, search],
+    [pathname, queryFor],
   );
 
   // Keep storage in step with what's shown: a pasted link adds its tabs.
@@ -121,13 +148,14 @@ export default function StageProvider({ children }: { children: React.ReactNode 
   const commit = useCallback(
     (s: StageState) => {
       write(id, encode(s));
-      const url = urlFor(s);
-      // Closing a tab that wasn't showing leaves the URL as it is: nothing to wait for.
-      if (url === urlFor(stage)) return;
-      setPending({ id, search: search.toString(), stage: s });
-      window.history.replaceState(null, "", url);
+      const q = queryFor(s);
+      // Already the query useSearchParams has (closing a tab that wasn't
+      // showing, or undoing a change still on its way): nothing to wait for.
+      setPending(q === search.toString() ? null : { id, search: q, stage: s });
+      // The address bar may be ahead of useSearchParams; set it whenever it differs.
+      if (window.location.search !== (q ? `?${q}` : "")) window.history.replaceState(null, "", urlFor(s));
     },
-    [id, urlFor, stage, search],
+    [id, queryFor, urlFor, search],
   );
 
   const open = useCallback(
@@ -185,8 +213,8 @@ export default function StageProvider({ children }: { children: React.ReactNode 
 
   const adopt = useCallback((newId: string) => {
     const held = memory.get("new");
-    memory.delete("new");
     if (held && !read(newId)) write(newId, held);
+    setAdopted(newId);
   }, []);
 
   const value = useMemo<Stage>(
@@ -300,7 +328,7 @@ function write(id: string, value: string) {
 }
 
 function noop() {
-  return () => {};
+  return () => { };
 }
 
 function subscribe(listener: () => void) {
