@@ -25,14 +25,21 @@ export const MAX_PANES = 1;
 export type Pane = { tabs: Target[]; active: number };
 export type StageState = { panes: Pane[]; sizes: number[] };
 
+// Every change to the stage, whoever asks: a click on a tab or a ref chip, a
+// reply's ui_action, and later voice or a gesture (Core Model §5.2). The URL
+// isn't one: ?open= is the stage's state, read on every render. Grows one
+// action at a time.
+export type StageCommand =
+  | { action: "open"; target: Target }
+  | { action: "select"; pane: number; tab: number }
+  | { action: "close"; pane: number; tab: number }
+  | { action: "focus"; pane: number };
+
 type Stage = {
   stage: StageState;
   // The pane an open lands in: the one last clicked.
   focused: number;
-  open: (target: Target) => void;
-  select: (pane: number, tab: number) => void;
-  close: (pane: number, tab: number) => void;
-  focus: (pane: number) => void;
+  apply: (command: StageCommand) => void;
   // On a narrow screen the stage covers the chat; this is which is in front.
   front: "chat" | "stage";
   setFront: (front: "chat" | "stage") => void;
@@ -158,57 +165,26 @@ export default function StageProvider({ children }: { children: React.ReactNode 
     [id, queryFor, urlFor, search],
   );
 
-  const open = useCallback(
-    (target: Target) => {
-      setFront("stage");
-      // Already open somewhere: that pane takes focus.
-      for (const [i, p] of stage.panes.entries()) {
-        const at = p.tabs.findIndex((t) => sameTarget(t, target));
-        if (at >= 0) {
-          setFocused(i);
-          commit(withPane(stage, i, { tabs: p.tabs, active: at }));
+  const apply = useCallback(
+    (command: StageCommand) => {
+      switch (command.action) {
+        case "open":
+          setFront("stage");
+          commit(opened(stage, focused, command.target, setFocused));
           return;
-        }
+        case "select":
+          setFocused(command.pane);
+          commit(withPane(stage, command.pane, { tabs: stage.panes[command.pane].tabs, active: command.tab }));
+          return;
+        case "close":
+          commit(closed(stage, command.pane, command.tab));
+          return;
+        case "focus":
+          setFocused(command.pane);
+          return;
       }
-      if (stage.panes.length === 0) {
-        setFocused(0);
-        commit({ panes: [{ tabs: [target], active: 0 }], sizes: [100] });
-        return;
-      }
-      const p = stage.panes[focused];
-      commit(
-        withPane(stage, focused, {
-          tabs: [...p.tabs, target],
-          active: p.tabs.length,
-        }),
-      );
     },
     [stage, focused, commit],
-  );
-
-  const select = useCallback(
-    (pane: number, tab: number) => {
-      setFocused(pane);
-      commit(withPane(stage, pane, { tabs: stage.panes[pane].tabs, active: tab }));
-    },
-    [stage, commit],
-  );
-
-  // Closing the active tab moves to its neighbour; closing a pane's last tab
-  // drops the pane.
-  const close = useCallback(
-    (pane: number, tab: number) => {
-      const p = stage.panes[pane];
-      const tabs = p.tabs.filter((_, i) => i !== tab);
-      if (tabs.length === 0) {
-        const panes = stage.panes.filter((_, i) => i !== pane);
-        commit({ panes, sizes: even(panes.length) });
-        return;
-      }
-      const active = tab < p.active || p.active >= tabs.length ? Math.max(p.active - 1, 0) : p.active;
-      commit(withPane(stage, pane, { tabs, active }));
-    },
-    [stage, commit],
   );
 
   const adopt = useCallback((newId: string) => {
@@ -221,15 +197,12 @@ export default function StageProvider({ children }: { children: React.ReactNode 
     () => ({
       stage,
       focused,
-      open,
-      select,
-      close,
-      focus: setFocused,
+      apply,
       front,
       setFront,
       adopt,
     }),
-    [stage, focused, open, select, close, front, adopt],
+    [stage, focused, apply, front, adopt],
   );
   return <StageContext value={value}>{children}</StageContext>;
 }
@@ -242,6 +215,37 @@ function even(n: number): number[] {
 
 function withPane(s: StageState, i: number, pane: Pane): StageState {
   return { ...s, panes: s.panes.map((p, j) => (j === i ? pane : p)) };
+}
+
+// Already open somewhere: that pane takes focus and shows it. Otherwise a new
+// tab in the focused pane, or the first pane.
+function opened(s: StageState, focused: number, target: Target, setFocused: (pane: number) => void): StageState {
+  for (const [i, p] of s.panes.entries()) {
+    const at = p.tabs.findIndex((t) => sameTarget(t, target));
+    if (at >= 0) {
+      setFocused(i);
+      return withPane(s, i, { tabs: p.tabs, active: at });
+    }
+  }
+  if (s.panes.length === 0) {
+    setFocused(0);
+    return { panes: [{ tabs: [target], active: 0 }], sizes: [100] };
+  }
+  const p = s.panes[focused];
+  return withPane(s, focused, { tabs: [...p.tabs, target], active: p.tabs.length });
+}
+
+// Closing the active tab moves to its neighbour; closing a pane's last tab
+// drops the pane.
+function closed(s: StageState, pane: number, tab: number): StageState {
+  const p = s.panes[pane];
+  const tabs = p.tabs.filter((_, i) => i !== tab);
+  if (tabs.length === 0) {
+    const panes = s.panes.filter((_, i) => i !== pane);
+    return { panes, sizes: even(panes.length) };
+  }
+  const active = tab < p.active || p.active >= tabs.length ? Math.max(p.active - 1, 0) : p.active;
+  return withPane(s, pane, { tabs, active });
 }
 
 // The URL wins: each ?open= is its pane's active tab, added to the pane's tabs

@@ -39,6 +39,22 @@ export function parseTarget(s: string): Target | null {
   return t;
 }
 
+// A target from the backend (a ui_action event, a reply's stage_target), checked
+// the same way as one from the URL: anything malformed is null.
+export function toTarget(raw: unknown): Target | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.ref === "string") return parseTarget(r.ref);
+  if (r.list !== "tasks") return null;
+  const t: Target = { list: "tasks" };
+  if (typeof r.project === "string" && r.project) t.project = r.project;
+  if (Array.isArray(r.status) && r.status.length) {
+    if (!r.status.every((x) => (STATUSES as readonly unknown[]).includes(x))) return null;
+    t.status = r.status as TaskStatus[];
+  }
+  return t;
+}
+
 export function sameTarget(a: Target, b: Target): boolean {
   return formatTarget(a) === formatTarget(b);
 }
