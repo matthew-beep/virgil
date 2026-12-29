@@ -186,6 +186,10 @@ class MessageOut(BaseModel):
     # On a reply: the decisions of the turn that wrote it. Not a column, filled in
     # by GET /api/conversations/{id}.
     decisions: list[DecisionOut] = []
+    # On a reply: what its turn's tool calls would put on the stage, so the
+    # "Open D-2" button survives a reload (app/stage_targets.py). Worked out from
+    # `decisions` on load, never saved; a reload only offers, never opens.
+    stage_target: dict[str, Any] | None = None
 
 
 class ConversationSummary(BaseModel):

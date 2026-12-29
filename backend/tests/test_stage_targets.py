@@ -123,3 +123,47 @@ def test_task_targets_once_renderable(monkeypatch):
     listed = tool("list_tasks", {"tasks": []}, project="Virgil", status=["todo"], text="ignored")
     assert stage_target([listed]) == {"list": "tasks", "project": "Virgil", "status": ["todo"]}
     assert stage_target([tool("list_tasks", {"tasks": []})]) == {"list": "tasks"}
+
+
+# On reload: each reply's target from its turn's saved rows (app/api/conversations.py).
+
+from datetime import datetime, timezone
+from types import SimpleNamespace
+import uuid
+
+from app.api.conversations import _attach_decisions
+from app.schemas import MessageOut
+
+
+def _message(id, role):
+    return MessageOut(id=id, role=role, content="", model=None, stopped=False, truncated=False,
+                      created_at=datetime.now(timezone.utc))
+
+
+def _row(question, job, decision):
+    return SimpleNamespace(message_id=question, job_id=job, decision=decision, latency_ms=5)
+
+
+_SHOWN = {"kind": "decision", "next_action": "diagrams_agent", "query": "q", "show": True}
+
+
+def test_a_reloaded_reply_carries_its_target():
+    question, reply = _message(1, "user"), _message(2, "assistant")
+    job = uuid.uuid4()
+    _attach_decisions([question, reply], [_row(1, job, _SHOWN), _row(1, job, tool("read_diagram", diagram("D-2")))])
+    assert reply.stage_target == {"ref": "D-2"}
+    assert question.stage_target is None
+
+
+def test_a_regenerated_reply_takes_its_newest_turn():
+    question, reply = _message(1, "user"), _message(2, "assistant")
+    old, new = uuid.uuid4(), uuid.uuid4()
+    rows = [_row(1, old, tool("read_diagram", diagram("D-2"))), _row(1, new, tool("read_diagram", diagram("D-5")))]
+    _attach_decisions([question, reply], rows)
+    assert reply.stage_target == {"ref": "D-5"}
+
+
+def test_a_reply_without_tool_calls_has_no_target():
+    question, reply = _message(1, "user"), _message(2, "assistant")
+    _attach_decisions([question, reply], [_row(1, uuid.uuid4(), {**_SHOWN, "next_action": None})])
+    assert reply.stage_target is None

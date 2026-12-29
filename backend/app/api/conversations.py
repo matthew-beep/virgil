@@ -21,6 +21,7 @@ from app.event_log import record_event
 from app.models import Conversation, DecisionLog, Job, Message
 from app.observability import UNSEEN
 from app.schemas import ConversationDetail, ConversationSummary, DecisionOut, MessageOut
+from app.stage_targets import stage_target
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
 
@@ -114,6 +115,7 @@ def _attach_decisions(messages: list[MessageOut], rows: Iterable[DecisionLog]) -
         if turn and reply.role == "assistant":
             newest_job = turn[-1].job_id
             reply.decisions = [DecisionOut.model_validate(row) for row in turn if row.job_id == newest_job]
+            reply.stage_target = stage_target(d.decision for d in reply.decisions)
 
 
 @router.delete(

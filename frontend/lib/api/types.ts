@@ -832,6 +832,10 @@ export interface components {
              * @default []
              */
             decisions: components["schemas"]["DecisionOut"][];
+            /** Stage Target */
+            stage_target?: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * ModelInfo

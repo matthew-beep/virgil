@@ -2330,6 +2330,18 @@
             "type": "array",
             "title": "Decisions",
             "default": []
+          },
+          "stage_target": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage Target"
           }
         },
         "type": "object",
