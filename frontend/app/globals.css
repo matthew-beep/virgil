@@ -2355,6 +2355,81 @@ a.issue-quiet:hover {
   box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 
+/* TextField, NumberField, DateField: a label over a well. 40px tall so a form
+   works with a thumb (pages are logged on a phone, Page Format §11). */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-tight);
+  min-width: 0;
+}
+
+.field-label {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.field-unit {
+  font-weight: 400;
+}
+
+.field-input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-key);
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--track);
+  color: var(--ink);
+  font-size: var(--text-base);
+  transition: box-shadow var(--t-hover) var(--ease);
+}
+
+.field-input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.field-input[type="date"] {
+  color-scheme: light dark;
+}
+
+.field-number {
+  display: flex;
+  gap: var(--gap-tight);
+}
+
+.field-number .field-input {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.field-step {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-key);
+  background: var(--raised-key);
+  box-shadow: var(--shadow-key);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.field-step:active {
+  box-shadow: var(--sink);
+}
+
+.field-step:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
 .token-prefix,
 .token-value {
   font-family: var(--font-mono);

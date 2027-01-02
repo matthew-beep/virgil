@@ -24,6 +24,7 @@ from app.api import diagrams as diagrams_api
 # share these names.
 from app.api import events as events_api
 from app.api import jobs as jobs_api
+from app.api import pages as pages_api
 from app.api import projects as projects_api
 from app.api import tasks as tasks_api
 from app.api import tokens as tokens_api
@@ -114,6 +115,7 @@ api.include_router(icons.router)
 api.include_router(jobs_api.router)
 api.include_router(model.router)
 api.include_router(monitor_api.router)
+api.include_router(pages_api.router)
 api.include_router(playground.router)
 api.include_router(projects_api.router)
 api.include_router(tasks_api.router)

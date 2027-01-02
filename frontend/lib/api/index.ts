@@ -35,6 +35,7 @@ export {
   type PlaygroundStepEvent,
 } from "./playground";
 export { getHealth, getModel } from "./system";
+export { checkPage } from "./pages";
 export { createProject, listProjects, updateProject } from "./projects";
 export { createTask, getTask, listTasks, updateTask, type TaskFilters } from "./tasks";
 export { createApiToken, listApiTokens, revokeApiToken } from "./tokens";
@@ -72,6 +73,7 @@ export type TurnStage = Schemas["TurnStage"];
 export type Agent = Schemas["AgentOut"];
 export type ApiToken = Schemas["ApiTokenOut"];
 export type ApiTokenCreated = Schemas["ApiTokenCreated"];
+export type PageCheckResult = Schemas["PageCheckResult"];
 export type ProjectRow = Schemas["ProjectRow"];
 export type ProjectListRow = Schemas["ProjectListRow"];
 export type ProjectList = Schemas["ProjectList"];
