@@ -337,6 +337,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pages/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Page
+         * @description Every problem with a page and its tables, without saving anything.
+         */
+        post: operations["check_page_api_pages_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/playground": {
         parameters: {
             query?: never;
@@ -846,6 +866,29 @@ export interface components {
             name: string | null;
             /** Ctx Max */
             ctx_max: number | null;
+        };
+        /**
+         * PageCheck
+         * @description POST /api/pages/check: a page and the tables it may use (docs/specs/Page Format.md).
+         *
+         *     Both are loose JSON on purpose: app/pages.py checks them and says what's
+         *     wrong, which a schema here would reject before it could.
+         */
+        PageCheck: {
+            /** Page */
+            page: unknown;
+            /**
+             * Tables
+             * @default []
+             */
+            tables: unknown[];
+        };
+        /** PageCheckResult */
+        PageCheckResult: {
+            /** Ok */
+            ok: boolean;
+            /** Errors */
+            errors: string[];
         };
         /** PlaygroundRequest */
         PlaygroundRequest: {
@@ -2469,6 +2512,39 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_page_api_pages_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PageCheck"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageCheckResult"];
                 };
             };
             /** @description Validation Error */

@@ -532,3 +532,20 @@ class TaskUpdate(BaseModel):
     parent: str | None = None
     # A ref to move after, or "top". It stays on its level.
     move_after: str | None = None
+
+
+class PageCheck(BaseModel):
+    """POST /api/pages/check: a page and the tables it may use (docs/specs/Page Format.md).
+
+    Both are loose JSON on purpose: app/pages.py checks them and says what's
+    wrong, which a schema here would reject before it could.
+    """
+
+    page: Any
+    tables: list[Any] = []
+
+
+class PageCheckResult(BaseModel):
+    ok: bool
+    # Every problem, each naming the block or table it's in.
+    errors: list[str]

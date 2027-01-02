@@ -1060,6 +1060,48 @@
         }
       }
     },
+    "/api/pages/check": {
+      "post": {
+        "tags": [
+          "pages"
+        ],
+        "summary": "Check Page",
+        "description": "Every problem with a page and its tables, without saving anything.",
+        "operationId": "check_page_api_pages_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageCheckResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/playground": {
       "post": {
         "tags": [
@@ -2388,6 +2430,46 @@
         ],
         "title": "ModelInfo",
         "description": "What llama-server is serving. Both null if it's down or still loading."
+      },
+      "PageCheck": {
+        "properties": {
+          "page": {
+            "title": "Page"
+          },
+          "tables": {
+            "items": {},
+            "type": "array",
+            "title": "Tables",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "page"
+        ],
+        "title": "PageCheck",
+        "description": "POST /api/pages/check: a page and the tables it may use (docs/specs/Page Format.md).\n\nBoth are loose JSON on purpose: app/pages.py checks them and says what's\nwrong, which a schema here would reject before it could."
+      },
+      "PageCheckResult": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "errors"
+        ],
+        "title": "PageCheckResult"
       },
       "PlaygroundRequest": {
         "properties": {
